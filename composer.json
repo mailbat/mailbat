@@ -12,11 +12,12 @@
         "php": "^8.3",
         "laravel/chisel": "^0.1.0",
         "laravel/fortify": "^1.45.0",
-        "laravel/framework": "^13.17",
+        "laravel/framework": "^v13.48.0",
         "laravel/tinker": "^3.0",
         "livewire/blaze": "^1.0",
         "livewire/flux": "^2.13.1",
-        "livewire/livewire": "^4.4.12"
+        "livewire/livewire": "^4.4.12",
+        "spatie/laravel-permission": "^8.6"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",
