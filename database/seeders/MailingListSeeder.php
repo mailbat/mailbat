@@ -4,10 +4,16 @@ namespace Database\Seeders;
 
 use App\Models\MailingList;
 use App\Models\Subscriber;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class MailingListSeeder extends Seeder
 {
+    /**
+     * Demo data must not send double opt-in mails to the fake subscribers.
+     */
+    use WithoutModelEvents;
+
     /**
      * Create demo lists and put the existing subscribers on them.
      */

@@ -69,11 +69,14 @@ class Subscriber extends Model
     /**
      * The lists the subscriber is on.
      *
-     * @return BelongsToMany<MailingList, $this>
+     * @return BelongsToMany<MailingList, $this, MailingListSubscription>
      */
     public function mailingLists(): BelongsToMany
     {
-        return $this->belongsToMany(MailingList::class)->withTimestamps();
+        return $this->belongsToMany(MailingList::class)
+            ->using(MailingListSubscription::class)
+            ->withPivot('id')
+            ->withTimestamps();
     }
 
     /**

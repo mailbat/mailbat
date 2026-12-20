@@ -1,9 +1,19 @@
 <?php
 
 use App\Enums\Permission;
+use App\Http\Controllers\SubscriptionConfirmationController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
+
+// Public: the double opt-in mail links here. The signature is checked in the controller to show a friendly page.
+// Bindings are not scoped, so a subscriber no longer on the list gets the "invalid link" page instead of a 404.
+Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
+    Route::get('/subscriptions/{subscriber:uuid}/{mailingList:uuid}/confirm', [SubscriptionConfirmationController::class, 'show'])
+        ->name('subscriptions.confirm');
+    Route::post('/subscriptions/{subscriber:uuid}/{mailingList:uuid}/confirm', [SubscriptionConfirmationController::class, 'store'])
+        ->name('subscriptions.confirm.store');
+});
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/dashboard', 'pages::dashboard-page')->name('dashboard');
