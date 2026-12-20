@@ -6,5 +6,11 @@
     "Confirm password": "Jelszó megerősítése",
     "Reset password": "Új jelszó beállítása",
     "Forgot password": "Elfelejtett jelszó",
-    "Dashboard": "Vezérlőpult"
+    "Dashboard": "Vezérlőpult",
+    "Platform": "Platform",
+    "Settings": "Beállítások",
+    "Log out": "Kijelentkezés",
+    "Toggle sidebar": "Oldalsáv be- és kikapcsolása",
+    "Close sidebar": "Oldalsáv bezárása",
+    "User menu": "Felhasználói menü"
 }
