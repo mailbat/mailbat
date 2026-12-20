@@ -4,13 +4,16 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use Closure;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\View\View;
 use Laravel\Fortify\Fortify;
+use Laravel\Head\Facades\Head;
 use Livewire\Livewire;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -58,13 +61,24 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureViews(): void
     {
-        Fortify::loginView(fn () => view('pages::auth.login'));
-        Fortify::verifyEmailView(fn () => view('pages::auth.verify-email'));
-        Fortify::twoFactorChallengeView(fn () => view('pages::auth.two-factor-challenge'));
-        Fortify::confirmPasswordView(fn () => view('pages::auth.confirm-password'));
-        Fortify::registerView(fn () => view('pages::auth.register'));
-        Fortify::resetPasswordView(fn () => view('pages::auth.reset-password'));
-        Fortify::requestPasswordResetLinkView(fn () => view('pages::auth.forgot-password'));
+        Fortify::loginView($this->authView('pages::auth.login', 'login.title'));
+        Fortify::verifyEmailView($this->authView('pages::auth.verify-email', 'Email verification'));
+        Fortify::twoFactorChallengeView($this->authView('pages::auth.two-factor-challenge', 'Two-factor authentication'));
+        Fortify::confirmPasswordView($this->authView('pages::auth.confirm-password', 'Confirm password'));
+        Fortify::resetPasswordView($this->authView('pages::auth.reset-password', 'Reset password'));
+        Fortify::requestPasswordResetLinkView($this->authView('pages::auth.forgot-password', 'Forgot password'));
+    }
+
+    /**
+     * Build a Fortify view callback that sets the page title before rendering the view.
+     */
+    private function authView(string $view, string $titleKey): Closure
+    {
+        return function () use ($view, $titleKey): View {
+            Head::title(__($titleKey));
+
+            return view($view);
+        };
     }
 
     /**

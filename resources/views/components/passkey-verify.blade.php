@@ -1,9 +1,9 @@
 @props([
     'optionsRoute' => 'passkey.login-options',
     'submitRoute' => 'passkey.login',
-    'label' => __('Sign in with a passkey'),
-    'loadingLabel' => __('Authenticating...'),
-    'separator' => __('Or continue with email'),
+    'label' => __('login.sign_in_with_a_passkey'),
+    'loadingLabel' => __('login.authenticating'),
+    'separator' => __('login.or_continue_with_email'),
 ])
 
 @assets
@@ -50,7 +50,7 @@
                 <flux:button
                     variant="outline"
                     icon="finger-print"
-                    class="w-full"
+                    class="w-full cursor-pointer"
                     x-on:click="verify()"
                     x-bind:disabled="loading"
                 >
