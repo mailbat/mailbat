@@ -3,6 +3,7 @@
 return [
     'groups' => [
         'subscribers' => 'Feliratkozók',
+        'lists' => 'Listák',
         'users' => 'Felhasználók',
         'roles' => 'Szerepkörök',
         'settings' => 'Rendszerbeállítások',

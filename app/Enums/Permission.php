@@ -23,6 +23,10 @@ enum Permission: string
     case SubscribersUpdate = 'subscribers.update';
     case SubscribersDelete = 'subscribers.delete';
 
+    case ListsView = 'lists.view';
+    case ListsCreate = 'lists.create';
+    case ListsUpdate = 'lists.update';
+
     case SettingsView = 'settings.view';
     case SettingsUpdate = 'settings.update';
 

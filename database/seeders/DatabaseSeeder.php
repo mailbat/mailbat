@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             AdminSeeder::class,
             SettingSeeder::class,
             SubscriberSeeder::class,
+            MailingListSeeder::class,
         ]);
     }
 }

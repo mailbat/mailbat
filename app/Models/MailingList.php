@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\MailingListFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * A list subscribers are collected into. ("List" itself is a reserved word in PHP, so it cannot be a class name.)
+ *
+ * @property int $id
+ * @property string $uuid
+ * @property string $name
+ * @property string|null $description
+ * @property bool $requires_double_opt_in
+ * @property bool $is_archived
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Collection<int, Subscriber> $subscribers
+ */
+#[Fillable(['name', 'description', 'requires_double_opt_in', 'is_archived'])]
+class MailingList extends Model
+{
+    /** @use HasFactory<MailingListFactory> */
+    use HasFactory, HasUuids;
+
+    /**
+     * The default values of the attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'requires_double_opt_in' => false,
+        'is_archived' => false,
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'requires_double_opt_in' => 'boolean',
+            'is_archived' => 'boolean',
+        ];
+    }
+
+    /**
+     * The uuid is a public identifier (e.g. for subscription forms); the primary key stays an auto-incrementing id.
+     *
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['uuid'];
+    }
+
+    /**
+     * @return BelongsToMany<Subscriber, $this>
+     */
+    public function subscribers(): BelongsToMany
+    {
+        return $this->belongsToMany(Subscriber::class)->withTimestamps();
+    }
+}

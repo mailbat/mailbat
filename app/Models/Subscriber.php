@@ -5,9 +5,11 @@ namespace App\Models;
 use App\Enums\SubscriberStatus;
 use Database\Factories\SubscriberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -26,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $attributes
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Collection<int, MailingList> $mailingLists
  */
 #[Fillable(['first_name', 'last_name', 'email', 'status', 'attributes'])]
 class Subscriber extends Model
@@ -61,6 +64,16 @@ class Subscriber extends Model
         $fullName = trim("{$this->last_name} {$this->first_name}");
 
         return $fullName === '' ? null : $fullName;
+    }
+
+    /**
+     * The lists the subscriber is on.
+     *
+     * @return BelongsToMany<MailingList, $this>
+     */
+    public function mailingLists(): BelongsToMany
+    {
+        return $this->belongsToMany(MailingList::class)->withTimestamps();
     }
 
     /**

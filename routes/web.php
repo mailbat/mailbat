@@ -15,6 +15,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/subscribers/{subscriber:uuid}/edit', 'pages::subscribers.form-page')->name('subscribers.edit')
         ->can(Permission::SubscribersUpdate->value);
 
+    Route::livewire('/lists', 'pages::mailing-lists.index-page')->name('lists.index')
+        ->can(Permission::ListsView->value);
+    Route::livewire('/lists/{mailingList:uuid}/subscribers', 'pages::mailing-lists.subscribers-page')->name('lists.subscribers')
+        ->can(Permission::ListsView->value);
+    Route::livewire('/lists/create', 'pages::mailing-lists.form-page')->name('lists.create')
+        ->can(Permission::ListsCreate->value);
+    Route::livewire('/lists/{mailingList:uuid}/edit', 'pages::mailing-lists.form-page')->name('lists.edit')
+        ->can(Permission::ListsUpdate->value);
+
     Route::livewire('/users', 'pages::users.index-page')->name('users.index')
         ->can(Permission::UsersView->value);
     Route::livewire('/users/{user}/roles', 'pages::users.roles-page')->name('users.roles')

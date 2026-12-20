@@ -36,6 +36,8 @@
     x-on:keydown.escape.window="isOpen && close()"
     x-show="isOpen"
     x-id="['modal-heading']"
+    {{-- Livewire re-renders must not reset the open state (the server always renders it closed). --}}
+    wire:ignore.self
     style="display: none"
     class="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-4 sm:items-center"
     {{ $attributes }}

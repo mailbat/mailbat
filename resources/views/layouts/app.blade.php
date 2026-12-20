@@ -66,6 +66,12 @@
                         </x-sidebar.item>
                     @endcan
 
+                    @can(\App\Enums\Permission::ListsView->value)
+                        <x-sidebar.item icon="queue-list" :href="route('lists.index')" :current="request()->routeIs('lists.*')" wire:navigate>
+                            {{ __('Lists') }}
+                        </x-sidebar.item>
+                    @endcan
+
                     @canany([\App\Enums\Permission::UsersView->value, \App\Enums\Permission::RolesView->value])
                         <x-sidebar.submenu icon="users" :heading="__('Users')" :current="request()->routeIs('users.*', 'roles.*')">
                             @can(\App\Enums\Permission::UsersView->value)
