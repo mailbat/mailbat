@@ -27,6 +27,10 @@ enum Permission: string
     case ListsCreate = 'lists.create';
     case ListsUpdate = 'lists.update';
 
+    case CampaignsView = 'campaigns.view';
+    case CampaignsCreate = 'campaigns.create';
+    case CampaignsUpdate = 'campaigns.update';
+
     case SettingsView = 'settings.view';
     case SettingsUpdate = 'settings.update';
 

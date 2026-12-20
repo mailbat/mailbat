@@ -1,0 +1,82 @@
+<?php
+
+use App\Enums\Permission;
+use App\Models\Campaign;
+use App\Models\MailingList;
+use Livewire\Livewire;
+
+test('guests are redirected to the login page', function () {
+    $campaign = Campaign::factory()->create();
+
+    $this->get(route('campaigns.create'))->assertRedirect(route('login'));
+    $this->get(route('campaigns.edit', $campaign))->assertRedirect(route('login'));
+});
+
+test('the pages need the create and update permissions', function () {
+    $campaign = Campaign::factory()->create();
+    $this->actingAs(userWithPermissions(Permission::CampaignsView));
+
+    $this->get(route('campaigns.create'))->assertForbidden();
+    $this->get(route('campaigns.edit', $campaign))->assertForbidden();
+});
+
+test('a campaign can be created for the chosen lists, then the sequence page opens', function () {
+    $this->actingAs(superAdmin());
+    $newsletter = MailingList::factory()->create(['name' => 'Newsletter']);
+    $customers = MailingList::factory()->create(['name' => 'Customers']);
+    MailingList::factory()->create(['name' => 'Others']);
+
+    $this->get(route('campaigns.create'))->assertOk()->assertSee(['Newsletter', 'Customers', 'Others']);
+
+    Livewire::test('pages::campaigns.form-page')
+        ->set('name', '  Welcome series ')
+        ->set('selectedLists', [$newsletter->uuid, $customers->uuid])
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('campaigns.show', Campaign::sole()));
+
+    $campaign = Campaign::sole();
+
+    expect($campaign->name)->toBe('Welcome series')
+        ->and($campaign->mailingLists->pluck('id')->sort()->values()->all())->toBe([$newsletter->id, $customers->id]);
+});
+
+test('the name is required and only offered lists can be chosen', function () {
+    $this->actingAs(superAdmin());
+    $archived = MailingList::factory()->archived()->create(['name' => 'Old list']);
+
+    Livewire::test('pages::campaigns.form-page')
+        ->assertDontSee('Old list')
+        ->set('name', '   ')
+        ->call('save')
+        ->assertHasErrors(['name' => 'required'])
+        ->set('name', 'Campaign')
+        ->set('selectedLists', [$archived->uuid])
+        ->call('save')
+        ->assertHasErrors(['selectedLists.0']);
+
+    expect(Campaign::count())->toBe(0);
+});
+
+test('a campaign can be edited, keeping an archived list it was already sent to', function () {
+    $this->actingAs(superAdmin());
+    $archived = MailingList::factory()->archived()->create(['name' => 'Old list']);
+    $removed = MailingList::factory()->create();
+    $added = MailingList::factory()->create();
+    $campaign = Campaign::factory()->create(['name' => 'Welcome']);
+    $campaign->mailingLists()->attach([$archived->id, $removed->id]);
+
+    Livewire::test('pages::campaigns.form-page', ['campaign' => $campaign])
+        ->assertSet('name', 'Welcome')
+        ->assertSee('Old list')
+        ->set('name', 'Welcome series')
+        ->set('selectedLists', [$archived->uuid, $added->uuid])
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('campaigns.index'));
+
+    $campaign->refresh();
+
+    expect($campaign->name)->toBe('Welcome series')
+        ->and($campaign->mailingLists->pluck('id')->sort()->values()->all())->toBe([$archived->id, $added->id]);
+});

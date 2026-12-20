@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             SettingSeeder::class,
             SubscriberSeeder::class,
             MailingListSeeder::class,
+            CampaignSeeder::class,
         ]);
     }
 }

@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Subscriber> $subscribers
+ * @property-read Collection<int, Campaign> $campaigns
  */
 #[Fillable(['name', 'description', 'requires_double_opt_in', 'is_archived'])]
 class MailingList extends Model
@@ -70,5 +71,15 @@ class MailingList extends Model
             ->using(MailingListSubscription::class)
             ->withPivot('id')
             ->withTimestamps();
+    }
+
+    /**
+     * The campaigns sent to the list.
+     *
+     * @return BelongsToMany<Campaign, $this>
+     */
+    public function campaigns(): BelongsToMany
+    {
+        return $this->belongsToMany(Campaign::class)->withTimestamps();
     }
 }

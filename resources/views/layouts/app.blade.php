@@ -72,6 +72,12 @@
                         </x-sidebar.item>
                     @endcan
 
+                    @can(\App\Enums\Permission::CampaignsView->value)
+                        <x-sidebar.item icon="paper-airplane" :href="route('campaigns.index')" :current="request()->routeIs('campaigns.*')" wire:navigate>
+                            {{ __('Campaigns') }}
+                        </x-sidebar.item>
+                    @endcan
+
                     @canany([\App\Enums\Permission::UsersView->value, \App\Enums\Permission::RolesView->value])
                         <x-sidebar.submenu icon="users" :heading="__('Users')" :current="request()->routeIs('users.*', 'roles.*')">
                             @can(\App\Enums\Permission::UsersView->value)
