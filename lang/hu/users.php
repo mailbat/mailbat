@@ -19,4 +19,22 @@ return [
         'unverified' => 'Nincs megerősítve',
     ],
     'empty' => 'Nincs a keresésnek megfelelő felhasználó.',
+    'actions' => [
+        'roles' => 'Szerepkörök',
+    ],
+    'roles' => [
+        'meta' => [
+            'title' => 'Felhasználó szerepkörei',
+        ],
+        'back' => 'Vissza a felhasználókhoz',
+        'heading' => 'Szerepkörök hozzárendelése',
+        'subheading' => 'Válaszd ki, milyen szerepkörei legyenek a felhasználónak. A jogosultságait a szerepköreiből kapja.',
+        'label' => 'Szerepkörök',
+        'permission_count' => ':count jogosultság',
+        'empty' => 'Még nincs szerepkör.',
+        'create_role' => 'Szerepkör létrehozása',
+        'save' => 'Mentés',
+        'saved' => 'A felhasználó szerepkörei mentve.',
+        'last_super_admin' => 'Ő az egyetlen super-admin, ezért ez a szerepkör nem vehető el tőle.',
+    ],
 ];

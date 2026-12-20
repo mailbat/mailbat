@@ -115,6 +115,7 @@ new class extends Component
             <x-table.column sortable :sorted="$sortBy === 'created_at'" :direction="$sortDirection" wire:click="sort('created_at')">
                 {{ __('users.columns.created_at') }}
             </x-table.column>
+            <x-table.column align="end"><span class="sr-only">{{ __('users.actions.roles') }}</span></x-table.column>
         </x-table.columns>
 
         <x-table.rows>
@@ -146,9 +147,14 @@ new class extends Component
                         @endif
                     </x-table.cell>
                     <x-table.cell>{{ $user->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
+                    <x-table.cell align="end">
+                        <x-button size="sm" variant="ghost" icon="shield-check" :href="route('users.roles', $user)" wire:navigate>
+                            {{ __('users.actions.roles') }}
+                        </x-button>
+                    </x-table.cell>
                 </x-table.row>
             @empty
-                <x-table.empty colspan="5">{{ __('users.empty') }}</x-table.empty>
+                <x-table.empty colspan="6">{{ __('users.empty') }}</x-table.empty>
             @endforelse
         </x-table.rows>
     </x-table>
