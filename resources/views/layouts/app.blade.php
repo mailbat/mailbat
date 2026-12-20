@@ -59,6 +59,10 @@
                     <x-sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </x-sidebar.item>
+
+                    <x-sidebar.item icon="users" :href="route('users.index')" :current="request()->routeIs('users.*')" wire:navigate>
+                        {{ __('Users') }}
+                    </x-sidebar.item>
                 </x-sidebar.group>
             </nav>
         </x-sidebar>
