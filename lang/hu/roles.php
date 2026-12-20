@@ -17,6 +17,7 @@ return [
         'users' => 'Felhasználók',
     ],
     'empty' => 'Még nincs szerepkör.',
+    'system' => 'Rendszer',
     'form' => [
         'create_subheading' => 'Adj nevet a szerepkörnek, és válaszd ki, milyen jogosultságai legyenek.',
         'edit_subheading' => 'Módosítsd a szerepkör nevét és jogosultságait.',
@@ -26,6 +27,7 @@ return [
         'select_all' => 'Mind',
         'save' => 'Mentés',
         'delete' => 'Szerepkör törlése',
+        'system_role_notice' => 'Ez egy rendszer szerepkör: nem nevezhető át és nem törölhető, és mindig minden jogosultsággal rendelkezik.',
         'delete_confirm' => 'Biztosan törlöd ezt a szerepkört? A hozzárendelt felhasználóktól is elvesszük.',
     ],
     'messages' => [

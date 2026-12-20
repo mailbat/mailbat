@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\Permission;
+use App\Enums\SystemRole;
+use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\AdminSeeder;
 use Database\Seeders\PermissionSeeder;
 use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -93,7 +95,7 @@ test('only defined permissions can be given to a role', function () {
         ->call('save')
         ->assertHasErrors(['selectedPermissions.0']);
 
-    expect(Role::count())->toBe(0);
+    expect(Role::where('name', 'Editor')->exists())->toBeFalse();
 });
 
 test('the permissions of a group can be selected and cleared at once', function () {
@@ -122,7 +124,7 @@ test('a role can be deleted', function () {
         ->call('delete')
         ->assertRedirect(route('roles.index'));
 
-    expect(Role::count())->toBe(0);
+    expect(Role::where('name', 'Editor')->exists())->toBeFalse();
 });
 
 test('the users submenu is open on the roles page', function () {
@@ -135,4 +137,65 @@ test('the users submenu is open on the roles page', function () {
 
     $this->get(route('dashboard'))
         ->assertSee('x-data="{ isOpen: false }"', false);
+});
+
+test('the super admin system role is seeded with every permission', function () {
+    $superAdmin = Role::findByName(SystemRole::SuperAdmin->value, 'web');
+
+    expect($superAdmin->isSystemRole())->toBeTrue()
+        ->and($superAdmin->permissions->pluck('name')->sort()->values()->all())
+        ->toBe(collect(Permission::values())->sort()->values()->all());
+});
+
+test('the super admin passes every authorization check', function () {
+    $superAdmin = User::factory()->create()->assignRole(SystemRole::SuperAdmin->value);
+    $user = User::factory()->create();
+
+    expect($superAdmin->can(Permission::RolesDelete->value))->toBeTrue()
+        ->and($superAdmin->can('a-permission-added-later'))->toBeTrue()
+        ->and($user->can(Permission::RolesDelete->value))->toBeFalse();
+});
+
+test('the super admin role is marked as a system role in the list', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get(route('roles.index'))
+        ->assertSeeInOrder([SystemRole::SuperAdmin->value, __('roles.system')]);
+});
+
+test('the super admin role cannot be deleted or changed on its page', function () {
+    $this->actingAs(User::factory()->create());
+    $superAdmin = Role::findByName(SystemRole::SuperAdmin->value, 'web');
+
+    Livewire::test('pages::roles.form-page', ['role' => $superAdmin])
+        ->assertSee(__('roles.form.system_role_notice'))
+        ->assertDontSee(__('roles.form.delete'))
+        ->assertSet('selectedPermissions', Permission::values())
+        ->call('delete')
+        ->assertForbidden();
+
+    Livewire::test('pages::roles.form-page', ['role' => $superAdmin])
+        ->set('name', 'renamed')
+        ->set('selectedPermissions', [])
+        ->call('save')
+        ->assertForbidden();
+
+    $superAdmin->refresh();
+
+    expect($superAdmin->name)->toBe(SystemRole::SuperAdmin->value)
+        ->and($superAdmin->permissions)->toHaveCount(count(Permission::cases()));
+});
+
+test('the super admin role cannot be deleted or renamed through the model either', function () {
+    $superAdmin = Role::findByName(SystemRole::SuperAdmin->value, 'web');
+
+    expect(fn () => $superAdmin->delete())->toThrow(LogicException::class)
+        ->and(fn () => $superAdmin->update(['name' => 'renamed']))->toThrow(LogicException::class)
+        ->and(Role::where('name', SystemRole::SuperAdmin->value)->exists())->toBeTrue();
+});
+
+test('the admin seeder gives the admin the super admin role', function () {
+    $this->seed(AdminSeeder::class);
+
+    expect(User::where('email', 'admin@admin.com')->first()->hasRole(SystemRole::SuperAdmin->value))->toBeTrue();
 });

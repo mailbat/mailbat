@@ -5,7 +5,7 @@ use Flux\Flux;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
 use Livewire\Component;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 
 new class extends Component
 {
@@ -29,7 +29,9 @@ new class extends Component
 
         if ($this->role) {
             $this->name = $this->role->name;
-            $this->selectedPermissions = $this->role->permissions->pluck('name')->values()->all();
+            $this->selectedPermissions = $this->role->isSuperAdmin()
+                ? Permission::values()
+                : $this->role->permissions->pluck('name')->values()->all();
         }
 
         Head::title($this->role ? __('roles.meta.edit_title') : __('roles.meta.create_title'));
@@ -40,6 +42,10 @@ new class extends Component
      */
     public function toggleGroup(string $group): void
     {
+        if ($this->isSystemRole()) {
+            return;
+        }
+
         $groupPermissions = array_map(
             fn (Permission $permission): string => $permission->value,
             Permission::grouped()[$group] ?? [],
@@ -52,8 +58,18 @@ new class extends Component
         );
     }
 
+    /**
+     * System roles (e.g. the super admin) cannot be changed: their name is relied on and they have every permission.
+     */
+    public function isSystemRole(): bool
+    {
+        return (bool) $this->role?->isSystemRole();
+    }
+
     public function save(): void
     {
+        abort_if($this->isSystemRole(), 403);
+
         $this->name = trim($this->name);
 
         $validated = $this->validate([
@@ -88,6 +104,8 @@ new class extends Component
             return;
         }
 
+        abort_if($this->isSystemRole(), 403);
+
         $this->role->delete();
 
         Flux::toast(variant: 'success', text: __('roles.messages.deleted'));
@@ -112,6 +130,13 @@ new class extends Component
         </p>
     </div>
 
+    @if ($this->isSystemRole())
+        <div class="flex items-start gap-3 rounded-xl border border-accent/30 bg-accent/10 p-4 text-sm text-neutral-700 dark:text-neutral-300">
+            <x-icon.lock-closed class="mt-0.5 size-5 shrink-0 text-accent-content" />
+            <p>{{ __('roles.form.system_role_notice') }}</p>
+        </div>
+    @endif
+
     <form wire:submit="save" class="flex flex-col gap-6">
         <div class="space-y-2">
             <x-input
@@ -121,6 +146,7 @@ new class extends Component
                 :placeholder="__('roles.form.name_placeholder')"
                 required
                 autofocus
+                :disabled="$this->isSystemRole()"
             />
 
             @error('name')
@@ -136,9 +162,11 @@ new class extends Component
                     <div class="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-4 py-2.5 dark:border-neutral-800 dark:bg-white/5">
                         <h2 class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('permissions.groups.'.$group) }}</h2>
 
-                        <x-button size="sm" variant="ghost" wire:click="toggleGroup('{{ $group }}')">
-                            {{ __('roles.form.select_all') }}
-                        </x-button>
+                        @unless ($this->isSystemRole())
+                            <x-button size="sm" variant="ghost" wire:click="toggleGroup('{{ $group }}')">
+                                {{ __('roles.form.select_all') }}
+                            </x-button>
+                        @endunless
                     </div>
 
                     <div class="grid gap-3 p-4 sm:grid-cols-2">
@@ -149,6 +177,7 @@ new class extends Component
                                 wire:model="selectedPermissions"
                                 value="{{ $permission->value }}"
                                 :label="$permission->label()"
+                                :disabled="$this->isSystemRole()"
                             />
                         @endforeach
                     </div>
@@ -160,24 +189,26 @@ new class extends Component
             @enderror
         </fieldset>
 
-        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-            @if ($role)
-                <x-button
-                    variant="ghost"
-                    icon="trash"
-                    class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!"
-                    wire:click="delete"
-                    wire:confirm="{{ __('roles.form.delete_confirm') }}"
-                >
-                    {{ __('roles.form.delete') }}
-                </x-button>
-            @else
-                <span></span>
-            @endif
+        @unless ($this->isSystemRole())
+            <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                @if ($role)
+                    <x-button
+                        variant="ghost"
+                        icon="trash"
+                        class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!"
+                        wire:click="delete"
+                        wire:confirm="{{ __('roles.form.delete_confirm') }}"
+                    >
+                        {{ __('roles.form.delete') }}
+                    </x-button>
+                @else
+                    <span></span>
+                @endif
 
-            <x-button type="submit" variant="primary">
-                {{ __('roles.form.save') }}
-            </x-button>
-        </div>
+                <x-button type="submit" variant="primary">
+                    {{ __('roles.form.save') }}
+                </x-button>
+            </div>
+        @endunless
     </form>
 </div>

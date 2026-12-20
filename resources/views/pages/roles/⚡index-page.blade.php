@@ -1,10 +1,11 @@
 <?php
 
+use App\Enums\SystemRole;
 use Illuminate\Database\Eloquent\Collection;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 
 new class extends Component
 {
@@ -21,6 +22,7 @@ new class extends Component
     {
         return Role::query()
             ->withCount(['permissions', 'users'])
+            ->orderByRaw('name = ? desc', [SystemRole::SuperAdmin->value])
             ->orderBy('name')
             ->get();
     }
@@ -56,6 +58,13 @@ new class extends Component
                                 <x-icon.shield-check class="size-4" />
                             </span>
                             <span class="truncate">{{ $role->name }}</span>
+
+                            @if ($role->isSystemRole())
+                                <span class="inline-flex items-center gap-1 rounded-md bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent-content">
+                                    <x-icon.lock-closed class="size-3" />
+                                    {{ __('roles.system') }}
+                                </span>
+                            @endif
                         </div>
                     </x-table.cell>
                     <x-table.cell>{{ $role->permissions_count }} / {{ count(\App\Enums\Permission::cases()) }}</x-table.cell>
