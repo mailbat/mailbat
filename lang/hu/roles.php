@@ -29,6 +29,7 @@ return [
         'save' => 'Mentés',
         'delete' => 'Szerepkör törlése',
         'system_role_notice' => 'Ez egy rendszer szerepkör: nem nevezhető át és nem törölhető, és mindig minden jogosultsággal rendelkezik.',
+        'delete_confirm_button' => 'Törlés',
         'delete_confirm' => 'Biztosan törlöd ezt a szerepkört? A hozzárendelt felhasználóktól is elvesszük.',
     ],
     'messages' => [

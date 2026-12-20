@@ -2,6 +2,7 @@
 
 return [
     'groups' => [
+        'subscribers' => 'Feliratkozók',
         'users' => 'Felhasználók',
         'roles' => 'Szerepkörök',
         'settings' => 'Rendszerbeállítások',

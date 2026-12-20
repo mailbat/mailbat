@@ -60,6 +60,12 @@
                         {{ __('Dashboard') }}
                     </x-sidebar.item>
 
+                    @can(\App\Enums\Permission::SubscribersView->value)
+                        <x-sidebar.item icon="user-group" :href="route('subscribers.index')" :current="request()->routeIs('subscribers.*')" wire:navigate>
+                            {{ __('Subscribers') }}
+                        </x-sidebar.item>
+                    @endcan
+
                     @canany([\App\Enums\Permission::UsersView->value, \App\Enums\Permission::RolesView->value])
                         <x-sidebar.submenu icon="users" :heading="__('Users')" :current="request()->routeIs('users.*', 'roles.*')">
                             @can(\App\Enums\Permission::UsersView->value)

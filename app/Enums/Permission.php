@@ -18,6 +18,11 @@ enum Permission: string
     case RolesUpdate = 'roles.update';
     case RolesDelete = 'roles.delete';
 
+    case SubscribersView = 'subscribers.view';
+    case SubscribersCreate = 'subscribers.create';
+    case SubscribersUpdate = 'subscribers.update';
+    case SubscribersDelete = 'subscribers.delete';
+
     case SettingsView = 'settings.view';
     case SettingsUpdate = 'settings.update';
 

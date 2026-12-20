@@ -200,8 +200,7 @@ new class extends Component
                         variant="ghost"
                         icon="trash"
                         class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!"
-                        wire:click="delete"
-                        wire:confirm="{{ __('roles.form.delete_confirm') }}"
+                        x-on:click="$dispatch('open-modal', 'delete-role')"
                     >
                         {{ __('roles.form.delete') }}
                     </x-button>
@@ -215,4 +214,15 @@ new class extends Component
             </div>
         @endunless
     </form>
+
+    @if ($role && ! $this->isSystemRole() && auth()->user()->can(\App\Enums\Permission::RolesDelete->value))
+        <x-modal.confirm
+            name="delete-role"
+            action="delete"
+            :heading="__('roles.form.delete')"
+            :confirm-label="__('roles.form.delete_confirm_button')"
+        >
+            {{ __('roles.form.delete_confirm') }}
+        </x-modal.confirm>
+    @endif
 </div>

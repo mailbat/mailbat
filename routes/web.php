@@ -8,6 +8,13 @@ Route::redirect('/', '/dashboard')->name('home');
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/dashboard', 'pages::dashboard-page')->name('dashboard');
 
+    Route::livewire('/subscribers', 'pages::subscribers.index-page')->name('subscribers.index')
+        ->can(Permission::SubscribersView->value);
+    Route::livewire('/subscribers/create', 'pages::subscribers.form-page')->name('subscribers.create')
+        ->can(Permission::SubscribersCreate->value);
+    Route::livewire('/subscribers/{subscriber:uuid}/edit', 'pages::subscribers.form-page')->name('subscribers.edit')
+        ->can(Permission::SubscribersUpdate->value);
+
     Route::livewire('/users', 'pages::users.index-page')->name('users.index')
         ->can(Permission::UsersView->value);
     Route::livewire('/users/{user}/roles', 'pages::users.roles-page')->name('users.roles')

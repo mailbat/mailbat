@@ -1,0 +1,311 @@
+<?php
+
+use App\Enums\Permission;
+use App\Enums\SubscriberStatus;
+use App\Models\Subscriber;
+use Flux\Flux;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Laravel\Head\Facades\Head;
+use Livewire\Component;
+
+new class extends Component
+{
+    /**
+     * The edited subscriber, or null when creating a new one.
+     */
+    public ?Subscriber $subscriber = null;
+
+    public string $email = '';
+
+    public string $lastName = '';
+
+    public string $firstName = '';
+
+    public string $status = 'subscribed';
+
+    /**
+     * The custom attributes as editable rows. Each row has a stable id for wire:key.
+     *
+     * @var list<array{id: string, key: string, value: string}>
+     */
+    public array $customAttributes = [];
+
+    public function mount(?Subscriber $subscriber = null): void
+    {
+        $this->subscriber = $subscriber?->exists ? $subscriber : null;
+
+        if ($this->subscriber) {
+            $this->email = $this->subscriber->email;
+            $this->lastName = (string) $this->subscriber->last_name;
+            $this->firstName = (string) $this->subscriber->first_name;
+            $this->status = $this->subscriber->status->value;
+
+            foreach ($this->subscriber->attributes ?? [] as $key => $value) {
+                $this->customAttributes[] = ['id' => Str::random(8), 'key' => (string) $key, 'value' => self::valueToString($value)];
+            }
+        }
+
+        Head::title($this->subscriber ? __('subscribers.form.edit_title') : __('subscribers.form.create_title'));
+    }
+
+    public function addAttribute(): void
+    {
+        $this->customAttributes[] = ['id' => Str::random(8), 'key' => '', 'value' => ''];
+    }
+
+    public function removeAttribute(string $rowId): void
+    {
+        $this->customAttributes = array_values(array_filter(
+            $this->customAttributes,
+            fn (array $row): bool => $row['id'] !== $rowId,
+        ));
+
+        $this->resetValidation();
+    }
+
+    public function save(): void
+    {
+        $this->authorize($this->subscriber ? Permission::SubscribersUpdate->value : Permission::SubscribersCreate->value);
+
+        $this->email = Str::lower(trim($this->email));
+        $this->lastName = trim($this->lastName);
+        $this->firstName = trim($this->firstName);
+        $this->customAttributes = array_map(
+            fn (array $row): array => [...$row, 'key' => trim($row['key']), 'value' => trim($row['value'])],
+            $this->customAttributes,
+        );
+
+        $this->validate([
+            'email' => ['required', 'email', 'max:255', Rule::unique('subscribers', 'email')->ignore($this->subscriber?->id)],
+            'lastName' => ['nullable', 'string', 'max:255'],
+            'firstName' => ['nullable', 'string', 'max:255'],
+            'status' => ['required', Rule::enum(SubscriberStatus::class)],
+            'customAttributes' => ['array'],
+            'customAttributes.*.key' => ['required_with:customAttributes.*.value', 'nullable', 'string', 'max:100', 'distinct:ignore_case'],
+            'customAttributes.*.value' => ['nullable', 'string', 'max:1000'],
+        ], attributes: [
+            'email' => __('subscribers.form.email'),
+            'lastName' => __('subscribers.form.last_name'),
+            'firstName' => __('subscribers.form.first_name'),
+            'status' => __('subscribers.form.status'),
+            'customAttributes.*.key' => __('subscribers.form.attribute_key'),
+            'customAttributes.*.value' => __('subscribers.form.attribute_value'),
+        ]);
+
+        $isNewSubscriber = is_null($this->subscriber);
+
+        $subscriber = $this->subscriber ?? new Subscriber;
+        $subscriber->fill([
+            'email' => $this->email,
+            'last_name' => $this->lastName === '' ? null : $this->lastName,
+            'first_name' => $this->firstName === '' ? null : $this->firstName,
+            'status' => $this->status,
+            'attributes' => $this->attributesToStore($subscriber->attributes ?? []),
+        ]);
+        $subscriber->save();
+
+        Flux::toast(variant: 'success', text: $isNewSubscriber ? __('subscribers.messages.created') : __('subscribers.messages.updated'));
+
+        $this->redirectRoute('subscribers.index', navigate: true);
+    }
+
+    public function delete(): void
+    {
+        if (is_null($this->subscriber)) {
+            return;
+        }
+
+        $this->authorize(Permission::SubscribersDelete->value);
+
+        $this->subscriber->delete();
+
+        Flux::toast(variant: 'success', text: __('subscribers.messages.deleted'));
+
+        $this->redirectRoute('subscribers.index', navigate: true);
+    }
+
+    /**
+     * Build the attributes from the rows, skipping empty ones. A value the user left unchanged keeps its original
+     * type (e.g. a number or a list), since the inputs can only hold text.
+     *
+     * @param  array<string, mixed>  $originalAttributes
+     * @return array<string, mixed>|null
+     */
+    private function attributesToStore(array $originalAttributes): ?array
+    {
+        $attributes = [];
+
+        foreach ($this->customAttributes as $row) {
+            if ($row['key'] === '') {
+                continue;
+            }
+
+            $isUnchanged = array_key_exists($row['key'], $originalAttributes)
+                && self::valueToString($originalAttributes[$row['key']]) === $row['value'];
+
+            $attributes[$row['key']] = $isUnchanged ? $originalAttributes[$row['key']] : $row['value'];
+        }
+
+        return $attributes === [] ? null : $attributes;
+    }
+
+    /**
+     * The text an attribute value is edited as.
+     */
+    private static function valueToString(mixed $value): string
+    {
+        return match (true) {
+            is_null($value) => '',
+            is_bool($value) => $value ? 'true' : 'false',
+            is_scalar($value) => (string) $value,
+            default => json_encode($value, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        };
+    }
+};
+?>
+
+<div class="flex max-w-3xl flex-col gap-6">
+    <div>
+        <a href="{{ route('subscribers.index') }}" wire:navigate class="inline-flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100">
+            <x-icon.arrow-left class="size-4" />
+            {{ __('subscribers.back') }}
+        </a>
+
+        <h1 class="mt-4 text-xl font-semibold text-neutral-900 dark:text-neutral-100">
+            {{ $subscriber ? __('subscribers.form.edit_title') : __('subscribers.form.create_title') }}
+        </h1>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+            {{ $subscriber ? __('subscribers.form.edit_subheading') : __('subscribers.form.create_subheading') }}
+        </p>
+    </div>
+
+    <form wire:submit="save" class="flex flex-col gap-6">
+        <x-card :heading="__('subscribers.form.details')">
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div class="space-y-2 sm:col-span-2">
+                    <x-input name="email" type="email" wire:model="email" :label="__('subscribers.form.email')" required autofocus />
+
+                    @error('email')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="space-y-2">
+                    <x-input name="lastName" wire:model="lastName" :label="__('subscribers.form.last_name')" autocomplete="off" />
+
+                    @error('lastName')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="space-y-2">
+                    <x-input name="firstName" wire:model="firstName" :label="__('subscribers.form.first_name')" autocomplete="off" />
+
+                    @error('firstName')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="space-y-2">
+                    <x-select
+                        name="status"
+                        wire:model="status"
+                        :label="__('subscribers.form.status')"
+                        :options="collect(\App\Enums\SubscriberStatus::cases())->mapWithKeys(fn ($statusCase) => [$statusCase->value => $statusCase->label()])->all()"
+                    />
+
+                    @error('status')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+        </x-card>
+
+        <x-card :heading="__('subscribers.form.attributes')" :description="__('subscribers.form.attributes_description')">
+            <x-slot:actions>
+                <x-button size="sm" variant="ghost" icon="plus" wire:click="addAttribute">
+                    {{ __('subscribers.form.add_attribute') }}
+                </x-button>
+            </x-slot:actions>
+
+            @if ($customAttributes === [])
+                <p class="text-center text-sm text-neutral-500 dark:text-neutral-400">{{ __('subscribers.form.no_attributes') }}</p>
+            @else
+                <div class="flex flex-col gap-3">
+                    <div class="hidden grid-cols-[1fr_2fr_auto] gap-3 text-sm font-medium text-neutral-900 sm:grid dark:text-neutral-100">
+                        <span>{{ __('subscribers.form.attribute_key') }}</span>
+                        <span>{{ __('subscribers.form.attribute_value') }}</span>
+                        <span class="w-11"></span>
+                    </div>
+
+                    @foreach ($customAttributes as $index => $row)
+                        <div wire:key="attribute-{{ $row['id'] }}" class="space-y-2">
+                            <div class="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
+                                <x-input
+                                    id="attribute-key-{{ $row['id'] }}"
+                                    name="customAttributes.{{ $index }}.key"
+                                    wire:model="customAttributes.{{ $index }}.key"
+                                    :aria-label="__('subscribers.form.attribute_key')"
+                                    :placeholder="__('subscribers.form.attribute_key_placeholder')"
+                                />
+                                <x-input
+                                    id="attribute-value-{{ $row['id'] }}"
+                                    name="customAttributes.{{ $index }}.value"
+                                    wire:model="customAttributes.{{ $index }}.value"
+                                    :aria-label="__('subscribers.form.attribute_value')"
+                                    :placeholder="__('subscribers.form.attribute_value_placeholder')"
+                                />
+                                <x-button
+                                    variant="ghost"
+                                    icon="trash"
+                                    class="justify-self-end text-neutral-500!"
+                                    wire:click="removeAttribute('{{ $row['id'] }}')"
+                                    :aria-label="__('subscribers.form.remove_attribute')"
+                                    :title="__('subscribers.form.remove_attribute')"
+                                />
+                            </div>
+
+                            @error("customAttributes.{$index}.key")
+                                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                            @error("customAttributes.{$index}.value")
+                                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </x-card>
+
+        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            @if ($subscriber && auth()->user()->can(\App\Enums\Permission::SubscribersDelete->value))
+                <x-button
+                    variant="ghost"
+                    icon="trash"
+                    class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!"
+                    x-on:click="$dispatch('open-modal', 'delete-subscriber')"
+                >
+                    {{ __('subscribers.delete.form_button') }}
+                </x-button>
+            @else
+                <span></span>
+            @endif
+
+            <x-button type="submit" variant="primary">
+                {{ __('subscribers.form.save') }}
+            </x-button>
+        </div>
+    </form>
+
+    @if ($subscriber && auth()->user()->can(\App\Enums\Permission::SubscribersDelete->value))
+        <x-modal.confirm
+            name="delete-subscriber"
+            action="delete"
+            :heading="__('subscribers.delete.heading')"
+            :confirm-label="__('subscribers.delete.confirm')"
+        >
+            {{ __('subscribers.delete.message', ['email' => $subscriber->email]) }}
+        </x-modal.confirm>
+    @endif
+</div>
