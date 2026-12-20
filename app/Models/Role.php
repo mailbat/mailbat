@@ -3,7 +3,8 @@
 namespace App\Models;
 
 use App\Enums\SystemRole;
-use LogicException;
+use App\Observers\RoleObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Spatie\Permission\Models\Role as SpatieRole;
 
 /**
@@ -11,25 +12,11 @@ use Spatie\Permission\Models\Role as SpatieRole;
  * @property string $name
  * @property string $guard_name
  */
+#[ObservedBy(RoleObserver::class)]
 class Role extends SpatieRole
 {
-    protected static function booted(): void
-    {
-        static::updating(function (Role $role): void {
-            if ($role->isDirty('name') && SystemRole::tryFrom($role->getOriginal('name')) !== null) {
-                throw new LogicException("The [{$role->getOriginal('name')}] system role cannot be renamed.");
-            }
-        });
-
-        static::deleting(function (Role $role): void {
-            if ($role->isSystemRole()) {
-                throw new LogicException("The [{$role->name}] system role cannot be deleted.");
-            }
-        });
-    }
-
     /**
-     * Whether the application relies on this role, so it cannot be renamed or deleted.
+     * Whether the application relies on this role, so it cannot be renamed or deleted (see RoleObserver).
      */
     public function isSystemRole(): bool
     {
