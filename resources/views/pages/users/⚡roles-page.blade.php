@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Permission;
 use App\Enums\SystemRole;
 use App\Models\Role;
 use App\Models\User;
@@ -48,6 +49,8 @@ new class extends Component
 
     public function save(): void
     {
+        $this->authorize(Permission::UsersUpdate->value);
+
         $validated = $this->validate([
             'selectedRoles' => ['array'],
             'selectedRoles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
@@ -55,6 +58,7 @@ new class extends Component
             'selectedRoles.*' => __('users.roles.label'),
         ]);
 
+        $this->ensureOnlySuperAdminsChangeTheSuperAdminRole($validated['selectedRoles']);
         $this->ensureASuperAdminRemains($validated['selectedRoles']);
 
         $this->user->syncRoles($validated['selectedRoles']);
@@ -62,6 +66,32 @@ new class extends Component
         Flux::toast(variant: 'success', text: __('users.roles.saved'));
 
         $this->redirectRoute('users.index', navigate: true);
+    }
+
+    /**
+     * Whether the signed-in user may give or take the super admin role: only super admins may, so nobody can
+     * raise themselves (or anyone else) above their own permissions.
+     */
+    public function canManageSuperAdmins(): bool
+    {
+        return (bool) auth()->user()?->hasRole(SystemRole::SuperAdmin->value);
+    }
+
+    /**
+     * @param  list<string>  $selectedRoles
+     *
+     * @throws ValidationException
+     */
+    private function ensureOnlySuperAdminsChangeTheSuperAdminRole(array $selectedRoles): void
+    {
+        $superAdmin = SystemRole::SuperAdmin->value;
+        $isChangingSuperAdmin = in_array($superAdmin, $selectedRoles, true) !== $this->user->hasRole($superAdmin);
+
+        if ($isChangingSuperAdmin && ! $this->canManageSuperAdmins()) {
+            throw ValidationException::withMessages([
+                'selectedRoles' => __('users.roles.super_admin_only'),
+            ]);
+        }
     }
 
     /**
@@ -129,6 +159,7 @@ new class extends Component
                                 wire:model="selectedRoles"
                                 value="{{ $role->name }}"
                                 :label="$role->name"
+                                :disabled="$role->isSuperAdmin() && ! $this->canManageSuperAdmins()"
                             />
 
                             <div class="flex shrink-0 items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">

@@ -70,6 +70,8 @@ new class extends Component
     {
         abort_if($this->isSystemRole(), 403);
 
+        $this->authorize($this->role ? Permission::RolesUpdate->value : Permission::RolesCreate->value);
+
         $this->name = trim($this->name);
 
         $validated = $this->validate([
@@ -105,6 +107,8 @@ new class extends Component
         }
 
         abort_if($this->isSystemRole(), 403);
+
+        $this->authorize(Permission::RolesDelete->value);
 
         $this->role->delete();
 
@@ -191,7 +195,7 @@ new class extends Component
 
         @unless ($this->isSystemRole())
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                @if ($role)
+                @if ($role && auth()->user()->can(\App\Enums\Permission::RolesDelete->value))
                     <x-button
                         variant="ghost"
                         icon="trash"

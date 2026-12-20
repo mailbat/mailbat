@@ -36,9 +36,11 @@ new class extends Component
             <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ __('roles.subheading') }}</p>
         </div>
 
-        <x-button variant="primary" icon="plus" :href="route('roles.create')" wire:navigate>
-            {{ __('roles.create') }}
-        </x-button>
+        @can(\App\Enums\Permission::RolesCreate->value)
+            <x-button variant="primary" icon="plus" :href="route('roles.create')" wire:navigate>
+                {{ __('roles.create') }}
+            </x-button>
+        @endcan
     </div>
 
     <x-table>
@@ -70,9 +72,11 @@ new class extends Component
                     <x-table.cell>{{ $role->permissions_count }} / {{ count(\App\Enums\Permission::cases()) }}</x-table.cell>
                     <x-table.cell>{{ $role->users_count }}</x-table.cell>
                     <x-table.cell align="end">
-                        <x-button size="sm" variant="ghost" icon="pencil-square" :href="route('roles.edit', $role)" wire:navigate>
-                            {{ __('roles.edit') }}
-                        </x-button>
+                        @can(\App\Enums\Permission::RolesUpdate->value)
+                            <x-button size="sm" variant="ghost" icon="pencil-square" :href="route('roles.edit', $role)" wire:navigate>
+                                {{ __('roles.edit') }}
+                            </x-button>
+                        @endcan
                     </x-table.cell>
                 </x-table.row>
             @empty

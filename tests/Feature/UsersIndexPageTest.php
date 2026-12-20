@@ -8,8 +8,7 @@ test('guests are redirected to the login page', function () {
 });
 
 test('authenticated users can visit the users page', function () {
-    $user = User::factory()->create(['name' => 'Kiss Anna']);
-    $this->actingAs($user);
+    $this->actingAs(superAdmin(['name' => 'Kiss Anna']));
 
     $this->get(route('users.index'))
         ->assertOk()
@@ -18,7 +17,7 @@ test('authenticated users can visit the users page', function () {
 });
 
 test('users can be searched by name or email', function () {
-    $this->actingAs(User::factory()->create(['name' => 'Admin', 'email' => 'admin@example.com']));
+    $this->actingAs(superAdmin(['name' => 'Admin', 'email' => 'admin@example.com']));
     User::factory()->create(['name' => 'Kiss Anna', 'email' => 'anna@example.com']);
     User::factory()->create(['name' => 'Nagy Peter', 'email' => 'peter@test.hu']);
 
@@ -34,7 +33,7 @@ test('users can be searched by name or email', function () {
 });
 
 test('users can be sorted and sorting a column twice flips the direction', function () {
-    $this->actingAs(User::factory()->create(['name' => 'Bence']));
+    $this->actingAs(superAdmin(['name' => 'Bence']));
     User::factory()->create(['name' => 'Aladar']);
     User::factory()->create(['name' => 'Csaba']);
 
@@ -46,7 +45,7 @@ test('users can be sorted and sorting a column twice flips the direction', funct
 });
 
 test('only whitelisted columns can be sorted by', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
 
     Livewire::test('pages::users.index-page')
         ->call('sort', 'password')
@@ -56,7 +55,7 @@ test('only whitelisted columns can be sorted by', function () {
 });
 
 test('users are paginated', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     User::factory()->count(20)->create();
 
     Livewire::test('pages::users.index-page')

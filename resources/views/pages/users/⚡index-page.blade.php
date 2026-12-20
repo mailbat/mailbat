@@ -148,9 +148,11 @@ new class extends Component
                     </x-table.cell>
                     <x-table.cell>{{ $user->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
                     <x-table.cell align="end">
-                        <x-button size="sm" variant="ghost" icon="shield-check" :href="route('users.roles', $user)" wire:navigate>
-                            {{ __('users.actions.roles') }}
-                        </x-button>
+                        @can(\App\Enums\Permission::UsersUpdate->value)
+                            <x-button size="sm" variant="ghost" icon="shield-check" :href="route('users.roles', $user)" wire:navigate>
+                                {{ __('users.actions.roles') }}
+                            </x-button>
+                        @endcan
                     </x-table.cell>
                 </x-table.row>
             @empty

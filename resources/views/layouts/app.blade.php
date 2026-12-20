@@ -60,14 +60,20 @@
                         {{ __('Dashboard') }}
                     </x-sidebar.item>
 
-                    <x-sidebar.submenu icon="users" :heading="__('Users')" :current="request()->routeIs('users.*', 'roles.*')">
-                        <x-sidebar.item :href="route('users.index')" :current="request()->routeIs('users.*')" wire:navigate>
-                            {{ __('Users') }}
-                        </x-sidebar.item>
-                        <x-sidebar.item :href="route('roles.index')" :current="request()->routeIs('roles.*')" wire:navigate>
-                            {{ __('Roles') }}
-                        </x-sidebar.item>
-                    </x-sidebar.submenu>
+                    @canany([\App\Enums\Permission::UsersView->value, \App\Enums\Permission::RolesView->value])
+                        <x-sidebar.submenu icon="users" :heading="__('Users')" :current="request()->routeIs('users.*', 'roles.*')">
+                            @can(\App\Enums\Permission::UsersView->value)
+                                <x-sidebar.item :href="route('users.index')" :current="request()->routeIs('users.*')" wire:navigate>
+                                    {{ __('Users') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::RolesView->value)
+                                <x-sidebar.item :href="route('roles.index')" :current="request()->routeIs('roles.*')" wire:navigate>
+                                    {{ __('Roles') }}
+                                </x-sidebar.item>
+                            @endcan
+                        </x-sidebar.submenu>
+                    @endcanany
                 </x-sidebar.group>
             </nav>
         </x-sidebar>

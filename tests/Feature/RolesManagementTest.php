@@ -18,7 +18,7 @@ test('guests are redirected to the login page', function () {
 });
 
 test('the roles page lists the roles with their permission and user counts', function () {
-    $user = User::factory()->create();
+    $user = superAdmin();
     $role = Role::create(['name' => 'Editor'])->givePermissionTo(Permission::UsersView->value, Permission::UsersUpdate->value);
     $user->assignRole($role);
     $this->actingAs($user);
@@ -26,11 +26,11 @@ test('the roles page lists the roles with their permission and user counts', fun
     $this->get(route('roles.index'))
         ->assertOk()
         ->assertSee('<title>'.__('roles.meta.title').' - '.config('app.name').'</title>', false)
-        ->assertSeeInOrder(['Editor', '2 / '.count(Permission::cases()), '1']);
+        ->assertSeeInOrder([SystemRole::SuperAdmin->value, 'Editor', '2 / '.count(Permission::cases()), '1']);
 });
 
 test('a role can be created with permissions', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
 
     Livewire::test('pages::roles.form-page')
         ->set('name', '  Editor  ')
@@ -46,7 +46,7 @@ test('a role can be created with permissions', function () {
 });
 
 test('a role can be renamed and its permissions changed', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $role = Role::create(['name' => 'Editor'])->givePermissionTo(Permission::UsersView->value);
 
     Livewire::test('pages::roles.form-page', ['role' => $role])
@@ -64,7 +64,7 @@ test('a role can be renamed and its permissions changed', function () {
 });
 
 test('the edit page can be visited', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $role = Role::create(['name' => 'Editor']);
 
     $this->get(route('roles.edit', $role))
@@ -74,7 +74,7 @@ test('the edit page can be visited', function () {
 });
 
 test('role names are required and unique', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     Role::create(['name' => 'Editor']);
 
     Livewire::test('pages::roles.form-page')
@@ -87,7 +87,7 @@ test('role names are required and unique', function () {
 });
 
 test('only defined permissions can be given to a role', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
 
     Livewire::test('pages::roles.form-page')
         ->set('name', 'Editor')
@@ -99,7 +99,7 @@ test('only defined permissions can be given to a role', function () {
 });
 
 test('the permissions of a group can be selected and cleared at once', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
 
     $usersPermissions = [
         Permission::UsersView->value,
@@ -117,7 +117,7 @@ test('the permissions of a group can be selected and cleared at once', function 
 });
 
 test('a role can be deleted', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $role = Role::create(['name' => 'Editor']);
 
     Livewire::test('pages::roles.form-page', ['role' => $role])
@@ -128,7 +128,7 @@ test('a role can be deleted', function () {
 });
 
 test('the users submenu is open on the roles page', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
 
     $this->get(route('roles.index'))
         ->assertSee('x-data="{ isOpen: true }"', false)
@@ -157,14 +157,14 @@ test('the super admin passes every authorization check', function () {
 });
 
 test('the super admin role is marked as a system role in the list', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
 
     $this->get(route('roles.index'))
         ->assertSeeInOrder([SystemRole::SuperAdmin->value, __('roles.system')]);
 });
 
 test('the super admin role cannot be deleted or changed on its page', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $superAdmin = Role::findByName(SystemRole::SuperAdmin->value, 'web');
 
     Livewire::test('pages::roles.form-page', ['role' => $superAdmin])

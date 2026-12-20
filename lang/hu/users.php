@@ -35,6 +35,7 @@ return [
         'create_role' => 'Szerepkör létrehozása',
         'save' => 'Mentés',
         'saved' => 'A felhasználó szerepkörei mentve.',
+        'super_admin_only' => 'A super-admin szerepkört csak super-admin adhatja meg vagy veheti el.',
         'last_super_admin' => 'Ő az egyetlen super-admin, ezért ez a szerepkör nem vehető el tőle.',
     ],
 ];

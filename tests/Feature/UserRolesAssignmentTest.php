@@ -17,7 +17,7 @@ test('guests are redirected to the login page', function () {
 });
 
 test('the roles page of a user can be visited from the users list', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $user = User::factory()->create(['name' => 'Kiss Anna']);
     Role::create(['name' => 'Editor']);
 
@@ -31,7 +31,7 @@ test('the roles page of a user can be visited from the users list', function () 
 });
 
 test('roles can be given to and taken from a user', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $user = User::factory()->create();
     Role::create(['name' => 'Editor']);
     Role::create(['name' => 'Moderator']);
@@ -48,7 +48,7 @@ test('roles can be given to and taken from a user', function () {
 });
 
 test('only existing roles can be given', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $user = User::factory()->create();
 
     Livewire::test('pages::users.roles-page', ['user' => $user])
@@ -60,8 +60,8 @@ test('only existing roles can be given', function () {
 });
 
 test('the super admin role cannot be taken from the last super admin', function () {
-    $this->actingAs(User::factory()->create());
     $superAdmin = User::factory()->create()->assignRole(SystemRole::SuperAdmin->value);
+    $this->actingAs($superAdmin);
 
     Livewire::test('pages::users.roles-page', ['user' => $superAdmin])
         ->set('selectedRoles', [])
@@ -72,9 +72,8 @@ test('the super admin role cannot be taken from the last super admin', function 
 });
 
 test('the super admin role can be taken away while another super admin remains', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(superAdmin());
     $superAdmin = User::factory()->create()->assignRole(SystemRole::SuperAdmin->value);
-    User::factory()->create()->assignRole(SystemRole::SuperAdmin->value);
 
     Livewire::test('pages::users.roles-page', ['user' => $superAdmin])
         ->set('selectedRoles', [])

@@ -1,6 +1,12 @@
 <?php
 
+use App\Enums\Permission;
+use App\Enums\SystemRole;
+use App\Models\Role;
+use App\Models\User;
+use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /*
@@ -44,7 +50,29 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Create a user with the super admin role, seeding the permissions and system roles first if needed.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function superAdmin(array $attributes = []): User
 {
-    // ..
+    if (Role::where('name', SystemRole::SuperAdmin->value)->doesntExist()) {
+        test()->seed(PermissionSeeder::class);
+    }
+
+    return User::factory()->create($attributes)->assignRole(SystemRole::SuperAdmin->value);
+}
+
+/**
+ * Create a user whose only role grants exactly the given permissions.
+ */
+function userWithPermissions(Permission ...$permissions): User
+{
+    test()->seed(PermissionSeeder::class);
+
+    $role = Role::create(['name' => 'role-'.Str::random(8)])
+        ->givePermissionTo(array_map(fn (Permission $permission): string => $permission->value, $permissions));
+
+    return User::factory()->create()->assignRole($role);
 }
