@@ -21,6 +21,7 @@ return [
     'form' => [
         'create_subheading' => 'Adj nevet a szerepkörnek, és válaszd ki, milyen jogosultságai legyenek.',
         'edit_subheading' => 'Módosítsd a szerepkör nevét és jogosultságait.',
+        'details' => 'Szerepkör adatai',
         'name' => 'Név',
         'name_placeholder' => 'pl. Szerkesztő',
         'permissions' => 'Jogosultságok',

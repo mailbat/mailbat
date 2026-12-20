@@ -19,6 +19,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::RolesCreate->value);
     Route::livewire('/roles/{role}/edit', 'pages::roles.form-page')->name('roles.edit')
         ->can(Permission::RolesUpdate->value);
+
+    Route::livewire('/system-settings', 'pages::system-settings.index-page')->name('system-settings.edit')
+        ->can(Permission::SettingsView->value);
 });
 
 require __DIR__.'/settings.php';

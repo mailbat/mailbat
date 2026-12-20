@@ -18,6 +18,9 @@ enum Permission: string
     case RolesUpdate = 'roles.update';
     case RolesDelete = 'roles.delete';
 
+    case SettingsView = 'settings.view';
+    case SettingsUpdate = 'settings.update';
+
     /**
      * The group the permission belongs to, e.g. "users".
      */

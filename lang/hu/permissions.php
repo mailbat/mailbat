@@ -4,6 +4,7 @@ return [
     'groups' => [
         'users' => 'Felhasználók',
         'roles' => 'Szerepkörök',
+        'settings' => 'Rendszerbeállítások',
     ],
     'actions' => [
         'view' => 'Megtekintés',

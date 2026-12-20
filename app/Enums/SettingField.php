@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * The settings that can be edited on the system settings page. Their values are the setting names ("{group}.{key}")
+ * the Setting model stores them under; the page shows one tab per group, in the order of the cases.
+ */
+enum SettingField: string
+{
+    case SiteName = 'site.name';
+    case SiteUrl = 'site.url';
+    case SiteContactEmail = 'site.contact_email';
+
+    case MailHost = 'mail.host';
+    case MailPort = 'mail.port';
+    case MailEncryption = 'mail.encryption';
+    case MailUsername = 'mail.username';
+    case MailPassword = 'mail.password';
+    case MailFromAddress = 'mail.from_address';
+    case MailFromName = 'mail.from_name';
+
+    /**
+     * The group the setting belongs to, e.g. "site".
+     */
+    public function group(): string
+    {
+        return explode('.', $this->value, 2)[0];
+    }
+
+    /**
+     * The key of the setting within its group, e.g. "name".
+     */
+    public function key(): string
+    {
+        return explode('.', $this->value, 2)[1];
+    }
+
+    public function label(): string
+    {
+        return __("system_settings.fields.{$this->group()}.{$this->key()}.label");
+    }
+
+    /**
+     * The help text shown under the input, if any.
+     */
+    public function help(): ?string
+    {
+        $translationKey = "system_settings.fields.{$this->group()}.{$this->key()}.help";
+
+        $help = __($translationKey);
+
+        return is_string($help) && $help !== $translationKey ? $help : null;
+    }
+
+    /**
+     * The kind of input: text, email, url, number, password or select.
+     */
+    public function inputType(): string
+    {
+        return match ($this) {
+            self::SiteContactEmail, self::MailFromAddress => 'email',
+            self::SiteUrl => 'url',
+            self::MailPort => 'number',
+            self::MailPassword => 'password',
+            self::MailEncryption => 'select',
+            default => 'text',
+        };
+    }
+
+    /**
+     * Whether the value is a secret: stored encrypted and never sent back to the browser.
+     */
+    public function isEncrypted(): bool
+    {
+        return $this === self::MailPassword;
+    }
+
+    /**
+     * The choices of a select input, value => label.
+     *
+     * @return array<string, string>
+     */
+    public function options(): array
+    {
+        return match ($this) {
+            self::MailEncryption => [
+                'tls' => 'TLS',
+                'ssl' => 'SSL',
+                'none' => __('system_settings.options.none'),
+            ],
+            default => [],
+        };
+    }
+
+    /**
+     * The value used while the setting is not stored.
+     */
+    public function default(): mixed
+    {
+        return match ($this) {
+            self::SiteName => config('app.name'),
+            self::SiteUrl => config('app.url'),
+            self::MailPort => 587,
+            self::MailEncryption => 'tls',
+            default => null,
+        };
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    public function rules(): array
+    {
+        return match ($this) {
+            self::SiteName => ['required', 'string', 'max:255'],
+            self::SiteUrl => ['nullable', 'url', 'max:255'],
+            self::SiteContactEmail, self::MailFromAddress => ['nullable', 'email', 'max:255'],
+            self::MailPort => ['nullable', 'integer', 'between:1,65535'],
+            self::MailEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::MailPassword => ['nullable', 'string', 'max:1000'],
+            default => ['nullable', 'string', 'max:255'],
+        };
+    }
+
+    /**
+     * Turn the validated input into the value to store: empty strings become null, numbers become integers.
+     */
+    public function normalize(mixed $input): mixed
+    {
+        if (is_string($input)) {
+            $input = trim($input);
+        }
+
+        if ($input === '' || is_null($input)) {
+            return null;
+        }
+
+        return $this->inputType() === 'number' ? (int) $input : $input;
+    }
+
+    /**
+     * Every field, keyed by its group.
+     *
+     * @return array<string, list<self>>
+     */
+    public static function grouped(): array
+    {
+        $groupedFields = [];
+
+        foreach (self::cases() as $field) {
+            $groupedFields[$field->group()][] = $field;
+        }
+
+        return $groupedFields;
+    }
+}

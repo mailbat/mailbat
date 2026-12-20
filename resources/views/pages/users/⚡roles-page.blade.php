@@ -129,31 +129,31 @@ new class extends Component
         <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ __('users.roles.subheading') }}</p>
     </div>
 
-    <div class="flex items-center gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-        <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm font-semibold text-accent-content">
-            {{ $user->initials() }}
-        </span>
-        <div class="min-w-0 text-sm leading-tight">
-            <div class="truncate font-medium text-neutral-900 dark:text-neutral-100">{{ $user->name }}</div>
-            <div class="truncate text-neutral-500 dark:text-neutral-400">{{ $user->email }}</div>
+    <x-card>
+        <div class="flex items-center gap-3">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm font-semibold text-accent-content">
+                {{ $user->initials() }}
+            </span>
+            <div class="min-w-0 text-sm leading-tight">
+                <div class="truncate font-medium text-neutral-900 dark:text-neutral-100">{{ $user->name }}</div>
+                <div class="truncate text-neutral-500 dark:text-neutral-400">{{ $user->email }}</div>
+            </div>
         </div>
-    </div>
+    </x-card>
 
-    <form wire:submit="save" class="flex flex-col gap-6">
-        <fieldset class="space-y-3">
-            <legend class="mb-3 text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('users.roles.label') }}</legend>
-
+    <form wire:submit="save">
+        <x-card :heading="__('users.roles.label')" :flush="$this->roles->isNotEmpty()">
             @if ($this->roles->isEmpty())
-                <div class="rounded-xl border border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+                <div class="text-center text-sm text-neutral-500 dark:text-neutral-400">
                     <p>{{ __('users.roles.empty') }}</p>
                     <x-button size="sm" variant="primary" icon="plus" class="mt-3" :href="route('roles.create')" wire:navigate>
                         {{ __('users.roles.create_role') }}
                     </x-button>
                 </div>
             @else
-                <div class="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                <div class="divide-y divide-neutral-200 dark:divide-neutral-800" role="group" aria-label="{{ __('users.roles.label') }}">
                     @foreach ($this->roles as $role)
-                        <div wire:key="role-{{ $role->id }}" class="flex items-center justify-between gap-4 px-4 py-3">
+                        <div wire:key="role-{{ $role->id }}" class="flex items-center justify-between gap-4 px-5 py-3">
                             <x-checkbox
                                 id="role-{{ $role->id }}"
                                 wire:model="selectedRoles"
@@ -177,18 +177,24 @@ new class extends Component
                 </div>
             @endif
 
-            @error('selectedRoles')
-                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-            @enderror
-            @error('selectedRoles.*')
-                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-            @enderror
-        </fieldset>
+            @if ($errors->has('selectedRoles') || $errors->has('selectedRoles.*'))
+                <div @class(['space-y-1', 'px-5 pb-4' => $this->roles->isNotEmpty(), 'mt-3' => $this->roles->isEmpty()])>
+                    @error('selectedRoles')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                    @error('selectedRoles.*')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
 
-        <div class="flex justify-end">
-            <x-button type="submit" variant="primary">
-                {{ __('users.roles.save') }}
-            </x-button>
-        </div>
+            @if ($this->roles->isNotEmpty())
+                <x-slot:footer>
+                    <x-button type="submit" variant="primary">
+                        {{ __('users.roles.save') }}
+                    </x-button>
+                </x-slot:footer>
+            @endif
+        </x-card>
     </form>
 </div>

@@ -142,38 +142,38 @@ new class extends Component
     @endif
 
     <form wire:submit="save" class="flex flex-col gap-6">
-        <div class="space-y-2">
-            <x-input
-                name="name"
-                wire:model="name"
-                :label="__('roles.form.name')"
-                :placeholder="__('roles.form.name_placeholder')"
-                required
-                autofocus
-                :disabled="$this->isSystemRole()"
-            />
+        <x-card :heading="__('roles.form.details')">
+            <div class="space-y-2">
+                <x-input
+                    name="name"
+                    wire:model="name"
+                    :label="__('roles.form.name')"
+                    :placeholder="__('roles.form.name_placeholder')"
+                    required
+                    autofocus
+                    :disabled="$this->isSystemRole()"
+                />
 
-            @error('name')
-                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-            @enderror
-        </div>
+                @error('name')
+                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </div>
+        </x-card>
 
-        <fieldset class="space-y-3">
-            <legend class="mb-3 text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('roles.form.permissions') }}</legend>
+        <fieldset class="flex flex-col gap-4">
+            <legend class="mb-4 text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ __('roles.form.permissions') }}</legend>
 
             @foreach (\App\Enums\Permission::grouped() as $group => $permissions)
-                <div wire:key="permission-group-{{ $group }}" class="rounded-xl border border-neutral-200 dark:border-neutral-800">
-                    <div class="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-4 py-2.5 dark:border-neutral-800 dark:bg-white/5">
-                        <h2 class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('permissions.groups.'.$group) }}</h2>
-
-                        @unless ($this->isSystemRole())
+                <x-card wire:key="permission-group-{{ $group }}" :heading="__('permissions.groups.'.$group)">
+                    @unless ($this->isSystemRole())
+                        <x-slot:actions>
                             <x-button size="sm" variant="ghost" wire:click="toggleGroup('{{ $group }}')">
                                 {{ __('roles.form.select_all') }}
                             </x-button>
-                        @endunless
-                    </div>
+                        </x-slot:actions>
+                    @endunless
 
-                    <div class="grid gap-3 p-4 sm:grid-cols-2">
+                    <div class="grid gap-3 sm:grid-cols-2">
                         @foreach ($permissions as $permission)
                             <x-checkbox
                                 wire:key="permission-{{ $permission->value }}"
@@ -185,7 +185,7 @@ new class extends Component
                             />
                         @endforeach
                     </div>
-                </div>
+                </x-card>
             @endforeach
 
             @error('selectedPermissions.*')
