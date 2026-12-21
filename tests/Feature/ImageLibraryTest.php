@@ -5,6 +5,7 @@ use App\Models\CampaignEmail;
 use App\Models\EmailImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -91,3 +92,15 @@ test('an image used in an email cannot be deleted, and the emails using it are l
     expect($image->fresh())->not->toBeNull();
     Storage::disk('public')->assertExists($image->path);
 })->with(['blocks', 'html']);
+
+test('the copy button copies the image URL given to Alpine, not an uncompiled Blade directive', function () {
+    $this->actingAs(userWithPermissions(Permission::CampaignsView));
+    $image = EmailImage::factory()->create();
+
+    $response = $this->get(route('images.index'));
+
+    // Blade does not compile directives in the attributes of a component tag, so @js there reaches the browser as it is.
+    $response->assertOk()
+        ->assertSee('imageUrl: '.e(Js::from($image->url())), false)
+        ->assertDontSee('@js(', false);
+});

@@ -271,13 +271,14 @@ new class extends Component
                         </p>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400" title="{{ $image->user?->name }}">{{ $image->created_at?->translatedFormat('Y. m. d.') }}</p>
 
-                        <div class="mt-auto flex items-center justify-end gap-0.5 pt-2" x-data="{ copied: false }">
+                        {{-- The URL sits in x-data: Blade directives such as @js are not compiled in the attributes of a component tag (x-button). --}}
+                        <div class="mt-auto flex items-center justify-end gap-0.5 pt-2" x-data="{ copied: false, imageUrl: @js($image->url()) }">
                             <span x-show="copied" x-cloak class="me-auto text-xs text-green-600 dark:text-green-400">{{ __('images.copied') }}</span>
                             <x-button
                                 size="sm"
                                 variant="ghost"
                                 icon="document-duplicate"
-                                x-on:click="navigator.clipboard.writeText(@js($image->url())); copied = true; setTimeout(() => copied = false, 1500)"
+                                x-on:click="navigator.clipboard.writeText(imageUrl).then(() => { copied = true; setTimeout(() => copied = false, 1500) })"
                                 :aria-label="__('images.copy_url')"
                                 :title="__('images.copy_url')"
                             />

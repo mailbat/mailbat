@@ -4,6 +4,7 @@ return [
     'groups' => [
         'subscribers' => 'Feliratkozók',
         'lists' => 'Listák',
+        'forms' => 'Feliratkozási űrlapok',
         'campaigns' => 'Kampányok',
         'users' => 'Felhasználók',
         'roles' => 'Szerepkörök',

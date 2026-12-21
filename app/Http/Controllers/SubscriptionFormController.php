@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\SubscriptionForm;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+/**
+ * The public side of the subscription forms. Every form posts to store(), the hosted ones from their own page (show()),
+ * the embedded ones from other websites.
+ *
+ * Bots are kept off by a honeypot field, which people do not see and so leave empty, and by the "subscription-forms"
+ * rate limit. A filled honeypot gets the usual success answer, so a bot cannot tell it was caught.
+ */
+class SubscriptionFormController extends Controller
+{
+    /**
+     * The name of the honeypot field. It looks like a field worth filling for a bot, and is hidden from people.
+     */
+    public const string HONEYPOT_FIELD = 'website';
+
+    public function show(SubscriptionForm $subscriptionForm): View
+    {
+        $subscriptionForm->loadMissing('mailingList');
+
+        return view('subscription-forms.show', [
+            'form' => $subscriptionForm,
+            'state' => match (true) {
+                session('subscribed') === $subscriptionForm->uuid => 'subscribed',
+                ! $subscriptionForm->acceptsSubscriptions() => 'unavailable',
+                default => 'form',
+            },
+        ]);
+    }
+
+    public function store(Request $request, SubscriptionForm $subscriptionForm): RedirectResponse|View
+    {
+        $subscriptionForm->loadMissing('mailingList');
+
+        if (! $subscriptionForm->acceptsSubscriptions()) {
+            return view('subscription-forms.show', ['form' => $subscriptionForm, 'state' => 'unavailable']);
+        }
+
+        if (filled($request->input(self::HONEYPOT_FIELD))) {
+            return $this->succeeded($subscriptionForm);
+        }
+
+        $input = [
+            'email' => Str::lower(trim((string) $request->input('email'))),
+            'first_name' => trim((string) $request->input('first_name')) ?: null,
+            'last_name' => trim((string) $request->input('last_name')) ?: null,
+        ];
+
+        if (! $subscriptionForm->collects_names) {
+            $input['first_name'] = $input['last_name'] = null;
+        }
+
+        $validator = Validator::make($input, [
+            'email' => ['required', 'email', 'max:255'],
+            'first_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['nullable', 'string', 'max:255'],
+        ], attributes: [
+            'email' => __('subscription_forms.public.email'),
+            'first_name' => __('subscription_forms.public.first_name'),
+            'last_name' => __('subscription_forms.public.last_name'),
+        ]);
+
+        // Always back to the form's own page: the page an embedded form was posted from cannot show the errors.
+        if ($validator->fails()) {
+            return redirect()->route('subscription-forms.show', $subscriptionForm)
+                ->withErrors($validator)
+                ->withInput($request->only('email', 'first_name', 'last_name'));
+        }
+
+        $subscriptionForm->subscribe($validator->validated());
+
+        return $this->succeeded($subscriptionForm);
+    }
+
+    /**
+     * Where the visitor goes after subscribing: the redirect address of an embedded form, or the form's own page,
+     * which then shows the success text.
+     */
+    private function succeeded(SubscriptionForm $subscriptionForm): RedirectResponse
+    {
+        if ($subscriptionForm->redirectsAway()) {
+            return redirect()->away($subscriptionForm->redirect_url);
+        }
+
+        return redirect()->route('subscription-forms.show', $subscriptionForm)->with('subscribed', $subscriptionForm->uuid);
+    }
+}

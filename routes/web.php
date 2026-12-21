@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
 use App\Http\Controllers\SubscriptionConfirmationController;
+use App\Http\Controllers\SubscriptionFormController;
 use App\Http\Controllers\UnsubscribeController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +23,16 @@ Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
     Route::get('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'show'])->name('subscriptions.unsubscribe');
     Route::post('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'store'])->name('subscriptions.unsubscribe.store');
 });
+
+// Public: the subscription forms. The hosted page shows the form, and it is also where the visitors of an embedded form
+// are sent to correct their input. Both kinds of form post to the same address, which is excluded from CSRF protection
+// in bootstrap/app.php, as the embedded ones post from other websites.
+Route::get('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('subscription-forms.show');
+Route::post('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'store'])
+    ->middleware('throttle:subscription-forms')
+    ->name('subscription-forms.store');
 
 // Public: the tracking pixel and the tracked links of the campaign emails. Not throttled, as mail providers load the images of many
 // recipients from the same proxy addresses; the signature is checked in the controller.
@@ -50,6 +61,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::ListsCreate->value);
     Route::livewire('/lists/{mailingList:uuid}/edit', 'pages::mailing-lists.form-page')->name('lists.edit')
         ->can(Permission::ListsUpdate->value);
+
+    Route::livewire('/forms', 'pages::subscription-forms.index-page')->name('forms.index')
+        ->can(Permission::FormsView->value);
+    Route::livewire('/forms/create', 'pages::subscription-forms.form-page')->name('forms.create')
+        ->can(Permission::FormsCreate->value);
+    Route::livewire('/forms/{subscriptionForm:uuid}/edit', 'pages::subscription-forms.form-page')->name('forms.edit')
+        ->can(Permission::FormsUpdate->value);
 
     Route::livewire('/campaigns', 'pages::campaigns.index-page')->name('campaigns.index')
         ->can(Permission::CampaignsView->value);

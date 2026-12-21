@@ -66,11 +66,20 @@
                         </x-sidebar.item>
                     @endcan
 
-                    @can(\App\Enums\Permission::ListsView->value)
-                        <x-sidebar.item icon="queue-list" :href="route('lists.index')" :current="request()->routeIs('lists.*')" wire:navigate>
-                            {{ __('Lists') }}
-                        </x-sidebar.item>
-                    @endcan
+                    @canany([\App\Enums\Permission::ListsView->value, \App\Enums\Permission::FormsView->value])
+                        <x-sidebar.submenu icon="queue-list" :heading="__('Lists')" :current="request()->routeIs('lists.*', 'forms.*')">
+                            @can(\App\Enums\Permission::ListsView->value)
+                                <x-sidebar.item :href="route('lists.index')" :current="request()->routeIs('lists.*')" wire:navigate>
+                                    {{ __('Lists') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::FormsView->value)
+                                <x-sidebar.item :href="route('forms.index')" :current="request()->routeIs('forms.*')" wire:navigate>
+                                    {{ __('Subscription forms') }}
+                                </x-sidebar.item>
+                            @endcan
+                        </x-sidebar.submenu>
+                    @endcanany
 
                     @can(\App\Enums\Permission::CampaignsView->value)
                         <x-sidebar.item icon="paper-airplane" :href="route('campaigns.index')" :current="request()->routeIs('campaigns.*')" wire:navigate>

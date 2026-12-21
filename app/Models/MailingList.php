@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -24,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Subscriber> $subscribers
  * @property-read Collection<int, Campaign> $campaigns
+ * @property-read Collection<int, SubscriptionForm> $subscriptionForms
  */
 #[Fillable(['name', 'description', 'requires_double_opt_in', 'is_archived'])]
 class MailingList extends Model
@@ -81,5 +83,15 @@ class MailingList extends Model
     public function campaigns(): BelongsToMany
     {
         return $this->belongsToMany(Campaign::class)->withTimestamps();
+    }
+
+    /**
+     * The public forms visitors subscribe to the list with.
+     *
+     * @return HasMany<SubscriptionForm, $this>
+     */
+    public function subscriptionForms(): HasMany
+    {
+        return $this->hasMany(SubscriptionForm::class);
     }
 }

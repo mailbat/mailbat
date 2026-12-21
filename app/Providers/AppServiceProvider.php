@@ -7,10 +7,13 @@ use App\Enums\SystemRole;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Head\Facades\Head;
@@ -35,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureHead();
         $this->configureAuthorization();
         $this->configureMail();
+        $this->configureRateLimiting();
     }
 
     /**
@@ -105,6 +109,19 @@ class AppServiceProvider extends ServiceProvider
         if (! is_null($fromName = $setting(SettingField::MailFromName))) {
             config(['mail.from.name' => $fromName]);
         }
+    }
+
+    /**
+     * Limit the public subscription forms against bots: a few submissions a minute per visitor and form, and some
+     * more an hour per visitor across every form.
+     */
+    protected function configureRateLimiting(): void
+    {
+        RateLimiter::for('subscription-forms', fn (Request $request): array => [
+            // The limiter runs before route model binding, so the route parameter is still the form's uuid.
+            Limit::perMinute(5)->by('minute|'.$request->ip().'|'.$request->route()?->originalParameter('subscriptionForm')),
+            Limit::perHour(30)->by('hour|'.$request->ip()),
+        ]);
     }
 
     /**

@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\SubscriberStatus;
+use App\Enums\SubscriptionFormType;
+use Database\Factories\SubscriptionFormFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * A public form visitors subscribe to a mailing list with: a hosted page of the application or an HTML form embedded
+ * into another website. Both post to the same address (see SubscriptionFormController).
+ *
+ * @property int $id
+ * @property string $uuid
+ * @property int $mailing_list_id
+ * @property string $name
+ * @property SubscriptionFormType $type
+ * @property string $heading
+ * @property string|null $description
+ * @property string $button_label
+ * @property string|null $success_message
+ * @property bool $collects_names
+ * @property string|null $redirect_url
+ * @property bool $is_active
+ * @property int $submissions_count
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read MailingList $mailingList
+ */
+#[Fillable(['mailing_list_id', 'name', 'type', 'heading', 'description', 'button_label', 'success_message', 'collects_names', 'redirect_url', 'is_active'])]
+class SubscriptionForm extends Model
+{
+    /** @use HasFactory<SubscriptionFormFactory> */
+    use HasFactory, HasUuids;
+
+    /**
+     * The default values of the attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'collects_names' => true,
+        'is_active' => true,
+        'submissions_count' => 0,
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'type' => SubscriptionFormType::class,
+            'collects_names' => 'boolean',
+            'is_active' => 'boolean',
+            'submissions_count' => 'integer',
+        ];
+    }
+
+    /**
+     * The uuid is the public identifier in the form's address; the primary key stays an auto-incrementing id.
+     *
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['uuid'];
+    }
+
+    /**
+     * The list the form subscribes visitors to.
+     *
+     * @return BelongsTo<MailingList, $this>
+     */
+    public function mailingList(): BelongsTo
+    {
+        return $this->belongsTo(MailingList::class);
+    }
+
+    /**
+     * Whether the form takes subscriptions: it is switched on and its list is not archived.
+     */
+    public function acceptsSubscriptions(): bool
+    {
+        return $this->is_active && ! $this->mailingList->is_archived;
+    }
+
+    /**
+     * Whether visitors are sent to another website after subscribing: an embedded form with a redirect address.
+     */
+    public function redirectsAway(): bool
+    {
+        return $this->type === SubscriptionFormType::Embedded && filled($this->redirect_url);
+    }
+
+    /**
+     * The HTML of the form, to paste into another website. It posts to the application and carries the honeypot field.
+     */
+    public function embedCode(): string
+    {
+        return trim(view('subscription-forms.embed', ['form' => $this])->render());
+    }
+
+    /**
+     * The text shown after a successful subscription: the form's own, or the default one for the list.
+     */
+    public function successText(): string
+    {
+        if (filled($this->success_message)) {
+            return $this->success_message;
+        }
+
+        return $this->mailingList->requires_double_opt_in
+            ? __('subscription_forms.public.success_double_opt_in')
+            : __('subscription_forms.public.success');
+    }
+
+    /**
+     * Put the address on the form's list and count the submission.
+     *
+     * A new address is created waiting for confirmation on a double opt-in list (it gets the confirmation mail when it
+     * is put on the list, see MailingListSubscriptionObserver) and subscribed otherwise. An existing subscriber keeps
+     * the name stored, the form only fills in what is missing. One who unsubscribed signs up again the same way as
+     * a new address; a bounced address stays bounced. An address already on the list is left as it is, and the visitor
+     * sees the same answer, so the form does not tell who is on the list.
+     *
+     * @param  array{email: string, first_name?: string|null, last_name?: string|null}  $details
+     */
+    public function subscribe(array $details): Subscriber
+    {
+        return DB::transaction(function () use ($details): Subscriber {
+            $mailingList = $this->mailingList;
+            $subscriber = Subscriber::query()->where('email', $details['email'])->lockForUpdate()->first() ?? new Subscriber(['email' => $details['email']]);
+
+            $this->increment('submissions_count');
+
+            if ($subscriber->exists && $mailingList->subscribers()->whereKey($subscriber->getKey())->exists()) {
+                return $subscriber;
+            }
+
+            $subscriber->first_name ??= $details['first_name'] ?? null;
+            $subscriber->last_name ??= $details['last_name'] ?? null;
+
+            if (! $subscriber->exists || in_array($subscriber->status, [SubscriberStatus::Unconfirmed, SubscriberStatus::Unsubscribed], true)) {
+                $subscriber->status = $mailingList->requires_double_opt_in ? SubscriberStatus::Unconfirmed : SubscriberStatus::Subscribed;
+            }
+
+            $subscriber->save();
+            $mailingList->subscribers()->attach($subscriber);
+
+            return $subscriber;
+        });
+    }
+}
