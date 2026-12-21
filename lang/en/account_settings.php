@@ -98,6 +98,10 @@ return [
             'registering' => 'Registering...',
         ],
     ],
+    'language' => [
+        'heading' => 'Language',
+        'description' => 'Choose the language the interface is shown in for you. The setting only applies to your own account.',
+    ],
     'appearance' => [
         'meta' => [
             'title' => 'Appearance',

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\RequireSetup;
+use App\Http\Middleware\SetUserLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,8 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Until the first-run setup is done, every page leads to the setup wizard.
-        $middleware->web(append: [RequireSetup::class]);
+        // Until the first-run setup is done, every page leads to the setup wizard; users see the language they chose.
+        $middleware->web(append: [RequireSetup::class, SetUserLocale::class]);
 
         $middleware->encryptCookies(except: [
             'sidebar_desktop_open',

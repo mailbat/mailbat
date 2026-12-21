@@ -98,6 +98,10 @@ return [
             'registering' => 'Regisztrálás...',
         ],
     ],
+    'language' => [
+        'heading' => 'Nyelv',
+        'description' => 'Válaszd ki, milyen nyelven jelenjen meg a felület neked. A beállítás csak a saját fiókodra vonatkozik.',
+    ],
     'appearance' => [
         'meta' => [
             'title' => 'Megjelenés',

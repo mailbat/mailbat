@@ -26,6 +26,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property string|null $locale the interface language the user chose (see Locale); null: the application's default
  * @property Carbon|null $invited_at when the last invitation was sent; null for users who were not invited
  * @property Carbon|null $invitation_accepted_at
  * @property string $password
