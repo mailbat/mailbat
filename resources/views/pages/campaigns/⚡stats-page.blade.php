@@ -374,10 +374,10 @@ new class extends Component
 
         <x-card icon="chart-bar" :heading="__('campaigns.stats.daily')" :description="__('campaigns.stats.daily_description', ['days' => $this::CHART_DAYS])">
             <x-slot:actions>
-                <x-bar-chart.legend :series="$dailySeries" />
+                <x-chart.bar.legend :series="$dailySeries" />
             </x-slot:actions>
 
-            <x-bar-chart
+            <x-chart.bar
                 :label="__('campaigns.stats.daily')"
                 :series="$dailySeries"
                 :bars="$dailyBars"

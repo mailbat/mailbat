@@ -1,7 +1,7 @@
 {{--
     A stacked bar chart drawn with plain elements, one bar per item, with the labels under the bars.
 
-    <x-bar-chart
+    <x-chart.bar
         :label="__('Sends per day')"
         :series="[
             'sent' => ['label' => __('Sent'), 'color' => 'bg-accent'],
@@ -18,7 +18,7 @@
     finds it. A bar may have a "title" (the hover text); by default it lists the values of the series. "key" keeps the
     bars apart for Livewire, the label is used when it is missing. When every value is 0, the "empty" text is shown.
 
-    The legend goes wherever it fits, e.g. into a card's actions: <x-bar-chart.legend :series="$series" />
+    The legend goes wherever it fits, e.g. into a card's actions: <x-chart.bar.legend :series="$series" />
 --}}
 @props([
     'series',

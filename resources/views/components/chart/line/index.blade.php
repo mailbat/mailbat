@@ -2,7 +2,7 @@
     A line chart drawn as an SVG, one line per series over the same points, with a value axis on the left, the labels
     of some points under the plot, and a crosshair with a tooltip on hover.
 
-    <x-line-chart
+    <x-chart.line
         :label="__('Opens and clicks per day')"
         :series="[
             'opened' => ['label' => __('Opens'), 'color' => 'text-[#257de0] dark:text-[#338ced]'],
@@ -20,7 +20,7 @@
     the label is used when it is missing; "key" keeps the points apart for Livewire. At most "labels" point labels are
     shown under the plot, spread evenly. When every value is 0, the "empty" text is shown.
 
-    The legend goes wherever it fits, e.g. into a card's actions: <x-line-chart.legend :series="$series" />
+    The legend goes wherever it fits, e.g. into a card's actions: <x-chart.line.legend :series="$series" />
 --}}
 @props([
     'series',

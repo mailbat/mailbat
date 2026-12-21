@@ -289,10 +289,10 @@ new class extends Component
 
         <x-card icon="chart-bar" :heading="__('dashboard.engagement.heading')" :description="__('dashboard.engagement.description', ['days' => $this->periodDays])" data-test="engagement-chart" wire:loading.class="opacity-60" wire:target="days">
             <x-slot:actions>
-                <x-line-chart.legend :series="$engagementSeries" />
+                <x-chart.line.legend :series="$engagementSeries" />
             </x-slot:actions>
 
-            <x-line-chart
+            <x-chart.line
                 :label="__('dashboard.engagement.heading')"
                 :series="$engagementSeries"
                 :points="$engagementPoints"

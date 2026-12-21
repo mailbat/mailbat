@@ -1,5 +1,5 @@
 {{--
-    The legend of an <x-bar-chart>, taking the same series: <x-bar-chart.legend :series="$series" />
+    The legend of an <x-chart.bar>, taking the same series: <x-chart.bar.legend :series="$series" />
 --}}
 @props([
     'series',
