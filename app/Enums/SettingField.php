@@ -20,6 +20,9 @@ enum SettingField: string
     case MailFromAddress = 'mail.from_address';
     case MailFromName = 'mail.from_name';
 
+    case SendingPerMinute = 'sending.per_minute';
+    case SendingPerHour = 'sending.per_hour';
+
     case BouncesMailgunSigningKey = 'bounces.mailgun_signing_key';
     case BouncesSendgridVerificationKey = 'bounces.sendgrid_verification_key';
 
@@ -64,7 +67,7 @@ enum SettingField: string
         return match ($this) {
             self::SiteContactEmail, self::MailFromAddress => 'email',
             self::SiteUrl => 'url',
-            self::MailPort => 'number',
+            self::MailPort, self::SendingPerMinute, self::SendingPerHour => 'number',
             self::MailPassword => 'password',
             self::MailEncryption => 'select',
             default => 'text',
@@ -120,6 +123,7 @@ enum SettingField: string
             self::SiteUrl => ['nullable', 'url', 'max:255'],
             self::SiteContactEmail, self::MailFromAddress => ['nullable', 'email', 'max:255'],
             self::MailPort => ['nullable', 'integer', 'between:1,65535'],
+            self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::MailEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
             self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],
             default => ['nullable', 'string', 'max:255'],

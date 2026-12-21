@@ -15,6 +15,10 @@ return [
             'label' => 'Levelezés',
             'description' => 'A levelek küldéséhez használt SMTP szerver adatai.',
         ],
+        'sending' => [
+            'label' => 'Küldés',
+            'description' => 'A kampánylevelek küldési sebességének felső határa, hogy a levelezőszolgáltató ne tiltson le egy nagy kiküldésnél. Üresen hagyva nincs korlát. A korlát fölötti levelek nem vesznek el: a következő percekben mennek ki, a legrégebben esedékesek először.',
+        ],
         'bounces' => [
             'label' => 'Visszapattanások',
             'description' => 'A Mailgun és a SendGrid aláírja az értesítéseit; ha megadod a kulcsukat, csak az aláírt értesítéseket fogadjuk el. Nélküle a webhook-cím titkos tokenje véd.',
@@ -34,6 +38,10 @@ return [
             'password' => ['label' => 'Jelszó'],
             'from_address' => ['label' => 'Feladó e-mail-címe'],
             'from_name' => ['label' => 'Feladó neve'],
+        ],
+        'sending' => [
+            'per_minute' => ['label' => 'Legfeljebb ennyi levél percenként', 'help' => 'pl. 60'],
+            'per_hour' => ['label' => 'Legfeljebb ennyi levél óránként', 'help' => 'A szolgáltatód óránkénti vagy napi limitje alapján, pl. 1000'],
         ],
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],

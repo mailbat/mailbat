@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property CampaignRecipientStatus $status
  * @property int|null $next_campaign_email_id
  * @property Carbon|null $next_send_at
+ * @property Carbon|null $queued_at when the email it is due for was queued; cleared once a worker takes the job
  * @property Carbon|null $waiting_since
  * @property Carbon|null $last_sent_at
  * @property Carbon|null $finished_at
@@ -37,7 +38,7 @@ use Illuminate\Support\Carbon;
  * @property-read CampaignEmail|null $nextEmail
  * @property-read Collection<int, CampaignDelivery> $deliveries
  */
-#[Fillable(['subscriber_id', 'status', 'next_campaign_email_id', 'next_send_at', 'waiting_since', 'last_sent_at', 'finished_at'])]
+#[Fillable(['subscriber_id', 'status', 'next_campaign_email_id', 'next_send_at', 'queued_at', 'waiting_since', 'last_sent_at', 'finished_at'])]
 class CampaignRecipient extends Model
 {
     /** @use HasFactory<CampaignRecipientFactory> */
@@ -60,6 +61,7 @@ class CampaignRecipient extends Model
         return [
             'status' => CampaignRecipientStatus::class,
             'next_send_at' => 'datetime',
+            'queued_at' => 'datetime',
             'waiting_since' => 'datetime',
             'last_sent_at' => 'datetime',
             'finished_at' => 'datetime',

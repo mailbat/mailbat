@@ -35,6 +35,11 @@ class SendCampaignEmail implements ShouldQueue
         $recipient = $this->recipient;
         $campaign = $recipient->campaign;
 
+        // Taken off the queue: it no longer counts as waiting in the queue for the sending limits (see campaigns:send-due).
+        if (! is_null($recipient->queued_at)) {
+            $recipient->update(['queued_at' => null]);
+        }
+
         if ($recipient->status !== CampaignRecipientStatus::Active) {
             return;
         }
