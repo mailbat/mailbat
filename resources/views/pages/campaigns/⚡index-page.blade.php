@@ -45,6 +45,11 @@ new class extends Component
      */
     public ?string $campaignToStop = null;
 
+    /**
+     * The uuid of the campaign the delete confirmation is open for.
+     */
+    public ?string $campaignToDelete = null;
+
     public function mount(): void
     {
         Head::title(__('campaigns.meta.title'));
@@ -224,6 +229,81 @@ new class extends Component
         }
     }
 
+    /**
+     * Make a draft copy of a campaign and open it.
+     */
+    public function duplicateCampaign(string $uuid): void
+    {
+        $this->authorize(Permission::CampaignsCreate->value);
+
+        $copy = $this->findCampaign($uuid)->duplicate();
+
+        Flux::toast(variant: 'success', text: __('campaigns.duplicate.done', ['name' => $copy->name]));
+        $this->redirectRoute('campaigns.show', $copy, navigate: true);
+    }
+
+    /**
+     * The campaign the delete confirmation is open for, with what its deletion takes away from the statistics.
+     *
+     * @return array{name: string, sent: int, opened: int, clicks: int}|null
+     */
+    #[Computed]
+    public function deleteSummary(): ?array
+    {
+        $campaign = $this->campaignToDelete ? Campaign::where('uuid', $this->campaignToDelete)->first() : null;
+
+        return $campaign ? [
+            'name' => $campaign->name,
+            'sent' => $campaign->deliveries()->count(),
+            'opened' => $campaign->deliveries()->whereNotNull('opened_at')->count(),
+            'clicks' => $campaign->clicks()->count(),
+        ] : null;
+    }
+
+    /**
+     * Open the delete confirmation for a campaign of the table.
+     */
+    public function confirmDelete(string $uuid): void
+    {
+        $this->authorize(Permission::CampaignsDelete->value);
+
+        $campaign = $this->findCampaign($uuid);
+
+        if (! $campaign->canBeDeleted()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.delete.running'));
+
+            return;
+        }
+
+        $this->campaignToDelete = $campaign->uuid;
+        unset($this->deleteSummary);
+
+        $this->dispatch('open-modal', name: 'delete-campaign');
+    }
+
+    /**
+     * Delete the campaign with its emails, recipients and statistics.
+     */
+    public function deleteCampaign(): void
+    {
+        $this->authorize(Permission::CampaignsDelete->value);
+
+        $campaign = $this->findCampaign((string) $this->campaignToDelete);
+        $this->campaignToDelete = null;
+
+        // It may have been resumed since the confirmation opened.
+        if (! $campaign->canBeDeleted()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.delete.running'));
+
+            return;
+        }
+
+        $campaign->delete();
+        unset($this->campaigns);
+
+        Flux::toast(variant: 'success', text: __('campaigns.delete.deleted', ['name' => $campaign->name]));
+    }
+
     private function findCampaign(string $uuid): Campaign
     {
         return Campaign::where('uuid', $uuid)->firstOrFail();
@@ -365,6 +445,34 @@ new class extends Component
                                     {{ __('campaigns.edit') }}
                                 </x-button>
                             @endcan
+
+                            @can(\App\Enums\Permission::CampaignsCreate->value)
+                                <x-button
+                                    size="sm"
+                                    variant="ghost"
+                                    icon="document-duplicate"
+                                    wire:click="duplicateCampaign('{{ $campaign->uuid }}')"
+                                    wire:loading.attr="disabled"
+                                    wire:target="duplicateCampaign('{{ $campaign->uuid }}')"
+                                    :aria-label="__('campaigns.duplicate.button')"
+                                    :title="__('campaigns.duplicate.button')"
+                                    data-test="duplicate-campaign"
+                                />
+                            @endcan
+
+                            @can(\App\Enums\Permission::CampaignsDelete->value)
+                                <x-button
+                                    size="sm"
+                                    variant="ghost"
+                                    icon="trash"
+                                    class="text-red-600! hover:bg-red-50! disabled:text-neutral-400! dark:text-red-400! dark:hover:bg-red-500/10!"
+                                    wire:click="confirmDelete('{{ $campaign->uuid }}')"
+                                    :disabled="! $campaign->canBeDeleted()"
+                                    :aria-label="__('campaigns.delete.button')"
+                                    :title="$campaign->canBeDeleted() ? __('campaigns.delete.button') : __('campaigns.delete.running')"
+                                    data-test="delete-campaign"
+                                />
+                            @endcan
                         </div>
                     </x-table.cell>
                 </x-table.row>
@@ -401,4 +509,28 @@ new class extends Component
             @endif
         </x-modal.confirm>
     @endif
+
+    @can(\App\Enums\Permission::CampaignsDelete->value)
+        <x-modal.confirm
+            name="delete-campaign"
+            action="deleteCampaign"
+            :heading="__('campaigns.delete.heading')"
+            :confirm-label="__('campaigns.delete.confirm')"
+        >
+            @if ($summary = $this->deleteSummary)
+                <p>{{ __('campaigns.delete.message', ['name' => $summary['name']]) }}</p>
+
+                @if ($summary['sent'] > 0)
+                    <div class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300" data-test="delete-stats-warning">
+                        <x-icon.exclamation-triangle class="mt-0.5 size-4 shrink-0" />
+                        <p>{{ __('campaigns.delete.stats_warning', [
+                            'sent' => number_format($summary['sent'], 0, ',', ' '),
+                            'opened' => number_format($summary['opened'], 0, ',', ' '),
+                            'clicks' => number_format($summary['clicks'], 0, ',', ' '),
+                        ]) }}</p>
+                    </div>
+                @endif
+            @endif
+        </x-modal.confirm>
+    @endcan
 </div>

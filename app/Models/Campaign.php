@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * A sequence of emails sent to the subscribers of the chosen lists, one after the other, each after its own wait.
@@ -134,6 +135,46 @@ class Campaign extends Model
     /**
      * Whether the campaign has what it needs to be started: emails to send, each with content, and a list to send them to.
      */
+    /**
+     * Whether the campaign can be deleted: a running one has to be paused or stopped first, so no email is on its
+     * way while it goes.
+     */
+    public function canBeDeleted(): bool
+    {
+        return $this->status !== CampaignStatus::Active;
+    }
+
+    /**
+     * A draft copy of the campaign: its name marked as a copy, the same type, lists and emails. Nothing of its sending
+     * (recipients, deliveries, statistics) is copied.
+     */
+    public function duplicate(): self
+    {
+        return DB::transaction(function (): self {
+            $copy = self::query()->create([
+                'name' => Str::limit(__('campaigns.duplicate.name', ['name' => $this->name]), 255, ''),
+                'type' => $this->type,
+                'status' => CampaignStatus::Draft,
+            ]);
+
+            $copy->mailingLists()->attach($this->mailingLists()->pluck('mailing_lists.id'));
+
+            foreach ($this->emails()->get() as $email) {
+                $copy->emails()->create([
+                    'position' => $email->position,
+                    'subject' => $email->subject,
+                    'body' => $email->body,
+                    'format' => $email->format,
+                    'blocks' => $email->blocks,
+                    'delay_value' => $email->delay_value,
+                    'delay_unit' => $email->delay_unit,
+                ]);
+            }
+
+            return $copy;
+        });
+    }
+
     public function canBeStarted(): bool
     {
         return $this->status === CampaignStatus::Draft

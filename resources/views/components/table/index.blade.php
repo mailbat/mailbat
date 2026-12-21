@@ -23,7 +23,9 @@
 ])
 
 <div {{ $attributes->merge(['class' => 'space-y-4']) }}>
-    <div class="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+    {{-- Relative, so the absolutely placed screen reader texts of the cells stay inside the scrolling box instead of
+         widening the page. --}}
+    <div class="relative overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
         <table class="min-w-full divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
             {{ $slot }}
         </table>

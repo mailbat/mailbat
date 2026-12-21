@@ -287,6 +287,20 @@ return [
             'button' => 'Tovább',
         ],
     ],
+    'duplicate' => [
+        'button' => 'Másolat készítése',
+        'name' => ':name (másolat)',
+        'done' => 'Elkészült a másolat: :name. Piszkozatként indul, a listái és a levelei ugyanazok.',
+    ],
+    'delete' => [
+        'button' => 'Törlés',
+        'heading' => 'Törlöd a kampányt?',
+        'message' => 'A(z) „:name” kampány a leveleivel és a címzettjeivel együtt végleg törlődik. Ez nem vonható vissza.',
+        'stats_warning' => 'A kampány :sent kiküldött levelének statisztikája (:opened megnyitás, :clicks kattintás) is törlődik, ezért a vezérlőpult és az összesített statisztikák számai is megváltoznak. Ha csak le szeretnéd zárni a kampányt, a törlés helyett inkább állítsd le.',
+        'confirm' => 'Végleges törlés',
+        'running' => 'Futó kampány nem törölhető: előbb szüneteltesd vagy állítsd le.',
+        'deleted' => 'A(z) „:name” kampányt töröltük.',
+    ],
     'merge_tags' => [
         'heading' => 'Személyre szabás',
         'description' => 'Ezeket a mezőket írhatod a tárgyba és a tartalomba: küldéskor a címzett adatai kerülnek a helyükre. Kattints egy mezőre a másoláshoz.',
