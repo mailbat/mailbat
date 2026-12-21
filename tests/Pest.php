@@ -1,11 +1,13 @@
 <?php
 
+use App\Actions\CheckSetupStatus;
 use App\Enums\Permission;
 use App\Enums\SystemRole;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -22,6 +24,8 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    // Most tests are about an application that is already set up; the setup tests clear this.
+    ->beforeEach(fn () => Cache::forever(CheckSetupStatus::CACHE_KEY, true))
     ->in('Feature');
 
 /*

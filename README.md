@@ -25,25 +25,12 @@ With SQLite, create the database file first: `touch database/database.sqlite`.
 
 ### The first user
 
-Registration is switched off. More users are invited from **Settings → Users**.
+Registration is switched off. On the first visit the **setup wizard** (`/setup`) opens: in a few steps it creates the first admin (with the super admin role and every permission) and stores the site, mail, footer and sending settings. Nothing is saved until the last step, and once the setup is completed the wizard is no longer reachable (it answers 404). An installation that already has a user counts as set up. More users are invited from **Settings → Users**.
 
-**For development**, the seeders create sample data and an admin (`admin@admin.com` / `admin`):
+**For development**, the seeders create sample data and an admin (`admin@admin.com` / `admin`), which also counts as set up:
 
 ```bash
 php artisan db:seed
-```
-
-**Do not run the full seeder in production**: it also creates the admin with the well-known password. Create the permissions and roles, then the first admin, instead:
-
-```bash
-php artisan db:seed --class=PermissionSeeder
-php artisan tinker --execute '
-    \App\Models\User::factory()->create([
-        "name" => "Your Name",
-        "email" => "you@example.com",
-        "password" => bcrypt("a-strong-password"),
-    ])->assignRole(\App\Enums\SystemRole::SuperAdmin->value);
-'
 ```
 
 ## Environment variables
