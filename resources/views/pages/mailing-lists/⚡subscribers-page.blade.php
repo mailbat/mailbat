@@ -141,7 +141,7 @@ new class extends Component
         $members = $this->mailingList->subscribers();
 
         // The search goes on the underlying query; paginating through the relation keeps the pivot (the date added).
-        $this->searchSubscribers($members->getQuery(), $this->search);
+        $members->getQuery()->search($this->search);
 
         return $members
             ->orderByPivot('created_at', 'desc')
@@ -157,7 +157,7 @@ new class extends Component
     #[Computed]
     public function candidates(): Collection
     {
-        return $this->searchSubscribers(Subscriber::query(), $this->candidateSearch)
+        return Subscriber::query()->search($this->candidateSearch)
             ->whereDoesntHave('mailingLists', fn (Builder $query) => $query->whereKey($this->mailingList->getKey()))
             ->orderBy('email')
             ->limit(self::CANDIDATE_LIMIT + 1)
@@ -175,29 +175,6 @@ new class extends Component
             : null;
     }
 
-    /**
-     * Every word of the search has to match the name or the email address.
-     *
-     * @param  Builder<Subscriber>  $query
-     * @return Builder<Subscriber>
-     */
-    private function searchSubscribers(Builder $query, string $search): Builder
-    {
-        foreach (preg_split('/\s+/', trim($search)) ?: [] as $word) {
-            if ($word === '') {
-                continue;
-            }
-
-            $like = '%'.$word.'%';
-
-            $query->where(fn (Builder $query) => $query
-                ->where('subscribers.email', 'like', $like)
-                ->orWhere('subscribers.first_name', 'like', $like)
-                ->orWhere('subscribers.last_name', 'like', $like));
-        }
-
-        return $query;
-    }
 };
 ?>
 
@@ -234,6 +211,10 @@ new class extends Component
             </div>
 
             <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+                @can(\App\Enums\Permission::SubscribersExport->value)
+                    <x-export-menu class="sm:order-last" :href="route('lists.export', [$mailingList, ...array_filter(['search' => trim($search)])])" />
+                @endcan
+
                 @if ($this->canUpdate)
                     <x-button variant="primary" icon="plus" class="sm:order-last" wire:click="openAddDialog">
                         {{ __('mailing_lists.members.add.button') }}

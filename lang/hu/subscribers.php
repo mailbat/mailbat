@@ -18,6 +18,23 @@ return [
     ],
     'more_attributes' => '+:count további',
     'import' => 'Importálás',
+    'export' => [
+        'button' => 'Exportálás',
+        'file_name' => 'feliratkozok',
+        'formats' => [
+            'excel' => 'CSV Excelhez (pontosvesszős)',
+            'standard' => 'CSV (vesszővel tagolt)',
+        ],
+        'columns' => [
+            'email' => 'E-mail',
+            'last_name' => 'Vezetéknév',
+            'first_name' => 'Keresztnév',
+            'status' => 'Státusz',
+            'lists' => 'Listák',
+            'added_to_list' => 'Listára került',
+            'created_at' => 'Létrehozva',
+        ],
+    ],
     'create' => 'Új feliratkozó',
     'edit' => 'Szerkesztés',
     'back' => 'Vissza a feliratkozókhoz',

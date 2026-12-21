@@ -153,17 +153,7 @@ new class extends Component
 
         return Subscriber::query()
             ->when($status, fn (Builder $query, SubscriberStatus $status) => $query->where('status', $status))
-            // Every word has to match the name or the email address, so "Kiss Anna" finds Anna Kiss on any database.
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                foreach (preg_split('/\s+/', $search) ?: [] as $word) {
-                    $like = '%'.$word.'%';
-
-                    $query->where(fn (Builder $query) => $query
-                        ->where('email', 'like', $like)
-                        ->orWhere('first_name', 'like', $like)
-                        ->orWhere('last_name', 'like', $like));
-                }
-            })
+            ->search($search)
             ->when(
                 $sortBy === 'name',
                 fn (Builder $query) => $query->orderBy('last_name', $sortDirection)->orderBy('first_name', $sortDirection),
@@ -183,6 +173,10 @@ new class extends Component
         </div>
 
         <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            @can(\App\Enums\Permission::SubscribersExport->value)
+                <x-export-menu class="sm:order-last" :href="route('subscribers.export', array_filter(['status' => $status, 'search' => trim($search)]))" />
+            @endcan
+
             @can(\App\Enums\Permission::SubscribersCreate->value)
                 <x-button icon="arrow-up-tray" class="sm:order-last" :href="route('subscribers.import')" wire:navigate>
                     {{ __('subscribers.import') }}

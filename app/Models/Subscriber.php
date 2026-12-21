@@ -6,6 +6,7 @@ use App\Enums\CampaignRecipientStatus;
 use App\Enums\SubscriberStatus;
 use Database\Factories\SubscriberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -120,6 +121,31 @@ class Subscriber extends Model
                     'finished_at' => now(),
                 ]);
         });
+    }
+
+    /**
+     * Every word of the search has to match the name or the email address, so "Kiss Anna" finds Anna Kiss on any
+     * database. The columns are qualified, so the scope also works on queries joining the lists.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeSearch(Builder $query, string $search): Builder
+    {
+        foreach (preg_split('/\s+/', trim($search)) ?: [] as $word) {
+            if ($word === '') {
+                continue;
+            }
+
+            $like = '%'.$word.'%';
+
+            $query->where(fn (Builder $query) => $query
+                ->where('subscribers.email', 'like', $like)
+                ->orWhere('subscribers.first_name', 'like', $like)
+                ->orWhere('subscribers.last_name', 'like', $like));
+        }
+
+        return $query;
     }
 
     /**

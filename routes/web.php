@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
+use App\Http\Controllers\SubscriberExportController;
 use App\Http\Controllers\SubscriptionConfirmationController;
 use App\Http\Controllers\SubscriptionFormController;
 use App\Http\Controllers\UnsubscribeController;
@@ -48,6 +49,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::livewire('/subscribers', 'pages::subscribers.index-page')->name('subscribers.index')
         ->can(Permission::SubscribersView->value);
+    Route::get('/subscribers/export', [SubscriberExportController::class, 'subscribers'])->name('subscribers.export')
+        ->can(Permission::SubscribersExport->value);
     Route::livewire('/subscribers/import', 'pages::subscribers.import-page')->name('subscribers.import')
         ->can(Permission::SubscribersCreate->value);
     Route::livewire('/subscribers/create', 'pages::subscribers.form-page')->name('subscribers.create')
@@ -59,6 +62,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::ListsView->value);
     Route::livewire('/lists/{mailingList:uuid}/subscribers', 'pages::mailing-lists.subscribers-page')->name('lists.subscribers')
         ->can(Permission::ListsView->value);
+    Route::get('/lists/{mailingList:uuid}/export', [SubscriberExportController::class, 'mailingList'])->name('lists.export')
+        ->middleware(['can:'.Permission::ListsView->value, 'can:'.Permission::SubscribersExport->value]);
     Route::livewire('/lists/create', 'pages::mailing-lists.form-page')->name('lists.create')
         ->can(Permission::ListsCreate->value);
     Route::livewire('/lists/{mailingList:uuid}/edit', 'pages::mailing-lists.form-page')->name('lists.edit')

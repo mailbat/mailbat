@@ -16,5 +16,6 @@ return [
         'update' => 'Szerkesztés',
         'delete' => 'Törlés',
         'send' => 'Indítás és szüneteltetés',
+        'export' => 'Exportálás',
     ],
 ];
