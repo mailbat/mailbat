@@ -4,6 +4,10 @@ use App\Enums\EmailFormat;
 use App\Enums\Permission;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
+use App\Models\EmailImage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -148,4 +152,88 @@ test('a sent broadcast email cannot be changed in the editor', function () {
         ->call('save');
 
     expect($email->fresh()->body)->toBe('Sent text');
+});
+
+test('an image can be uploaded into an image block, and is shown from the public disk', function () {
+    Storage::fake('public', ['url' => config('app.url').'/storage']);
+    $this->actingAs(superAdmin());
+    $email = CampaignEmail::factory()->create(['format' => 'blocks', 'body' => '', 'blocks' => null]);
+
+    $component = editorFor($email)->call('addBlock', 'image');
+    $blockId = $component->get('blocks')[0]['id'];
+
+    $component->set("imageUploads.$blockId", UploadedFile::fake()->image('summer-sale.png', 600, 300))
+        ->assertHasNoErrors()
+        ->assertSet('imageUploads', []);
+
+    $block = $component->get('blocks')[0];
+    $path = Str::after($block['src'], '/storage/');
+
+    $image = EmailImage::sole();
+
+    expect($path)->toStartWith('email-images/')
+        ->and($image->path)->toBe($path)
+        ->and($image->width)->toBe(600)
+        ->and($image->user_id)->toBe(auth()->id())
+        ->and($block['alt'])->toBe('summer sale');
+    Storage::disk('public')->assertExists($path);
+
+    $component->call('save')->assertHasNoErrors();
+
+    expect($email->fresh()->blocks[0]['src'])->toBe($block['src']);
+});
+
+test('only images of the allowed types and size can be uploaded', function (UploadedFile $file) {
+    Storage::fake('public', ['url' => config('app.url').'/storage']);
+    $this->actingAs(superAdmin());
+    $email = CampaignEmail::factory()->create(['format' => 'blocks', 'body' => '', 'blocks' => null]);
+
+    $component = editorFor($email)->call('addBlock', 'image');
+    $blockId = $component->get('blocks')[0]['id'];
+
+    $component->set("imageUploads.$blockId", $file)->assertHasErrors("imageUploads.$blockId");
+
+    expect($component->get('blocks')[0]['src'])->toBe('')
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
+})->with([
+    'a document' => fn () => UploadedFile::fake()->create('offer.pdf', 100, 'application/pdf'),
+    'an SVG' => fn () => UploadedFile::fake()->create('logo.svg', 10, 'image/svg+xml'),
+    'a too large image' => fn () => UploadedFile::fake()->image('huge.jpg')->size(6000),
+]);
+
+test('nothing is uploaded into a locked email or a block that is not an image', function () {
+    Storage::fake('public', ['url' => config('app.url').'/storage']);
+    $this->actingAs(superAdmin());
+    $email = CampaignEmail::factory()->blocks()->create();
+
+    editorFor($email)->set('imageUploads.b1', UploadedFile::fake()->image('a.png'));
+
+    $campaign = Campaign::factory()->create(['type' => 'broadcast', 'status' => 'active', 'started_at' => now()]);
+    $sent = CampaignEmail::factory()->for($campaign)->blocks([['id' => 'img', 'type' => 'image', 'src' => '', 'alt' => '', 'url' => '', 'align' => 'center']])
+        ->create(['dispatched_at' => now()]);
+
+    editorFor($sent)->set('imageUploads.img', UploadedFile::fake()->image('b.png'));
+
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+test('an image of the library can be picked for an image block', function () {
+    Storage::fake('public', ['url' => config('app.url').'/storage']);
+    $this->actingAs(superAdmin());
+    $email = CampaignEmail::factory()->create(['format' => 'blocks', 'body' => '', 'blocks' => null]);
+    $banner = EmailImage::storeUpload(UploadedFile::fake()->image('spring-banner.jpg'));
+    EmailImage::storeUpload(UploadedFile::fake()->image('logo.png'));
+
+    $component = editorFor($email)->call('addBlock', 'image');
+    $blockId = $component->get('blocks')[0]['id'];
+
+    $component->call('openImageLibrary', $blockId)
+        ->assertDispatched('open-modal', name: 'image-library')
+        ->set('librarySearch', 'spring')
+        ->assertSee('spring banner')
+        ->assertDontSee('logo</span>', false)
+        ->call('pickImage', $banner->id)
+        ->assertDispatched('close-modal', name: 'image-library');
+
+    expect($component->get('blocks')[0])->toMatchArray(['src' => $banner->url(), 'alt' => 'spring banner']);
 });

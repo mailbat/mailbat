@@ -76,6 +76,10 @@
                         <x-sidebar.item icon="paper-airplane" :href="route('campaigns.index')" :current="request()->routeIs('campaigns.*')" wire:navigate>
                             {{ __('Campaigns') }}
                         </x-sidebar.item>
+
+                        <x-sidebar.item icon="photo" :href="route('images.index')" :current="request()->routeIs('images.*')" wire:navigate>
+                            {{ __('Image library') }}
+                        </x-sidebar.item>
                     @endcan
 
                     @canany([\App\Enums\Permission::UsersView->value, \App\Enums\Permission::RolesView->value])

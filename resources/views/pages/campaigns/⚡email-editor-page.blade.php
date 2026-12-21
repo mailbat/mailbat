@@ -7,15 +7,21 @@ use App\Mail\CampaignMail;
 use App\Mail\EmailContent;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
+use App\Models\EmailImage;
+use Illuminate\Database\Eloquent\Collection;
 use Flux\Flux;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 
 new class extends Component
 {
+    use WithFileUploads;
+
     /**
      * The prefix of the palette items: dropping one into the canvas adds a block of its kind.
      */
@@ -40,6 +46,20 @@ new class extends Component
      * @var list<array<string, mixed>>
      */
     public array $blocks = [];
+
+    /**
+     * The images being uploaded, keyed by the id of their image block. Stored and cleared as soon as they arrive.
+     *
+     * @var array<string, TemporaryUploadedFile|null>
+     */
+    public array $imageUploads = [];
+
+    /**
+     * The id of the image block the image library is open for.
+     */
+    public ?string $pickingImageFor = null;
+
+    public string $librarySearch = '';
 
     public function mount(Campaign $campaign, CampaignEmail $email): void
     {
@@ -167,6 +187,90 @@ new class extends Component
         $block = $this->blocks[$index];
         array_splice($this->blocks, $index, 1);
         array_splice($this->blocks, max(0, min($position, count($this->blocks))), 0, [$block]);
+    }
+
+    /**
+     * An image arrived for an image block: it is stored on the public disk and the block shows it.
+     */
+    public function updatedImageUploads(mixed $file, string $blockId): void
+    {
+        $this->authorize(Permission::CampaignsUpdate->value);
+
+        $index = $this->blockIndex($blockId);
+
+        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
+            unset($this->imageUploads[$blockId]);
+
+            return;
+        }
+
+        $this->validate([
+            "imageUploads.$blockId" => EmailImage::uploadRules(),
+        ], attributes: [
+            "imageUploads.$blockId" => __('campaigns.blocks.fields.image'),
+        ]);
+
+        $this->useImage($index, EmailImage::storeUpload($this->imageUploads[$blockId], auth()->user()));
+
+        unset($this->imageUploads[$blockId], $this->libraryImages);
+    }
+
+    /**
+     * The images of the library the picker shows, newest first.
+     *
+     * @return Collection<int, EmailImage>
+     */
+    #[Computed]
+    public function libraryImages(): Collection
+    {
+        return EmailImage::query()->search($this->librarySearch)->latest()->latest('id')->limit(48)->get();
+    }
+
+    /**
+     * Open the image library to pick an image for an image block.
+     */
+    public function openImageLibrary(string $blockId): void
+    {
+        $index = $this->blockIndex($blockId);
+
+        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
+            return;
+        }
+
+        $this->pickingImageFor = $blockId;
+        $this->librarySearch = '';
+        unset($this->libraryImages);
+
+        $this->dispatch('open-modal', name: 'image-library');
+    }
+
+    /**
+     * Put the chosen image of the library into the block the library was opened for.
+     */
+    public function pickImage(int $imageId): void
+    {
+        $index = is_null($this->pickingImageFor) ? null : $this->blockIndex($this->pickingImageFor);
+
+        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
+            return;
+        }
+
+        $this->useImage($index, EmailImage::findOrFail($imageId));
+        $this->pickingImageFor = null;
+
+        $this->dispatch('close-modal', name: 'image-library');
+    }
+
+    /**
+     * Show an image of the library in a block; its name describes it until a real description is written.
+     */
+    private function useImage(int $index, EmailImage $image): void
+    {
+        $this->blocks[$index]['src'] = $image->url();
+
+        if (blank($this->blocks[$index]['alt'] ?? null)) {
+            $this->blocks[$index]['alt'] = $image->name;
+        }
     }
 
     /**
@@ -352,6 +456,10 @@ new class extends Component
     $textareaClasses = 'block w-full rounded-lg border border-neutral-200 bg-transparent px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-100 dark:placeholder:text-neutral-600';
     $fieldClasses = 'block w-full rounded-lg border border-neutral-200 bg-transparent px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-100 dark:placeholder:text-neutral-600';
     $labelClasses = 'mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400';
+    // The native arrow of a select sits against the border in some browsers (Safari, Chrome on macOS): it is hidden
+    // and drawn as an icon instead, as in the x-select component.
+    $selectClasses = $fieldClasses.' cursor-pointer appearance-none pe-9 dark:[color-scheme:dark]';
+    $selectIconClasses = 'pointer-events-none absolute inset-y-0 end-3 my-auto size-4 text-neutral-400 dark:text-neutral-500';
     $currentFormat = \App\Enums\EmailFormat::tryFrom($format) ?? \App\Enums\EmailFormat::Markdown;
     $editable = $this->isEditable;
 @endphp
@@ -507,10 +615,13 @@ new class extends Component
                                             </div>
                                             <div class="sm:col-span-3">
                                                 <label for="{{ $field }}.level" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.level') }}</label>
-                                                <select id="{{ $field }}.level" wire:model.live="{{ $field }}.level" class="{{ $fieldClasses }}" @disabled(! $editable)>
-                                                    <option value="1">{{ __('campaigns.blocks.levels.1') }}</option>
-                                                    <option value="2">{{ __('campaigns.blocks.levels.2') }}</option>
-                                                </select>
+                                                <div class="relative">
+                                                    <select id="{{ $field }}.level" wire:model.live="{{ $field }}.level" class="{{ $selectClasses }}" @disabled(! $editable)>
+                                                        <option value="1">{{ __('campaigns.blocks.levels.1') }}</option>
+                                                        <option value="2">{{ __('campaigns.blocks.levels.2') }}</option>
+                                                    </select>
+                                                    <x-icon.chevron-down class="{{ $selectIconClasses }}" />
+                                                </div>
                                             </div>
                                             @break
                                         @case (\App\Enums\EmailBlockType::Text)
@@ -531,8 +642,70 @@ new class extends Component
                                             </div>
                                             @break
                                         @case (\App\Enums\EmailBlockType::Image)
+                                            @php
+                                                $upload = 'imageUploads.'.$block['id'];
+                                                $accept = implode(',', array_map(fn (string $type): string => '.'.$type, \App\Models\EmailImage::TYPES));
+                                            @endphp
                                             <div class="sm:col-span-6">
-                                                <label for="{{ $field }}.src" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.src') }}</label>
+                                                <p class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.image') }}</p>
+                                                <div
+                                                    @if ($editable)
+                                                        x-data="{ dragging: false, uploading: false, progress: 0 }"
+                                                        x-on:dragover.prevent="dragging = $event.dataTransfer.types.includes('Files')"
+                                                        x-on:dragleave="dragging = false"
+                                                        x-on:drop.prevent="
+                                                            dragging = false;
+                                                            if ($event.dataTransfer.files.length) {
+                                                                uploading = true;
+                                                                progress = 0;
+                                                                $wire.$upload('{{ $upload }}', $event.dataTransfer.files[0], () => uploading = false, () => uploading = false, (event) => progress = event.detail.progress);
+                                                            }
+                                                        "
+                                                        x-on:livewire-upload-start="uploading = true; progress = 0"
+                                                        x-on:livewire-upload-finish="uploading = false"
+                                                        x-on:livewire-upload-error="uploading = false"
+                                                        x-on:livewire-upload-cancel="uploading = false"
+                                                        x-on:livewire-upload-progress="progress = $event.detail.progress"
+                                                        x-bind:class="dragging && 'border-accent! bg-accent/5'"
+                                                    @endif
+                                                    class="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-neutral-200 px-4 py-5 text-center transition-colors dark:border-neutral-700"
+                                                    data-test="image-dropzone"
+                                                >
+                                                    @if ($editable)
+                                                        <input type="file" x-ref="file" wire:model="{{ $upload }}" accept="{{ $accept }}" class="hidden">
+                                                    @endif
+                                                    @if (filled($block['src'] ?? null))
+                                                        <img src="{{ $block['src'] }}" alt="{{ $block['alt'] ?? '' }}" class="max-h-40 max-w-full rounded-md object-contain">
+                                                    @else
+                                                        <x-icon.photo class="size-8 text-neutral-300 dark:text-neutral-600" />
+                                                    @endif
+
+                                                    @if ($editable)
+                                                        <div x-show="uploading" x-cloak class="flex items-center gap-2 text-sm text-accent-content">
+                                                            <x-icon.arrow-up-tray class="size-4 animate-pulse" />
+                                                            {{ __('campaigns.blocks.uploading') }}
+                                                            <span class="tabular-nums" x-text="progress + '%'"></span>
+                                                        </div>
+
+                                                        <div x-show="! uploading" class="flex flex-col items-center gap-1">
+                                                            <div class="flex flex-wrap justify-center gap-2">
+                                                                <x-button size="sm" icon="arrow-up-tray" type="button" x-on:click="$refs.file.click()">
+                                                                    {{ filled($block['src'] ?? null) ? __('campaigns.blocks.replace_image') : __('campaigns.blocks.upload_image') }}
+                                                                </x-button>
+                                                                <x-button size="sm" icon="photo" type="button" wire:click="openImageLibrary('{{ $block['id'] }}')">
+                                                                    {{ __('campaigns.blocks.pick_image') }}
+                                                                </x-button>
+                                                            </div>
+                                                            <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.blocks.upload_help', ['types' => 'JPG, PNG, GIF, WebP', 'size' => \App\Models\EmailImage::MAX_KILOBYTES / 1024]) }}</p>
+                                                        </div>
+                                                    @endif
+                                                </div>
+                                                @error($upload)
+                                                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                            <div class="sm:col-span-6">
+                                                <label for="{{ $field }}.src" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.src_or') }}</label>
                                                 <input id="{{ $field }}.src" type="url" wire:model.live.debounce.500ms="{{ $field }}.src" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
                                             </div>
                                             <div class="sm:col-span-3">
@@ -555,11 +728,14 @@ new class extends Component
                                     @if (array_key_exists('align', $block))
                                         <div class="sm:col-span-3">
                                             <label for="{{ $field }}.align" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.align') }}</label>
-                                            <select id="{{ $field }}.align" wire:model.live="{{ $field }}.align" class="{{ $fieldClasses }}" @disabled(! $editable)>
-                                                @foreach (\App\Enums\EmailBlockType::ALIGNMENTS as $alignment)
-                                                    <option value="{{ $alignment }}">{{ __('campaigns.blocks.alignments.'.$alignment) }}</option>
-                                                @endforeach
-                                            </select>
+                                            <div class="relative">
+                                                <select id="{{ $field }}.align" wire:model.live="{{ $field }}.align" class="{{ $selectClasses }}" @disabled(! $editable)>
+                                                    @foreach (\App\Enums\EmailBlockType::ALIGNMENTS as $alignment)
+                                                        <option value="{{ $alignment }}">{{ __('campaigns.blocks.alignments.'.$alignment) }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <x-icon.chevron-down class="{{ $selectIconClasses }}" />
+                                            </div>
                                         </div>
                                     @endif
 
@@ -616,4 +792,44 @@ new class extends Component
             </x-card>
         </div>
     </div>
+
+    @if ($editable)
+        <x-modal name="image-library" :heading="__('images.picker.heading')" max-width="max-w-4xl">
+            <div class="flex flex-col gap-4 pt-2">
+                <x-input
+                    type="search"
+                    name="librarySearch"
+                    icon="magnifying-glass"
+                    wire:model.live.debounce.300ms="librarySearch"
+                    :placeholder="__('images.search')"
+                    :aria-label="__('images.search')"
+                />
+
+                @if ($this->libraryImages->isEmpty())
+                    <p class="py-10 text-center text-sm text-neutral-500 dark:text-neutral-400">{{ $librarySearch === '' ? __('images.empty') : __('images.no_results') }}</p>
+                @else
+                    <div class="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4" data-test="image-picker">
+                        @foreach ($this->libraryImages as $image)
+                            <button
+                                type="button"
+                                wire:key="library-image-{{ $image->id }}"
+                                wire:click="pickImage({{ $image->id }})"
+                                class="group flex cursor-pointer flex-col overflow-hidden rounded-lg border border-neutral-200 text-start transition-colors hover:border-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent dark:border-neutral-700"
+                            >
+                                <span class="flex aspect-[4/3] items-center justify-center bg-neutral-100 dark:bg-neutral-800">
+                                    <img src="{{ $image->url() }}" alt="{{ $image->name }}" loading="lazy" class="max-h-full max-w-full object-contain">
+                                </span>
+                                <span class="truncate px-2 py-1.5 text-xs font-medium text-neutral-700 group-hover:text-accent-content dark:text-neutral-300">{{ $image->name }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <x-slot:footer>
+                <x-button :href="route('images.index')" target="_blank" variant="ghost" icon="photo">{{ __('images.manage') }}</x-button>
+                <x-button x-on:click="close()">{{ __('Cancel') }}</x-button>
+            </x-slot:footer>
+        </x-modal>
+    @endif
 </div>
