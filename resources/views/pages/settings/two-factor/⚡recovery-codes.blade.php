@@ -37,7 +37,7 @@ new class extends Component {
             try {
                 $this->recoveryCodes = json_decode(decrypt($user->two_factor_recovery_codes), true);
             } catch (Exception) {
-                $this->addError('recoveryCodes', 'Failed to load recovery codes');
+                $this->addError('recoveryCodes', __('account_settings.security.two_factor.recovery_codes.failed'));
 
                 $this->recoveryCodes = [];
             }
@@ -45,93 +45,73 @@ new class extends Component {
     }
 }; ?>
 
-<div
-    class="py-6 space-y-6 border shadow-sm rounded-xl border-zinc-200 dark:border-white/10"
-    wire:cloak
-    x-data="{ showRecoveryCodes: false }"
->
-    <div class="px-6 space-y-2">
-        <div class="flex items-center gap-2">
-            <flux:icon.lock-closed variant="outline" class="size-4"/>
-            <flux:heading size="lg" level="3">{{ __('2FA recovery codes') }}</flux:heading>
-        </div>
-        <flux:text variant="subtle">
-            {{ __('Recovery codes let you regain access if you lose your 2FA device. Store them in a secure password manager.') }}
-        </flux:text>
+<div class="flex flex-col gap-4 border-t border-neutral-200 pt-5 dark:border-neutral-800" x-data="{ showRecoveryCodes: false }" wire:cloak>
+    <div>
+        <h3 class="flex items-center gap-2 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+            <x-icon.lock-closed class="size-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
+            {{ __('account_settings.security.two_factor.recovery_codes.heading') }}
+        </h3>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ __('account_settings.security.two_factor.recovery_codes.description') }}</p>
     </div>
 
-    <div class="px-6">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <flux:button
-                x-show="!showRecoveryCodes"
-                icon="eye"
-                icon:variant="outline"
-                variant="primary"
-                wire:click="viewRecoveryCodes"
-                @click="showRecoveryCodes = true;"
-                aria-expanded="false"
-                aria-controls="recovery-codes-section"
-            >
-                {{ __('View recovery codes') }}
-            </flux:button>
-
-            <flux:button
-                x-show="showRecoveryCodes"
-                icon="eye-slash"
-                icon:variant="outline"
-                variant="primary"
-                @click="showRecoveryCodes = false"
-                aria-expanded="true"
-                aria-controls="recovery-codes-section"
-            >
-                {{ __('Hide recovery codes') }}
-            </flux:button>
-
-            @if (filled($recoveryCodes))
-                <flux:button
-                    x-show="showRecoveryCodes"
-                    icon="arrow-path"
-                    variant="filled"
-                    wire:click="regenerateRecoveryCodes"
-                >
-                    {{ __('Regenerate codes') }}
-                </flux:button>
-            @endif
-        </div>
-
-        <div
-            x-show="showRecoveryCodes"
-            x-transition
-            id="recovery-codes-section"
-            class="relative overflow-hidden"
-            x-bind:aria-hidden="!showRecoveryCodes"
+    <div class="flex flex-wrap gap-2">
+        <x-button
+            x-show="! showRecoveryCodes"
+            icon="eye"
+            wire:click="viewRecoveryCodes"
+            x-on:click="showRecoveryCodes = true"
+            aria-controls="recovery-codes-section"
+            aria-expanded="false"
         >
-            <div class="mt-3 space-y-3">
-                @error('recoveryCodes')
-                    <flux:callout variant="danger" icon="x-circle" heading="{{$message}}"/>
-                @enderror
+            {{ __('account_settings.security.two_factor.recovery_codes.show') }}
+        </x-button>
 
-                @if (filled($recoveryCodes))
-                    <div
-                        class="grid gap-1 p-4 font-mono text-sm rounded-lg bg-zinc-100 dark:bg-white/5"
-                        role="list"
-                        aria-label="{{ __('Recovery codes') }}"
-                    >
-                        @foreach($recoveryCodes as $code)
-                            <div
-                                role="listitem"
-                                class="select-text"
-                                wire:loading.class="opacity-50 animate-pulse"
-                            >
-                                {{ $code }}
-                            </div>
-                        @endforeach
-                    </div>
-                    <flux:text variant="subtle" class="text-xs">
-                        {{ __('Each recovery code can be used once to access your account and will be removed after use. If you need more, click Regenerate codes above.') }}
-                    </flux:text>
-                @endif
+        <x-button
+            x-show="showRecoveryCodes"
+            style="display: none"
+            icon="eye-slash"
+            x-on:click="showRecoveryCodes = false"
+            aria-controls="recovery-codes-section"
+            aria-expanded="true"
+        >
+            {{ __('account_settings.security.two_factor.recovery_codes.hide') }}
+        </x-button>
+
+        @if (filled($recoveryCodes))
+            <x-button
+                x-show="showRecoveryCodes"
+                variant="ghost"
+                icon="arrow-path"
+                wire:click="regenerateRecoveryCodes"
+                wire:loading.attr="disabled"
+                wire:target="regenerateRecoveryCodes"
+            >
+                {{ __('account_settings.security.two_factor.recovery_codes.regenerate') }}
+            </x-button>
+        @endif
+    </div>
+
+    <div x-show="showRecoveryCodes" style="display: none" x-transition id="recovery-codes-section" class="flex flex-col gap-3">
+        @error('recoveryCodes')
+            <div class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
+                <x-icon.x-circle class="mt-0.5 size-5 shrink-0" />
+                <p>{{ $message }}</p>
             </div>
-        </div>
+        @enderror
+
+        @if (filled($recoveryCodes))
+            <ul
+                class="grid gap-x-6 gap-y-1 rounded-lg border border-neutral-200 bg-neutral-50 p-4 font-mono text-sm text-neutral-900 select-text sm:grid-cols-2 dark:border-neutral-800 dark:bg-white/5 dark:text-neutral-100"
+                aria-label="{{ __('account_settings.security.two_factor.recovery_codes.list') }}"
+                wire:loading.class="animate-pulse opacity-50"
+                wire:target="regenerateRecoveryCodes"
+            >
+                @foreach ($recoveryCodes as $code)
+                    <li wire:key="recovery-code-{{ $loop->index }}">{{ $code }}</li>
+                @endforeach
+            </ul>
+
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('account_settings.security.two_factor.recovery_codes.help') }}</p>
+        @endif
     </div>
 </div>

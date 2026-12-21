@@ -105,12 +105,18 @@
                             @endcan
                         </x-sidebar.submenu>
                     @endcanany
+                </x-sidebar.group>
 
+                <x-sidebar.group :heading="__('Settings')">
                     @can(\App\Enums\Permission::SettingsView->value)
                         <x-sidebar.item icon="cog-6-tooth" :href="route('system-settings.edit')" :current="request()->routeIs('system-settings.*')" wire:navigate>
                             {{ __('System settings') }}
                         </x-sidebar.item>
                     @endcan
+
+                    <x-sidebar.item icon="user" :href="route('profile.edit')" :current="request()->routeIs('profile.edit', 'security.edit', 'appearance.edit')" wire:navigate>
+                        {{ __('Profile settings') }}
+                    </x-sidebar.item>
                 </x-sidebar.group>
             </nav>
         </x-sidebar>
@@ -160,8 +166,8 @@
 
                     <x-dropdown.separator />
 
-                    <x-dropdown.item icon="cog-6-tooth" :href="route('profile.edit')" wire:navigate>
-                        {{ __('Settings') }}
+                    <x-dropdown.item icon="user" :href="route('profile.edit')" wire:navigate>
+                        {{ __('Profile settings') }}
                     </x-dropdown.item>
 
                     <x-dropdown.separator />

@@ -308,6 +308,16 @@ new class extends Component
                                 :options="$field->options()"
                                 :disabled="! $this->canUpdate"
                             />
+                        @elseif ($field->inputType() === 'textarea')
+                            <label for="{{ $inputId }}" class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $field->label() }}</label>
+                            <textarea
+                                id="{{ $inputId }}"
+                                name="{{ $statePath }}"
+                                rows="3"
+                                wire:model="{{ $statePath }}"
+                                @disabled(! $this->canUpdate)
+                                class="block w-full rounded-lg border border-neutral-200 bg-transparent px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-100 dark:placeholder:text-neutral-600"
+                            ></textarea>
                         @elseif ($field->isEncrypted())
                             <x-input
                                 :id="$inputId"

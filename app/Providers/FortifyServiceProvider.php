@@ -64,7 +64,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView($this->authView('pages::auth.login', 'login.title'));
         Fortify::verifyEmailView($this->authView('pages::auth.verify-email', 'Email verification'));
         Fortify::twoFactorChallengeView($this->authView('pages::auth.two-factor-challenge', 'Two-factor authentication'));
-        Fortify::confirmPasswordView($this->authView('pages::auth.confirm-password', 'Confirm password'));
+        Fortify::confirmPasswordView($this->authView('pages::auth.confirm-password', 'confirm_password.title'));
         Fortify::resetPasswordView($this->authView('pages::auth.reset-password', 'Reset password'));
         Fortify::requestPasswordResetLinkView($this->authView('pages::auth.forgot-password', 'Forgot password'));
     }

@@ -15,6 +15,10 @@ return [
             'label' => 'Levelezés',
             'description' => 'A levelek küldéséhez használt SMTP szerver adatai.',
         ],
+        'footer' => [
+            'label' => 'Lábléc',
+            'description' => 'A feladó cégadatai és postai címe, amely minden kampánylevél alján megjelenik a leiratkozó link mellett. Kereskedelmi levélnél jogszabály (GDPR, CAN-SPAM) írja elő a feladó azonosítását és postai címét. Üresen hagyva nem jelenik meg semmi.',
+        ],
         'sending' => [
             'label' => 'Küldés',
             'description' => 'A kampánylevelek küldési sebességének felső határa, hogy a levelezőszolgáltató ne tiltson le egy nagy kiküldésnél. Üresen hagyva nincs korlát. A korlát fölötti levelek nem vesznek el: a következő percekben mennek ki, a legrégebben esedékesek először.',
@@ -38,6 +42,11 @@ return [
             'password' => ['label' => 'Jelszó'],
             'from_address' => ['label' => 'Feladó e-mail-címe'],
             'from_name' => ['label' => 'Feladó neve'],
+        ],
+        'footer' => [
+            'company_name' => ['label' => 'Cégnév', 'help' => 'pl. Példa Kft.'],
+            'address' => ['label' => 'Postai cím', 'help' => 'Több sorba is írhatod, pl. irányítószám és város, majd az utca és házszám.'],
+            'details' => ['label' => 'További cégadatok', 'help' => 'pl. cégjegyzékszám, adószám, székhely. Soronként jelenik meg.'],
         ],
         'sending' => [
             'per_minute' => ['label' => 'Legfeljebb ennyi levél percenként', 'help' => 'pl. 60'],

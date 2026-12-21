@@ -20,6 +20,10 @@ enum SettingField: string
     case MailFromAddress = 'mail.from_address';
     case MailFromName = 'mail.from_name';
 
+    case FooterCompanyName = 'footer.company_name';
+    case FooterAddress = 'footer.address';
+    case FooterDetails = 'footer.details';
+
     case SendingPerMinute = 'sending.per_minute';
     case SendingPerHour = 'sending.per_hour';
 
@@ -60,7 +64,7 @@ enum SettingField: string
     }
 
     /**
-     * The kind of input: text, email, url, number, password or select.
+     * The kind of input: text, textarea, email, url, number, password or select.
      */
     public function inputType(): string
     {
@@ -70,6 +74,7 @@ enum SettingField: string
             self::MailPort, self::SendingPerMinute, self::SendingPerHour => 'number',
             self::MailPassword => 'password',
             self::MailEncryption => 'select',
+            self::FooterAddress, self::FooterDetails => 'textarea',
             default => 'text',
         };
     }
@@ -126,6 +131,7 @@ enum SettingField: string
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::MailEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
             self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],
+            self::FooterAddress, self::FooterDetails => ['nullable', 'string', 'max:500'],
             default => ['nullable', 'string', 'max:255'],
         };
     }

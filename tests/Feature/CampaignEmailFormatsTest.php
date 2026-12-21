@@ -1,9 +1,13 @@
 <?php
 
+use App\Enums\SettingField;
 use App\Mail\CampaignMail;
+use App\Mail\SenderDetails;
 use App\Models\CampaignEmail;
 use App\Models\CampaignRecipient;
+use App\Models\Setting;
 use Illuminate\Support\Facades\URL;
+use Livewire\Livewire;
 
 function campaignMailFor(array $attributes, ?CampaignEmail $email = null): CampaignMail
 {
@@ -89,4 +93,48 @@ test('a preview tracks nothing', function () {
     expect($html)->toContain('href="https://example.com/shop"')
         ->not->toContain('/t/open/')
         ->not->toContain('/t/click/');
+});
+
+test('the sender company details of the settings are shown in the footer of every format', function (array $attributes) {
+    Setting::setValue(SettingField::FooterCompanyName->value, 'Példa Kft.');
+    Setting::setValue(SettingField::FooterAddress->value, "1051 Budapest\nMinta utca 1.");
+    Setting::setValue(SettingField::FooterDetails->value, 'Adószám: 12345678-1-41');
+
+    campaignMailFor($attributes)
+        ->assertSeeInHtml('Példa Kft.')
+        ->assertSeeInHtml('Minta utca 1.')
+        ->assertSeeInText('Példa Kft.')
+        ->assertSeeInText('Adószám: 12345678-1-41');
+})->with([
+    'markdown' => [['format' => 'markdown', 'body' => 'Hello']],
+    'whole html document' => [['format' => 'html', 'body' => '<html><body><p>Hello</p></body></html>']],
+]);
+
+test('a plain text email carries the sender company details too', function () {
+    Setting::setValue(SettingField::FooterAddress->value, '1051 Budapest, Minta utca 1.');
+
+    campaignMailFor(['format' => 'text', 'body' => 'Hello'])->assertSeeInText('1051 Budapest, Minta utca 1.');
+});
+
+test('the footer has no company details until they are set', function () {
+    expect(SenderDetails::lines())->toBe([]);
+
+    campaignMailFor(['format' => 'markdown', 'body' => 'Hello'])->assertDontSeeInText('Kft.');
+});
+
+test('the footer settings are saved from the system settings page', function () {
+    $this->actingAs(superAdmin());
+
+    Livewire::test('pages::system-settings.index-page')
+        ->call('selectGroup', 'footer')
+        ->set('values.footer.company_name', ' Példa Kft. ')
+        ->set('values.footer.address', "1051 Budapest\nMinta utca 1.")
+        ->set('values.footer.details', str_repeat('a', 501))
+        ->call('save')
+        ->assertHasErrors('values.footer.details')
+        ->set('values.footer.details', 'Adószám: 12345678-1-41')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(SenderDetails::lines())->toBe(['Példa Kft.', '1051 Budapest', 'Minta utca 1.', 'Adószám: 12345678-1-41']);
 });

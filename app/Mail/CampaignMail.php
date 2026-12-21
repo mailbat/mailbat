@@ -19,7 +19,7 @@ use Illuminate\Support\HtmlString;
 /**
  * One email of a campaign. Sent from the SendCampaignEmail job, so it is not queued itself.
  *
- * Every email carries an unsubscribe link in its footer and in the List-Unsubscribe headers, so mail clients can offer
+ * Every email carries an unsubscribe link and the sender's company details (see SenderDetails) in its footer, and in the List-Unsubscribe headers, so mail clients can offer
  * their own (one-click) unsubscribe button. The HTML ones also carry an invisible tracking image that tells when they
  * were opened, and their web links (except the unsubscribe link) lead through the click tracking route, which records
  * the click and redirects. A plain text email has neither.
@@ -100,6 +100,7 @@ class CampaignMail extends Mailable
         $data = [
             'contentText' => $emailContent->text(),
             'unsubscribeUrl' => $this->unsubscribeUrl(),
+            'senderDetails' => SenderDetails::lines(),
             'openTrackingUrl' => $this->isPreview() ? null : URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
         ];
 

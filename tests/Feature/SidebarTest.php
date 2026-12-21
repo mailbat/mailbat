@@ -20,3 +20,12 @@ test('the desktop sidebar remembers when it was closed', function () {
         ->assertSee('data-desktop-closed ', false)
         ->assertSee('isDesktopSidebarOpen: false', false);
 });
+
+test('the settings group links the profile settings for every user', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeInOrder([__('Settings'), __('Profile settings')])
+        ->assertSee(route('profile.edit'));
+});

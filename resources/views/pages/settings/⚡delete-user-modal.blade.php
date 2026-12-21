@@ -25,26 +25,27 @@ new class extends Component {
     }
 }; ?>
 
-<flux:modal name="confirm-user-deletion" :show="$errors->isNotEmpty()" focusable class="max-w-lg">
-    <form method="POST" wire:submit="deleteUser" class="space-y-6">
-        <div>
-            <flux:heading size="lg">{{ __('Are you sure you want to delete your account?') }}</flux:heading>
+{{-- The modal keeps itself open across re-renders, so a wrong password leaves it open with the error. --}}
+<form wire:submit="deleteUser">
+    <x-modal name="confirm-user-deletion" :heading="__('account_settings.delete_account.confirm_heading')">
+        <div class="space-y-4">
+            <p>{{ __('account_settings.delete_account.confirm_body') }}</p>
 
-            <flux:subheading>
-                {{ __('Once your account is deleted, all of its resources and data will be permanently deleted. Please enter your password to confirm you would like to permanently delete your account.') }}
-            </flux:subheading>
+            <div class="space-y-2">
+                <x-input wire:model="password" id="delete-user-password" name="password" :label="__('account_settings.delete_account.password')" autocomplete="current-password" viewable />
+
+                @error('password')
+                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </div>
         </div>
 
-        <flux:input wire:model="password" :label="__('Password')" type="password" viewable />
+        <x-slot:footer>
+            <x-button x-on:click="close()">{{ __('Cancel') }}</x-button>
 
-        <div class="flex justify-end space-x-2 rtl:space-x-reverse">
-            <flux:modal.close>
-                <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
-            </flux:modal.close>
-
-            <flux:button variant="danger" type="submit" data-test="confirm-delete-user-button">
-                {{ __('Delete account') }}
-            </flux:button>
-        </div>
-    </form>
-</flux:modal>
+            <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="deleteUser" data-test="confirm-delete-user-button">
+                {{ __('account_settings.delete_account.button') }}
+            </x-button>
+        </x-slot:footer>
+    </x-modal>
+</form>

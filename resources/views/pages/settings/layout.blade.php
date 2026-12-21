@@ -1,20 +1,25 @@
-<div class="flex items-start max-md:flex-col">
-    <div class="me-10 w-full pb-4 md:w-[220px]">
-        <flux:navlist aria-label="{{ __('Settings') }}">
-            <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
-        </flux:navlist>
+{{-- The open tab is passed in: during Livewire updates the request is not the page's route. --}}
+@props([
+    'current' => 'profile',
+])
+
+<div class="flex max-w-4xl flex-col gap-6">
+    <div>
+        <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ __('account_settings.heading') }}</h1>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ __('account_settings.subheading') }}</p>
     </div>
 
-    <flux:separator class="md:hidden" />
+    <x-tabs :label="__('account_settings.heading')">
+        <x-tabs.tab :href="route('profile.edit')" :current="$current === 'profile'" wire:navigate>
+            {{ __('account_settings.tabs.profile') }}
+        </x-tabs.tab>
+        <x-tabs.tab :href="route('security.edit')" :current="$current === 'security'" wire:navigate>
+            {{ __('account_settings.tabs.security') }}
+        </x-tabs.tab>
+        <x-tabs.tab :href="route('appearance.edit')" :current="$current === 'appearance'" wire:navigate>
+            {{ __('account_settings.tabs.appearance') }}
+        </x-tabs.tab>
+    </x-tabs>
 
-    <div class="flex-1 self-stretch max-md:pt-6">
-        <flux:heading>{{ $heading ?? '' }}</flux:heading>
-        <flux:subheading>{{ $subheading ?? '' }}</flux:subheading>
-
-        <div class="mt-5 w-full max-w-lg">
-            {{ $slot }}
-        </div>
-    </div>
+    {{ $slot }}
 </div>

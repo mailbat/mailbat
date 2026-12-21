@@ -47,29 +47,18 @@
     <template x-if="supported">
         <div>
             <div class="grid gap-2">
-                <flux:button
-                    variant="outline"
-                    icon="finger-print"
-                    class="w-full cursor-pointer"
-                    x-on:click="verify()"
-                    x-bind:disabled="loading"
-                >
+                <x-button icon="finger-print" class="w-full" x-on:click="verify()" x-bind:disabled="loading">
                     <span x-show="!loading">{{ $label }}</span>
                     <span x-show="loading" x-cloak>{{ $loadingLabel }}</span>
-                </flux:button>
-                <p x-show="error" x-text="error" x-cloak
-                   class="text-sm text-center text-red-600 dark:text-red-400"></p>
+                </x-button>
+
+                <p x-show="error" x-text="error" x-cloak class="text-center text-sm text-red-600 dark:text-red-400"></p>
             </div>
 
-            <div class="relative my-6">
-                <div class="absolute inset-0 flex items-center">
-                    <div class="w-full border-t border-zinc-200 dark:border-zinc-700"></div>
-                </div>
-                <div class="relative flex justify-center text-xs uppercase">
-                    <span class="px-2 text-zinc-500 dark:text-zinc-400 bg-white dark:bg-zinc-900">
-                        {{ $separator }}
-                    </span>
-                </div>
+            <div class="my-6 flex items-center gap-3 text-xs text-neutral-500 uppercase dark:text-neutral-400">
+                <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
+                {{ $separator }}
+                <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
             </div>
         </div>
     </template>
