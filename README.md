@@ -7,7 +7,7 @@ A self-hosted newsletter application: mailing lists, subscription forms (with do
 - PHP 8.3 or newer (with `mbstring`, `intl`, `pdo` and the extension for your database)
 - Composer 2
 - Node.js and npm (to build the frontend)
-- A database: SQLite, MySQL or PostgreSQL
+- A database: MySQL (the default; MariaDB, PostgreSQL and SQLite also work)
 
 ## Installation
 
@@ -19,7 +19,7 @@ composer setup
 
 `composer setup` installs the dependencies, creates `.env` from `.env.example`, generates the `APP_KEY`, runs the migrations and builds the frontend.
 
-With SQLite, create the database file first: `touch database/database.sqlite`.
+The default database is MySQL, so create the database and a user first, then run `cp .env.example .env` and enter them (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`) **before** `composer setup`, which runs the migrations (it keeps an existing `.env`). To use SQLite instead, set `DB_CONNECTION=sqlite` and create the file: `touch database/database.sqlite`.
 
 ### The first user
 
@@ -37,7 +37,7 @@ Registration is switched off. On the first visit the **setup wizard** (`/setup`)
 | `APP_URL` | `https://newsletter.example.com` | **The exact public address.** Unsubscribe, confirmation and tracking links are signed URLs tied to this address, and emails contain it. If it changes later, the links of emails already sent stop working. |
 | `APP_LOCALE` | `hu` | The language of the interface. |
 | `APP_KEY` | `php artisan key:generate` | Also encrypts the stored passwords and keys, so do not change it in production. |
-| `DB_CONNECTION` | `mysql` or `pgsql` | Instead of SQLite. Also set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. |
+| `DB_CONNECTION` | `mysql` (default) or `pgsql` | Also set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. |
 | `QUEUE_CONNECTION` | `database` or `redis` | Emails are sent and imports run in the background, so the queue has to work (see below). |
 | `SESSION_DRIVER`, `CACHE_STORE` | `database` or `redis` | |
 | `FILESYSTEM_DISK` | `local` | The image library uses the `public` disk (see Deploy). |
@@ -76,7 +76,7 @@ Settings can be passed as environment variables to skip the questions: `MAILBAT_
 
 ### Installing with Docker
 
-The repository contains a `Dockerfile` and a `docker-compose.yml`. One image runs the web server (FrankenPHP with automatic HTTPS), the queue worker and the scheduler; MariaDB runs in its own container. You only need Docker with the Compose plugin on the server. Do not combine it with the installer script: both would use ports 80 and 443.
+The repository contains a `Dockerfile` and a `docker-compose.yml`. One image runs the web server (FrankenPHP with automatic HTTPS), the queue worker and the scheduler; MySQL 8.4 runs in its own container. You only need Docker with the Compose plugin on the server. Do not combine it with the installer script: both would use ports 80 and 443.
 
 ```bash
 git clone <repository url> mailbat
@@ -84,7 +84,7 @@ cd mailbat
 cp .env.docker.example .env.production
 ```
 
-Edit `.env.production`: set `APP_URL` (the exact public `https://` address), `SERVER_NAME` (the domain, which gets a Let's Encrypt certificate on its own; its DNS record must already point to the server, and ports 80 and 443 must be open) and the database passwords (`DB_PASSWORD` and `MARIADB_PASSWORD` must be the same). Then:
+Edit `.env.production`: set `APP_URL` (the exact public `https://` address), `SERVER_NAME` (the domain, which gets a Let's Encrypt certificate on its own; its DNS record must already point to the server, and ports 80 and 443 must be open) and the database passwords (`DB_PASSWORD` and `MYSQL_PASSWORD` must be the same). Then:
 
 ```bash
 docker compose up -d --build
