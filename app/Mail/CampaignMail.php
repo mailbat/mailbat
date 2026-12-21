@@ -25,13 +25,19 @@ use Illuminate\Support\HtmlString;
  * the click and redirects. A plain text email has neither.
  *
  * The content is put into the mail theme, except for an HTML email written as a whole document, which gets only the
- * unsubscribe footer. A preview (see preview()) is rendered without a recipient: it tracks nothing.
+ * unsubscribe footer. A preview (see preview()) is rendered without a recipient: it tracks nothing. A test email (see
+ * test()) is a preview sent to a colleague, its subject marked as a test.
  */
 class CampaignMail extends Mailable
 {
     use Queueable, SerializesModels;
 
     public Subscriber $subscriber;
+
+    /**
+     * Whether the email is a test sent from the editor: its subject is marked.
+     */
+    public bool $isTest = false;
 
     public function __construct(public CampaignEmail $campaignEmail, public ?CampaignRecipient $recipient)
     {
@@ -46,6 +52,17 @@ class CampaignMail extends Mailable
         return new self($email, null);
     }
 
+    /**
+     * The email as a test sent from the editor: a preview with a marked subject.
+     */
+    public static function test(CampaignEmail $email): self
+    {
+        $mail = self::preview($email);
+        $mail->isTest = true;
+
+        return $mail;
+    }
+
     public function isPreview(): bool
     {
         return is_null($this->recipient);
@@ -54,7 +71,7 @@ class CampaignMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: $this->campaignEmail->subject,
+            subject: $this->isTest ? __('campaigns.test_mail.subject_prefix').' '.$this->campaignEmail->subject : $this->campaignEmail->subject,
         );
     }
 

@@ -10,6 +10,8 @@ use App\Models\CampaignEmail;
 use App\Models\EmailImage;
 use Illuminate\Database\Eloquent\Collection;
 use Flux\Flux;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
@@ -17,6 +19,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 new class extends Component
 {
@@ -61,6 +64,23 @@ new class extends Component
 
     public string $librarySearch = '';
 
+    /**
+     * The addresses the test email goes to, separated by commas; the signed-in user's address by default.
+     */
+    public string $testRecipients = '';
+
+    /**
+     * The most addresses one test email goes to.
+     */
+    public const int TEST_MAIL_MAX_RECIPIENTS = 5;
+
+    /**
+     * The most test emails a user sends in TEST_MAIL_DECAY_SECONDS.
+     */
+    public const int TEST_MAIL_MAX_ATTEMPTS = 10;
+
+    public const int TEST_MAIL_DECAY_SECONDS = 600;
+
     public function mount(Campaign $campaign, CampaignEmail $email): void
     {
         abort_unless($email->campaign_id === $campaign->id, 404);
@@ -68,6 +88,7 @@ new class extends Component
         $this->campaign = $campaign;
         $this->email = $email;
         $this->fillFromEmail();
+        $this->testRecipients = (string) auth()->user()?->email;
 
         Head::title($email->subject.' – '.$campaign->name);
     }
@@ -130,6 +151,71 @@ new class extends Component
         }
 
         return $rendered;
+    }
+
+    /**
+     * Whether the current user may send test emails. A sent (locked) email can still be tested.
+     */
+    #[Computed]
+    public function canSendTestMail(): bool
+    {
+        return (bool) auth()->user()?->can(Permission::CampaignsUpdate->value);
+    }
+
+    /**
+     * Send the email as it is in the editor (saved or not) to the given addresses, right away, marked as a test.
+     * Nothing is tracked and the unsubscribe link leads nowhere.
+     */
+    public function sendTestMail(): void
+    {
+        $this->authorize(Permission::CampaignsUpdate->value);
+        $this->resetErrorBag('testRecipients');
+
+        $recipients = array_values(array_unique(array_filter(
+            array_map(fn (string $address): string => mb_strtolower(trim($address)), preg_split('/[\s,;]+/', $this->testRecipients) ?: []),
+            fn (string $address): bool => $address !== '',
+        )));
+
+        $validator = validator(
+            ['testRecipients' => $recipients, 'subject' => trim($this->subject)],
+            [
+                'testRecipients' => ['required', 'array', 'max:'.self::TEST_MAIL_MAX_RECIPIENTS],
+                'testRecipients.*' => ['email', 'max:255'],
+                'subject' => ['required'],
+            ],
+            [
+                'testRecipients.*.email' => __('campaigns.test_mail.invalid_address', ['address' => ':input']),
+                'subject.required' => __('campaigns.test_mail.subject_required'),
+            ],
+            ['testRecipients' => __('campaigns.test_mail.recipients')],
+        );
+
+        if ($validator->fails()) {
+            $this->addError('testRecipients', $validator->errors()->first());
+
+            return;
+        }
+
+        $rateLimitKey = 'campaign-test-mail:'.auth()->id();
+
+        if (RateLimiter::tooManyAttempts($rateLimitKey, self::TEST_MAIL_MAX_ATTEMPTS)) {
+            $this->addError('testRecipients', __('campaigns.test_mail.throttled', ['minutes' => (int) ceil(RateLimiter::availableIn($rateLimitKey) / 60)]));
+
+            return;
+        }
+
+        RateLimiter::hit($rateLimitKey, self::TEST_MAIL_DECAY_SECONDS);
+
+        try {
+            Mail::to($recipients)->send(CampaignMail::test($this->draftEmail()));
+        } catch (TransportExceptionInterface $exception) {
+            $this->addError('testRecipients', __('campaigns.test_mail.failed', ['error' => $exception->getMessage()]));
+
+            return;
+        }
+
+        $this->dispatch('close-modal', name: 'test-mail');
+        Flux::toast(variant: 'success', text: trans_choice('campaigns.test_mail.sent', count($recipients), ['addresses' => implode(', ', $recipients)]));
     }
 
     public function setFormat(string $format): void
@@ -477,14 +563,21 @@ new class extends Component
                 <h1 class="truncate text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ __('campaigns.editor.heading') }}</h1>
             </div>
 
-            @if ($editable)
+            @if ($editable || $this->canSendTestMail)
                 <div class="flex items-center gap-3">
-                    @if ($this->isDirty)
+                    @if ($editable && $this->isDirty)
                         <span class="text-sm text-amber-600 dark:text-amber-400" data-test="unsaved-changes">{{ __('campaigns.editor.unsaved') }}</span>
                     @endif
-                    <x-button variant="primary" icon="check" wire:click="save" wire:loading.attr="disabled" wire:target="save">
-                        {{ __('campaigns.email.save') }}
-                    </x-button>
+                    @if ($this->canSendTestMail)
+                        <x-button icon="paper-airplane" x-on:click="$dispatch('open-modal', 'test-mail')" data-test="open-test-mail">
+                            {{ __('campaigns.test_mail.button') }}
+                        </x-button>
+                    @endif
+                    @if ($editable)
+                        <x-button variant="primary" icon="check" wire:click="save" wire:loading.attr="disabled" wire:target="save">
+                            {{ __('campaigns.email.save') }}
+                        </x-button>
+                    @endif
                 </div>
             @endif
         </div>
@@ -792,6 +885,36 @@ new class extends Component
             </x-card>
         </div>
     </div>
+
+    @if ($this->canSendTestMail)
+        <x-modal name="test-mail" :heading="__('campaigns.test_mail.heading')">
+            <form wire:submit="sendTestMail" class="flex flex-col gap-4 pt-2">
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ __('campaigns.test_mail.description') }}</p>
+
+                <div class="space-y-2">
+                    <x-input
+                        id="test-recipients"
+                        name="testRecipients"
+                        wire:model="testRecipients"
+                        :label="__('campaigns.test_mail.recipients')"
+                        :placeholder="__('campaigns.test_mail.recipients_placeholder')"
+                    />
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.test_mail.recipients_help', ['max' => $this::TEST_MAIL_MAX_RECIPIENTS]) }}</p>
+                    @error('testRecipients')
+                        <p class="text-sm break-words text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="flex justify-end gap-3">
+                    <x-button variant="ghost" x-on:click="close()">{{ __('campaigns.test_mail.cancel') }}</x-button>
+                    <x-button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled" wire:target="sendTestMail">
+                        <span wire:loading.remove wire:target="sendTestMail">{{ __('campaigns.test_mail.send') }}</span>
+                        <span wire:loading wire:target="sendTestMail">{{ __('campaigns.test_mail.sending') }}</span>
+                    </x-button>
+                </div>
+            </form>
+        </x-modal>
+    @endif
 
     @if ($editable)
         <x-modal name="image-library" :heading="__('images.picker.heading')" max-width="max-w-4xl">
