@@ -511,7 +511,7 @@ new class extends Component
 
                     <div>
                         <p class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.editor.format') }}</p>
-                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="{{ __('campaigns.editor.format') }}">
+                        <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="{{ __('campaigns.editor.format') }}">
                             @foreach (\App\Enums\EmailFormat::cases() as $formatOption)
                                 <button
                                     type="button"
@@ -521,7 +521,7 @@ new class extends Component
                                     wire:click="setFormat('{{ $formatOption->value }}')"
                                     @disabled(! $editable)
                                     @class([
-                                        'cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed',
+                                        'flex-auto cursor-pointer rounded-lg border px-3 py-2 text-center text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed',
                                         'border-accent bg-accent/10 text-accent-content' => $currentFormat === $formatOption,
                                         'border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800' => $currentFormat !== $formatOption,
                                     ])
