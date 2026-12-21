@@ -4,6 +4,7 @@ return [
     'groups' => [
         'subscribers' => 'Subscribers',
         'lists' => 'Lists',
+        'segments' => 'Segments',
         'forms' => 'Subscription forms',
         'campaigns' => 'Campaigns',
         'users' => 'Users',

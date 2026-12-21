@@ -4,6 +4,7 @@ use App\Enums\CampaignType;
 use App\Enums\Permission;
 use App\Models\Campaign;
 use App\Models\MailingList;
+use App\Models\Segment;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -33,6 +34,11 @@ new class extends Component
      */
     public array $selectedLists = [];
 
+    /**
+     * The uuid of the segment that limits the lists' subscribers; empty for everyone on the lists.
+     */
+    public string $selectedSegment = '';
+
     public function mount(?Campaign $campaign = null): void
     {
         $this->campaign = $campaign?->exists ? $campaign : null;
@@ -41,6 +47,7 @@ new class extends Component
             $this->name = $this->campaign->name;
             $this->type = $this->campaign->type->value;
             $this->selectedLists = $this->campaign->mailingLists()->pluck('uuid')->all();
+            $this->selectedSegment = (string) $this->campaign->segment?->uuid;
         }
 
         Head::title($this->campaign ? __('campaigns.form.edit_title') : __('campaigns.form.create_title'));
@@ -67,6 +74,25 @@ new class extends Component
     }
 
     /**
+     * The segments that can be chosen, keyed by uuid.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function availableSegments(): array
+    {
+        return Segment::query()->orderBy('name')->pluck('name', 'uuid')->all();
+    }
+
+    /**
+     * Whether the segment can still be changed: until the campaign has ended.
+     */
+    public function canChangeSegment(): bool
+    {
+        return is_null($this->campaign) || ! $this->campaign->status->hasEnded();
+    }
+
+    /**
      * Whether the type can still be chosen: for a new campaign, or one that has not been started.
      */
     public function canChangeType(): bool
@@ -85,11 +111,13 @@ new class extends Component
             'type' => ['required', Rule::enum(CampaignType::class)],
             'selectedLists' => ['array'],
             'selectedLists.*' => ['string', Rule::in($this->availableLists->pluck('uuid'))],
+            'selectedSegment' => ['nullable', 'string', Rule::in(array_keys($this->availableSegments))],
         ], attributes: [
             'name' => __('campaigns.form.name'),
             'type' => __('campaigns.form.type'),
             'selectedLists' => __('campaigns.form.lists'),
             'selectedLists.*' => __('campaigns.form.lists'),
+            'selectedSegment' => __('segments.campaign.heading'),
         ]);
 
         $isNewCampaign = is_null($this->campaign);
@@ -99,6 +127,10 @@ new class extends Component
 
         if ($this->canChangeType()) {
             $campaign->type = CampaignType::from($this->type);
+        }
+
+        if ($this->canChangeSegment()) {
+            $campaign->segment_id = $this->selectedSegment === '' ? null : Segment::query()->where('uuid', $this->selectedSegment)->value('id');
         }
         $campaign->save();
 
@@ -203,6 +235,25 @@ new class extends Component
 
             @error('selectedLists.*')
                 <p class="px-5 pb-4 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+            @enderror
+        </x-card>
+
+        <x-card icon="funnel" :heading="__('segments.campaign.heading')" :description="__('segments.campaign.description')">
+            @if ($this->availableSegments === [])
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('segments.campaign.create_first') }}</p>
+            @else
+                <x-select
+                    name="selectedSegment"
+                    wire:model="selectedSegment"
+                    :aria-label="__('segments.campaign.heading')"
+                    :placeholder="__('segments.campaign.none')"
+                    :options="$this->availableSegments"
+                    :disabled="! $this->canChangeSegment()"
+                />
+            @endif
+
+            @error('selectedSegment')
+                <p class="mt-3 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
             @enderror
         </x-card>
 

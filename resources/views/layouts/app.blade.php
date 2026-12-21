@@ -66,11 +66,16 @@
                         </x-sidebar.item>
                     @endcan
 
-                    @canany([\App\Enums\Permission::ListsView->value, \App\Enums\Permission::FormsView->value])
-                        <x-sidebar.submenu icon="queue-list" :heading="__('Lists')" :current="request()->routeIs('lists.*', 'forms.*')">
+                    @canany([\App\Enums\Permission::ListsView->value, \App\Enums\Permission::SegmentsView->value, \App\Enums\Permission::FormsView->value])
+                        <x-sidebar.submenu icon="queue-list" :heading="__('Lists')" :current="request()->routeIs('lists.*', 'segments.*', 'forms.*')">
                             @can(\App\Enums\Permission::ListsView->value)
                                 <x-sidebar.item :href="route('lists.index')" :current="request()->routeIs('lists.*')" wire:navigate>
                                     {{ __('Lists') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::SegmentsView->value)
+                                <x-sidebar.item :href="route('segments.index')" :current="request()->routeIs('segments.*')" wire:navigate>
+                                    {{ __('Segments') }}
                                 </x-sidebar.item>
                             @endcan
                             @can(\App\Enums\Permission::FormsView->value)

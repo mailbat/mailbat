@@ -616,6 +616,13 @@ new class extends Component
                     @empty
                         <x-badge color="amber">{{ __('campaigns.no_lists') }}</x-badge>
                     @endforelse
+
+                    @if ($campaign->segment)
+                        <x-badge color="sky" data-test="campaign-segment">
+                            <x-icon.funnel class="size-3" />
+                            {{ __('segments.campaign.badge', ['name' => $campaign->segment->name]) }}
+                        </x-badge>
+                    @endif
                 </div>
             </div>
         </div>

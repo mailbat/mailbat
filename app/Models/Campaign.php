@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -28,6 +29,7 @@ use Illuminate\Support\Str;
  * @property string $name
  * @property CampaignType $type
  * @property CampaignStatus $status
+ * @property int|null $segment_id
  * @property Carbon|null $started_at
  * @property Carbon|null $paused_at
  * @property Carbon|null $completed_at
@@ -35,13 +37,14 @@ use Illuminate\Support\Str;
  * @property int $paused_seconds The total length of the past pauses; the broadcast schedule is pushed back by it.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Segment|null $segment
  * @property-read Collection<int, MailingList> $mailingLists
  * @property-read Collection<int, CampaignEmail> $emails
  * @property-read Collection<int, CampaignRecipient> $recipients
  * @property-read Collection<int, CampaignDelivery> $deliveries
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['name', 'type', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
+#[Fillable(['name', 'type', 'segment_id', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
 class Campaign extends Model
 {
     /** @use HasFactory<CampaignFactory> */
@@ -92,6 +95,16 @@ class Campaign extends Model
     public function mailingLists(): BelongsToMany
     {
         return $this->belongsToMany(MailingList::class)->withTimestamps();
+    }
+
+    /**
+     * The segment that limits the lists' subscribers who receive the campaign; null when every subscriber of the lists does.
+     *
+     * @return BelongsTo<Segment, $this>
+     */
+    public function segment(): BelongsTo
+    {
+        return $this->belongsTo(Segment::class);
     }
 
     /**
@@ -154,6 +167,7 @@ class Campaign extends Model
             $copy = self::query()->create([
                 'name' => Str::limit(__('campaigns.duplicate.name', ['name' => $this->name]), 255, ''),
                 'type' => $this->type,
+                'segment_id' => $this->segment_id,
                 'status' => CampaignStatus::Draft,
             ]);
 
@@ -414,7 +428,8 @@ class Campaign extends Model
     }
 
     /**
-     * The subscribers the campaign is meant for: subscribed members of at least one of its lists.
+     * The subscribers the campaign is meant for: subscribed members of at least one of its lists, who also belong to
+     * the segment when the campaign has one.
      *
      * @return Builder<Subscriber>
      */
@@ -422,7 +437,8 @@ class Campaign extends Model
     {
         return Subscriber::query()
             ->where('status', SubscriberStatus::Subscribed)
-            ->whereHas('mailingLists', fn (Builder $query) => $query->whereIn('mailing_lists.id', $this->mailingLists()->select('mailing_lists.id')));
+            ->whereHas('mailingLists', fn (Builder $query) => $query->whereIn('mailing_lists.id', $this->mailingLists()->select('mailing_lists.id')))
+            ->when($this->segment, fn (Builder $query, Segment $segment) => $segment->constrain($query));
     }
 
     /**
