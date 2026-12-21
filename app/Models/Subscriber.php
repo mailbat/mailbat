@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BounceType;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\SubscriberStatus;
 use Database\Factories\SubscriberFactory;
@@ -30,17 +31,24 @@ use Illuminate\Support\Facades\URL;
  * @property string|null $last_name
  * @property string $email
  * @property SubscriberStatus $status
+ * @property int $soft_bounce_count the soft bounces since the last opening of an email
  * @property array<string, mixed>|null $attributes
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, MailingList> $mailingLists
  * @property-read Collection<int, CampaignRecipient> $campaignRecipients
+ * @property-read Collection<int, BounceEvent> $bounceEvents
  */
 #[Fillable(['first_name', 'last_name', 'email', 'status', 'attributes'])]
 class Subscriber extends Model
 {
     /** @use HasFactory<SubscriberFactory> */
     use HasFactory, HasUuids;
+
+    /**
+     * The number of soft bounces in a row (without an email opened in between) that count as a hard bounce.
+     */
+    public const int SOFT_BOUNCE_LIMIT = 3;
 
     /**
      * The default values of the attributes.
@@ -58,6 +66,7 @@ class Subscriber extends Model
     {
         return [
             'status' => SubscriberStatus::class,
+            'soft_bounce_count' => 'integer',
             'attributes' => 'array',
         ];
     }
@@ -96,6 +105,16 @@ class Subscriber extends Model
     }
 
     /**
+     * The bounces and spam complaints the mail providers reported about the address.
+     *
+     * @return HasMany<BounceEvent, $this>
+     */
+    public function bounceEvents(): HasMany
+    {
+        return $this->hasMany(BounceEvent::class);
+    }
+
+    /**
      * The signed link that unsubscribes the subscriber. It does not expire: an old email's link must keep working.
      */
     public function unsubscribeUrl(): string
@@ -109,8 +128,48 @@ class Subscriber extends Model
      */
     public function unsubscribe(): void
     {
-        DB::transaction(function (): void {
-            $this->update(['status' => SubscriberStatus::Unsubscribed]);
+        $this->stopSending(SubscriberStatus::Unsubscribed);
+    }
+
+    /**
+     * Stop sending mail to an address that cannot receive it: it is marked bounced and drops out of every campaign it
+     * is on its way in.
+     */
+    public function markBounced(): void
+    {
+        $this->stopSending(SubscriberStatus::Bounced);
+    }
+
+    /**
+     * Apply a bounce or complaint the mail provider reported. A hard bounce marks the address bounced, and so does the
+     * SOFT_BOUNCE_LIMIT-th soft bounce in a row; a spam complaint unsubscribes. Only an address that gets mail
+     * (subscribed or waiting for confirmation) changes: an unsubscribed or bounced one keeps its status.
+     */
+    public function recordBounce(BounceType $type): void
+    {
+        if (! in_array($this->status, [SubscriberStatus::Subscribed, SubscriberStatus::Unconfirmed], true)) {
+            return;
+        }
+
+        if ($type === BounceType::Soft) {
+            $this->newQuery()->whereKey($this->getKey())->increment('soft_bounce_count');
+            $this->refresh();
+
+            if ($this->soft_bounce_count < self::SOFT_BOUNCE_LIMIT) {
+                return;
+            }
+        }
+
+        $type === BounceType::Complaint ? $this->unsubscribe() : $this->markBounced();
+    }
+
+    /**
+     * Set the status of a subscriber who gets no more mail, and take them out of the campaigns they are on their way in.
+     */
+    private function stopSending(SubscriberStatus $status): void
+    {
+        DB::transaction(function () use ($status): void {
+            $this->forceFill(['status' => $status, 'soft_bounce_count' => 0])->save();
 
             $this->campaignRecipients()
                 ->where('status', CampaignRecipientStatus::Active)

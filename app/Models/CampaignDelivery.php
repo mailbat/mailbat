@@ -64,6 +64,7 @@ class CampaignDelivery extends Model
     {
         $this->newQuery()->whereKey($this->getKey())->whereNull('opened_at')->update(['opened_at' => now()]);
         $this->newQuery()->whereKey($this->getKey())->increment('open_count');
+        $this->resetSoftBounces();
 
         $this->refresh();
     }
@@ -80,9 +81,21 @@ class CampaignDelivery extends Model
             $this->newQuery()->whereKey($this->getKey())->whereNull('clicked_at')->update(['clicked_at' => now()]);
             $this->newQuery()->whereKey($this->getKey())->increment('click_count');
             $this->newQuery()->whereKey($this->getKey())->whereNull('opened_at')->update(['opened_at' => now(), 'open_count' => 1]);
+            $this->resetSoftBounces();
         });
 
         $this->refresh();
+    }
+
+    /**
+     * An opened email reached its recipient: the soft bounces of the address before it no longer count.
+     */
+    private function resetSoftBounces(): void
+    {
+        Subscriber::query()
+            ->whereIn('id', CampaignRecipient::query()->whereKey($this->campaign_recipient_id)->select('subscriber_id'))
+            ->where('soft_bounce_count', '>', 0)
+            ->update(['soft_bounce_count' => 0]);
     }
 
     public function wasClicked(): bool

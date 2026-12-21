@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Permission;
+use App\Http\Controllers\BounceWebhookController;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
 use App\Http\Controllers\SubscriberExportController;
@@ -34,6 +35,10 @@ Route::get('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::cl
 Route::post('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'store'])
     ->middleware('throttle:subscription-forms')
     ->name('subscription-forms.store');
+
+// Public: the bounce and spam complaint notifications of the mail providers. The secret token of the address (and the
+// provider's signature, where there is one) is checked in the controller; excluded from CSRF protection in bootstrap/app.php.
+Route::post('/webhooks/bounces/{provider}/{token}', BounceWebhookController::class)->name('bounces.webhook');
 
 // Public: the tracking pixel and the tracked links of the campaign emails. Not throttled, as mail providers load the images of many
 // recipients from the same proxy addresses; the signature is checked in the controller.

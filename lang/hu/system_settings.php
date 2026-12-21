@@ -15,6 +15,10 @@ return [
             'label' => 'Levelezés',
             'description' => 'A levelek küldéséhez használt SMTP szerver adatai.',
         ],
+        'bounces' => [
+            'label' => 'Visszapattanások',
+            'description' => 'A Mailgun és a SendGrid aláírja az értesítéseit; ha megadod a kulcsukat, csak az aláírt értesítéseket fogadjuk el. Nélküle a webhook-cím titkos tokenje véd.',
+        ],
     ],
     'fields' => [
         'site' => [
@@ -30,6 +34,10 @@ return [
             'password' => ['label' => 'Jelszó'],
             'from_address' => ['label' => 'Feladó e-mail-címe'],
             'from_name' => ['label' => 'Feladó neve'],
+        ],
+        'bounces' => [
+            'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
+            'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (a nyilvános kulcs).'],
         ],
     ],
     'options' => [

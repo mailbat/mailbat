@@ -2,11 +2,14 @@
 
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
+use App\Models\BounceEvent;
 use App\Models\Subscriber;
 use Flux\Flux;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
+use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 new class extends Component
@@ -47,6 +50,21 @@ new class extends Component
         }
 
         Head::title($this->subscriber ? __('subscribers.form.edit_title') : __('subscribers.form.create_title'));
+    }
+
+    /**
+     * The latest bounces and complaints the mail providers reported about the subscriber.
+     *
+     * @return Collection<int, BounceEvent>
+     */
+    #[Computed]
+    public function bounceEvents(): Collection
+    {
+        if (is_null($this->subscriber)) {
+            return new Collection;
+        }
+
+        return $this->subscriber->bounceEvents()->latest('occurred_at')->latest('id')->limit(10)->get();
     }
 
     public function addAttribute(): void
@@ -297,6 +315,37 @@ new class extends Component
             </x-button>
         </div>
     </form>
+
+    @if ($this->bounceEvents->isNotEmpty())
+        <x-card icon="arrow-uturn-left" :heading="__('bounces.history.heading')" :description="__('bounces.history.description')" flush data-test="bounce-history">
+            <table class="min-w-full divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+                <thead>
+                    <tr class="text-start text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('bounces.history.columns.occurred_at') }}</th>
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('bounces.history.columns.type') }}</th>
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('bounces.history.columns.provider') }}</th>
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('bounces.history.columns.reason') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                    @foreach ($this->bounceEvents as $bounceEvent)
+                        <tr wire:key="bounce-{{ $bounceEvent->id }}">
+                            <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">{{ $bounceEvent->occurred_at->format('Y. m. d. H:i') }}</td>
+                            <td class="px-5 py-3"><x-badge :color="$bounceEvent->type->color()">{{ $bounceEvent->type->label() }}</x-badge></td>
+                            <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">{{ $bounceEvent->provider->label() }}</td>
+                            <td class="max-w-md px-5 py-3 break-words text-neutral-600 dark:text-neutral-400">{{ $bounceEvent->reason ?? '–' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+
+            @if ($subscriber->soft_bounce_count > 0)
+                <x-slot:footer class="justify-start!">
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('bounces.history.soft_count', ['count' => $subscriber->soft_bounce_count, 'limit' => \App\Models\Subscriber::SOFT_BOUNCE_LIMIT]) }}</p>
+                </x-slot:footer>
+            @endif
+        </x-card>
+    @endif
 
     @if ($subscriber && auth()->user()->can(\App\Enums\Permission::SubscribersDelete->value))
         <x-modal.confirm

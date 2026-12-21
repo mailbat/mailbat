@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\BounceProvider;
+use App\Enums\BounceType;
+use Carbon\CarbonInterface;
+use Database\Factories\BounceEventFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * A bounce or spam complaint a mail provider reported. The address is kept as reported, so an event stays readable
+ * when it matches no subscriber, or after the subscriber is deleted.
+ *
+ * @property int $id
+ * @property int|null $subscriber_id
+ * @property BounceProvider $provider
+ * @property string|null $provider_event_id
+ * @property BounceType $type
+ * @property string $email
+ * @property string|null $reason
+ * @property Carbon $occurred_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Subscriber|null $subscriber
+ */
+#[Fillable(['subscriber_id', 'provider', 'provider_event_id', 'type', 'email', 'reason', 'occurred_at'])]
+class BounceEvent extends Model
+{
+    /** @use HasFactory<BounceEventFactory> */
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'provider' => BounceProvider::class,
+            'type' => BounceType::class,
+            'occurred_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * Record a notification of the provider and apply it to the subscriber with the address. A notification the
+     * provider already sent (providers retry until they get an answer) is ignored: null is returned for it.
+     *
+     * @param  array{email: string, type: BounceType, reason: string|null, event_id: string|null, occurred_at: CarbonInterface}  $notification
+     */
+    public static function record(BounceProvider $provider, array $notification): ?self
+    {
+        try {
+            return DB::transaction(function () use ($provider, $notification): ?self {
+                if (! is_null($notification['event_id']) && self::query()
+                    ->where('provider', $provider)
+                    ->where('provider_event_id', $notification['event_id'])
+                    ->exists()) {
+                    return null;
+                }
+
+                $subscriber = Subscriber::query()->whereRaw('lower(email) = ?', [$notification['email']])->first();
+
+                $bounceEvent = self::query()->create([
+                    'subscriber_id' => $subscriber?->id,
+                    'provider' => $provider,
+                    'provider_event_id' => $notification['event_id'],
+                    'type' => $notification['type'],
+                    'email' => $notification['email'],
+                    'reason' => $notification['reason'],
+                    'occurred_at' => $notification['occurred_at'],
+                ]);
+
+                $subscriber?->recordBounce($notification['type']);
+
+                return $bounceEvent;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // The same notification arrived twice at once: the other request recorded it.
+            return null;
+        }
+    }
+
+    /**
+     * @return BelongsTo<Subscriber, $this>
+     */
+    public function subscriber(): BelongsTo
+    {
+        return $this->belongsTo(Subscriber::class);
+    }
+}

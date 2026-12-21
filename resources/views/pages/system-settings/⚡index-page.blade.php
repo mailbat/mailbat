@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BounceProvider;
 use App\Enums\Permission;
 use App\Enums\SettingField;
 use App\Mail\TestMail;
@@ -89,6 +90,41 @@ new class extends Component
     public function canUpdate(): bool
     {
         return (bool) auth()->user()?->can(Permission::SettingsUpdate->value);
+    }
+
+    /**
+     * The bounce webhook address of each provider. They carry a secret token, so only those who may edit the
+     * settings see them.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function bounceWebhookUrls(): array
+    {
+        if (! $this->canUpdate) {
+            return [];
+        }
+
+        $webhookUrls = [];
+
+        foreach (BounceProvider::cases() as $provider) {
+            $webhookUrls[$provider->value] = $provider->webhookUrl();
+        }
+
+        return $webhookUrls;
+    }
+
+    /**
+     * Give the webhook addresses a new token, e.g. when one got out: the old addresses stop working.
+     */
+    public function regenerateWebhookToken(): void
+    {
+        $this->authorize(Permission::SettingsUpdate->value);
+
+        BounceProvider::regenerateWebhookToken();
+        unset($this->bounceWebhookUrls);
+
+        Flux::toast(variant: 'success', text: __('bounces.webhooks.regenerated'));
     }
 
     public function clearSecret(string $name): void
@@ -281,6 +317,49 @@ new class extends Component
             @endif
         </x-card>
     </form>
+
+    @if ($group === 'bounces' && $this->canUpdate)
+        <x-card icon="arrow-uturn-left" :heading="__('bounces.webhooks.heading')" :description="__('bounces.webhooks.description')" data-test="bounce-webhooks-card">
+            <div class="flex flex-col divide-y divide-neutral-200 dark:divide-neutral-800">
+                @foreach (\App\Enums\BounceProvider::cases() as $provider)
+                    <div wire:key="webhook-{{ $provider->value }}" class="flex flex-col gap-2 py-4 first:pt-0 last:pb-0" x-data="{ copied: false, webhookUrl: @js($this->bounceWebhookUrls[$provider->value]) }">
+                        <div>
+                            <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $provider->label() }}</p>
+                            <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{{ __('bounces.webhooks.setup.'.$provider->value) }}</p>
+                        </div>
+
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <div class="min-w-0 flex-1">
+                                <x-input :name="'webhook-url-'.$provider->value" :value="$this->bounceWebhookUrls[$provider->value]" readonly x-on:focus="$el.select()" class="font-mono text-xs" :aria-label="__('bounces.webhooks.url', ['provider' => $provider->label()])" />
+                            </div>
+
+                            <x-button size="sm" icon="document-duplicate" x-on:click="navigator.clipboard.writeText(webhookUrl).then(() => { copied = true; setTimeout(() => copied = false, 1500) })" data-test="copy-webhook-url">
+                                <span x-show="! copied">{{ __('bounces.webhooks.copy') }}</span>
+                                <span x-show="copied" x-cloak>{{ __('bounces.webhooks.copied') }}</span>
+                            </x-button>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            <x-slot:footer>
+                <p class="me-auto text-xs text-neutral-500 dark:text-neutral-400">{{ __('bounces.webhooks.rules', ['limit' => \App\Models\Subscriber::SOFT_BOUNCE_LIMIT]) }}</p>
+
+                <x-button size="sm" variant="ghost" icon="arrow-path" class="shrink-0 whitespace-nowrap" x-on:click="$dispatch('open-modal', 'regenerate-webhook-token')">
+                    {{ __('bounces.webhooks.regenerate') }}
+                </x-button>
+            </x-slot:footer>
+        </x-card>
+
+        <x-modal.confirm
+            name="regenerate-webhook-token"
+            action="regenerateWebhookToken"
+            :heading="__('bounces.webhooks.regenerate_heading')"
+            :confirm-label="__('bounces.webhooks.regenerate')"
+        >
+            {{ __('bounces.webhooks.regenerate_message') }}
+        </x-modal.confirm>
+    @endif
 
     @if ($group === 'mail' && $this->canUpdate)
         <form wire:submit="sendTestMail">

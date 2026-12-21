@@ -1,9 +1,11 @@
 <?php
 
+use App\Enums\BounceProvider;
 use App\Enums\Permission;
 use App\Enums\SettingField;
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 
 test('guests are redirected to the login page', function () {
@@ -148,4 +150,60 @@ test('users with the update permission can save settings', function () {
         ->assertHasNoErrors();
 
     expect(Setting::getValue('site.name'))->toBe('Mailbat');
+});
+
+test('the bounces tab shows the webhook address of each provider to those who may edit the settings', function () {
+    $this->actingAs(userWithPermissions(Permission::SettingsView, Permission::SettingsUpdate));
+
+    $page = Livewire::test('pages::system-settings.index-page', ['group' => 'bounces'])
+        ->assertSee('data-test="bounce-webhooks-card"', false);
+
+    foreach (BounceProvider::cases() as $provider) {
+        $page->assertSee(e($provider->webhookUrl()), false)
+            ->assertSee(Js::from($provider->webhookUrl())->toHtml(), false);
+    }
+
+    $this->actingAs(userWithPermissions(Permission::SettingsView));
+
+    Livewire::test('pages::system-settings.index-page', ['group' => 'bounces'])
+        ->assertDontSee('data-test="bounce-webhooks-card"', false)
+        ->assertDontSee(BounceProvider::webhookToken());
+});
+
+test('a new token replaces the webhook addresses', function () {
+    $this->actingAs(userWithPermissions(Permission::SettingsView, Permission::SettingsUpdate));
+    $oldUrl = BounceProvider::Postmark->webhookUrl();
+
+    Livewire::test('pages::system-settings.index-page', ['group' => 'bounces'])
+        ->call('regenerateWebhookToken')
+        ->assertDontSee(e($oldUrl), false)
+        ->assertSee(e(BounceProvider::Postmark->webhookUrl()), false);
+
+    $this->postJson($oldUrl, ['RecordType' => 'Bounce'])->assertNotFound();
+    $this->postJson(BounceProvider::Postmark->webhookUrl(), ['RecordType' => 'Bounce'])->assertNoContent();
+    expect(DB::table('settings')->where('key', 'webhook_token')->value('value'))->not->toContain(BounceProvider::webhookToken());
+});
+
+test('users who may only view settings cannot replace the webhook token', function () {
+    $this->actingAs(userWithPermissions(Permission::SettingsView));
+    $token = BounceProvider::webhookToken();
+
+    Livewire::test('pages::system-settings.index-page', ['group' => 'bounces'])
+        ->call('regenerateWebhookToken')
+        ->assertForbidden();
+
+    expect(BounceProvider::webhookToken())->toBe($token);
+});
+
+test('the signing keys of the providers are stored as secrets', function () {
+    $this->actingAs(superAdmin());
+
+    Livewire::test('pages::system-settings.index-page', ['group' => 'bounces'])
+        ->set('values.bounces.mailgun_signing_key', 'mailgun-key')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('values.bounces.mailgun_signing_key', '');
+
+    expect(DB::table('settings')->where('key', 'mailgun_signing_key')->value('value'))->not->toContain('mailgun-key')
+        ->and(Setting::getValue(SettingField::BouncesMailgunSigningKey->value))->toBe('mailgun-key');
 });

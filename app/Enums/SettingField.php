@@ -20,6 +20,9 @@ enum SettingField: string
     case MailFromAddress = 'mail.from_address';
     case MailFromName = 'mail.from_name';
 
+    case BouncesMailgunSigningKey = 'bounces.mailgun_signing_key';
+    case BouncesSendgridVerificationKey = 'bounces.sendgrid_verification_key';
+
     /**
      * The group the setting belongs to, e.g. "site".
      */
@@ -73,7 +76,7 @@ enum SettingField: string
      */
     public function isEncrypted(): bool
     {
-        return $this === self::MailPassword;
+        return in_array($this, [self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey], true);
     }
 
     /**
@@ -118,7 +121,7 @@ enum SettingField: string
             self::SiteContactEmail, self::MailFromAddress => ['nullable', 'email', 'max:255'],
             self::MailPort => ['nullable', 'integer', 'between:1,65535'],
             self::MailEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
-            self::MailPassword => ['nullable', 'string', 'max:1000'],
+            self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],
             default => ['nullable', 'string', 'max:255'],
         };
     }

@@ -18,10 +18,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Mail clients send the one-click unsubscribe POST without a CSRF token; the signed link protects it.
         // The embedded subscription forms post from other websites, which have no CSRF token either; the honeypot
-        // and the rate limit protect them.
+        // and the rate limit protect them. The mail providers' bounce notifications carry a secret token instead.
         $middleware->preventRequestForgery(except: [
             'unsubscribe/*',
             'subscribe/*',
+            'webhooks/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
