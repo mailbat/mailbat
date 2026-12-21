@@ -9,7 +9,7 @@
         "newsletter",
         "email-marketing"
     ],
-    "license": "MIT",
+    "license": "AGPL-3.0-or-later",
     "require": {
         "php": "^8.3",
         "laravel/chisel": "^0.1.0",
