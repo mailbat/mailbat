@@ -39,28 +39,46 @@ class CampaignMail extends Mailable
      */
     public bool $isTest = false;
 
+    /**
+     * Whether the merge tags show made-up data (see MergeTags::sample()): a preview without a subscriber picked.
+     */
+    public bool $usesSampleData = false;
+
     public function __construct(public CampaignEmail $campaignEmail, public ?CampaignRecipient $recipient)
     {
         $this->subscriber = $recipient->subscriber ?? new Subscriber;
     }
 
     /**
-     * The email as the editor previews it: nothing is tracked and the unsubscribe link leads nowhere.
+     * The email as the editor previews it: nothing is tracked and the unsubscribe link leads nowhere. The merge tags
+     * show the data of the given subscriber, or made-up data without one.
      */
-    public static function preview(CampaignEmail $email): self
+    public static function preview(CampaignEmail $email, ?Subscriber $subscriber = null): self
     {
-        return new self($email, null);
+        $mail = new self($email, null);
+        $mail->subscriber = $subscriber ?? new Subscriber;
+        $mail->usesSampleData = is_null($subscriber);
+
+        return $mail;
     }
 
     /**
      * The email as a test sent from the editor: a preview with a marked subject.
      */
-    public static function test(CampaignEmail $email): self
+    public static function test(CampaignEmail $email, ?Subscriber $subscriber = null): self
     {
-        $mail = self::preview($email);
+        $mail = self::preview($email, $subscriber);
         $mail->isTest = true;
 
         return $mail;
+    }
+
+    /**
+     * The values of the merge tags of the subject and the content.
+     */
+    public function mergeTags(): MergeTags
+    {
+        return $this->usesSampleData ? MergeTags::sample() : MergeTags::forSubscriber($this->subscriber);
     }
 
     public function isPreview(): bool
@@ -71,13 +89,13 @@ class CampaignMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: $this->isTest ? __('campaigns.test_mail.subject_prefix').' '.$this->campaignEmail->subject : $this->campaignEmail->subject,
+            subject: ($this->isTest ? __('campaigns.test_mail.subject_prefix').' ' : '').$this->mergeTags()->inText($this->campaignEmail->subject),
         );
     }
 
     public function content(): Content
     {
-        $emailContent = new EmailContent($this->campaignEmail);
+        $emailContent = new EmailContent($this->campaignEmail, $this->mergeTags());
 
         $data = [
             'contentText' => $emailContent->text(),

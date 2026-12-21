@@ -8,11 +8,12 @@ use App\Models\CampaignEmail;
 use Illuminate\Mail\Markdown;
 
 /**
- * The content of a campaign email as HTML and as plain text, whichever format it is written in.
+ * The content of a campaign email as HTML and as plain text, whichever format it is written in. With merge tags given
+ * their tags are replaced in both; without them the tags stay as they are written (e.g. for the editor).
  */
 final class EmailContent
 {
-    public function __construct(private readonly CampaignEmail $email) {}
+    public function __construct(private readonly CampaignEmail $email, private readonly ?MergeTags $mergeTags = null) {}
 
     /**
      * Whether the email is a whole HTML document of its own, sent without the mail theme around it.
@@ -28,7 +29,7 @@ final class EmailContent
      */
     public function html(): string
     {
-        return match ($this->email->format) {
+        $html = match ($this->email->format) {
             EmailFormat::Markdown => Markdown::parse($this->email->body)->toHtml(),
             EmailFormat::Html => $this->email->body,
             EmailFormat::Text => collect(preg_split('/\R{2,}/', trim($this->email->body)) ?: [])
@@ -36,6 +37,8 @@ final class EmailContent
                 ->implode("\n"),
             EmailFormat::Blocks => view('mail.blocks', ['blocks' => $this->blocks()])->render(),
         };
+
+        return $this->mergeTags?->inHtml($html) ?? $html;
     }
 
     /**
@@ -44,7 +47,7 @@ final class EmailContent
     public function text(): string
     {
         return match ($this->email->format) {
-            EmailFormat::Markdown, EmailFormat::Text => trim($this->email->body),
+            EmailFormat::Markdown, EmailFormat::Text => trim($this->mergeTags?->inText($this->email->body) ?? $this->email->body),
             default => self::plainTextOf($this->html()),
         };
     }

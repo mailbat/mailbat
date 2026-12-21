@@ -5,9 +5,11 @@ use App\Enums\EmailFormat;
 use App\Enums\Permission;
 use App\Mail\CampaignMail;
 use App\Mail\EmailContent;
+use App\Mail\MergeTags;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
 use App\Models\EmailImage;
+use App\Models\Subscriber;
 use Illuminate\Database\Eloquent\Collection;
 use Flux\Flux;
 use Illuminate\Support\Facades\Mail;
@@ -68,6 +70,16 @@ new class extends Component
      * The addresses the test email goes to, separated by commas; the signed-in user's address by default.
      */
     public string $testRecipients = '';
+
+    /**
+     * The subscriber whose data the merge tags show in the preview and the test emails; null: made-up data.
+     */
+    public ?int $previewSubscriberId = null;
+
+    /**
+     * The most subscribers offered for the preview.
+     */
+    public const int PREVIEW_SUBSCRIBERS_SHOWN = 25;
 
     /**
      * The most addresses one test email goes to.
@@ -139,7 +151,7 @@ new class extends Component
         $draft = $this->draftEmail();
 
         try {
-            $rendered = CampaignMail::preview($draft)->render();
+            $rendered = CampaignMail::preview($draft, $this->previewSubscriber)->render();
         } catch (Throwable $exception) {
             report($exception);
 
@@ -151,6 +163,85 @@ new class extends Component
         }
 
         return $rendered;
+    }
+
+    /**
+     * The subscribers of the campaign's lists the preview can be shown for. Their data is only offered to those who
+     * may see the subscribers.
+     *
+     * @return Collection<int, Subscriber>
+     */
+    #[Computed]
+    public function previewSubscribers(): Collection
+    {
+        if (! auth()->user()?->can(Permission::SubscribersView->value)) {
+            return new Collection;
+        }
+
+        return $this->campaign->eligibleSubscribers()
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->orderBy('email')
+            ->limit(self::PREVIEW_SUBSCRIBERS_SHOWN)
+            ->get();
+    }
+
+    /**
+     * The picked preview subscriber, if it is one of those offered.
+     */
+    #[Computed]
+    public function previewSubscriber(): ?Subscriber
+    {
+        return is_null($this->previewSubscriberId) ? null : $this->previewSubscribers->firstWhere('id', $this->previewSubscriberId);
+    }
+
+    /**
+     * The keys of the custom attributes the subscribers of the campaign's lists have, sorted.
+     *
+     * @return list<string>
+     */
+    #[Computed]
+    public function attributeKeys(): array
+    {
+        $keys = [];
+
+        $this->campaign->eligibleSubscribers()
+            ->whereNotNull('attributes')
+            ->limit(1000)
+            ->pluck('attributes')
+            ->each(function (mixed $attributes) use (&$keys): void {
+                foreach (array_keys(is_array($attributes) ? $attributes : (json_decode((string) $attributes, true) ?: [])) as $key) {
+                    $keys[(string) $key] = true;
+                }
+            });
+
+        $keys = array_map('strval', array_keys($keys));
+        sort($keys, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return array_values(array_diff($keys, MergeTags::BUILT_IN_TAGS));
+    }
+
+    /**
+     * The tags of the subject and the content that are neither built in nor an attribute of a subscriber on the lists:
+     * likely typos, which would come out empty (or as their fallback).
+     *
+     * @return list<string>
+     */
+    #[Computed]
+    public function unknownMergeTags(): array
+    {
+        $usedKeys = MergeTags::keysIn($this->subject.' '.$this->body.' '.json_encode($this->blocks, JSON_UNESCAPED_UNICODE));
+
+        return array_values(array_diff($usedKeys, MergeTags::BUILT_IN_TAGS, $this->attributeKeys));
+    }
+
+    /**
+     * The subject as the preview shows it, its tags replaced.
+     */
+    #[Computed]
+    public function previewSubject(): string
+    {
+        return CampaignMail::preview($this->draftEmail(), $this->previewSubscriber)->mergeTags()->inText($this->subject);
     }
 
     /**
@@ -207,7 +298,7 @@ new class extends Component
         RateLimiter::hit($rateLimitKey, self::TEST_MAIL_DECAY_SECONDS);
 
         try {
-            Mail::to($recipients)->send(CampaignMail::test($this->draftEmail()));
+            Mail::to($recipients)->send(CampaignMail::test($this->draftEmail(), $this->previewSubscriber));
         } catch (TransportExceptionInterface $exception) {
             $this->addError('testRecipients', __('campaigns.test_mail.failed', ['error' => $exception->getMessage()]));
 
@@ -852,6 +943,37 @@ new class extends Component
                     <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                 @enderror
             @endif
+
+            @if ($this->unknownMergeTags !== [])
+                <div class="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300" data-test="unknown-merge-tags">
+                    <x-icon.exclamation-triangle class="mt-0.5 size-4 shrink-0" />
+                    <p>{{ __('campaigns.merge_tags.unknown', ['tags' => collect($this->unknownMergeTags)->map(fn (string $key): string => \App\Mail\MergeTags::tag($key))->implode(', ')]) }}</p>
+                </div>
+            @endif
+
+            <x-card icon="user" :heading="__('campaigns.merge_tags.heading')" :description="__('campaigns.merge_tags.description')" data-test="merge-tags">
+                <div class="flex flex-col gap-4 text-sm">
+                    <ul class="flex flex-wrap gap-2">
+                        @foreach ([...\App\Mail\MergeTags::BUILT_IN_TAGS, ...$this->attributeKeys] as $tagKey)
+                            @php($tag = \App\Mail\MergeTags::tag($tagKey))
+                            <li wire:key="merge-tag-{{ $tagKey }}" x-data="{ copied: false, tag: @js($tag) }">
+                                <button
+                                    type="button"
+                                    x-on:click="navigator.clipboard.writeText(tag).then(() => { copied = true; setTimeout(() => copied = false, 1500) })"
+                                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200 px-2 py-1 font-mono text-xs text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-white/5"
+                                    title="{{ in_array($tagKey, \App\Mail\MergeTags::BUILT_IN_TAGS, true) ? __('campaigns.merge_tags.built_in.'.$tagKey) : __('campaigns.merge_tags.attribute') }}"
+                                    data-test="merge-tag"
+                                >
+                                    <span x-show="! copied">{{ $tag }}</span>
+                                    <span x-show="copied" x-cloak>{{ __('campaigns.merge_tags.copied') }}</span>
+                                </button>
+                            </li>
+                        @endforeach
+                    </ul>
+
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.merge_tags.fallback_help') }}</p>
+                </div>
+            </x-card>
         </div>
 
         {{-- Preview --}}
@@ -864,9 +986,28 @@ new class extends Component
                     </div>
                 </x-slot:actions>
 
-                <div class="border-b border-neutral-200 px-5 py-3 text-sm dark:border-neutral-800">
-                    <span class="text-neutral-500 dark:text-neutral-400">{{ __('campaigns.email.subject') }}:</span>
-                    <span class="font-medium text-neutral-900 dark:text-neutral-100" data-test="preview-subject">{{ $subject !== '' ? $subject : '–' }}</span>
+                <div class="flex flex-col gap-3 border-b border-neutral-200 px-5 py-3 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800">
+                    <div class="min-w-0">
+                        <span class="text-neutral-500 dark:text-neutral-400">{{ __('campaigns.email.subject') }}:</span>
+                        <span class="font-medium text-neutral-900 dark:text-neutral-100" data-test="preview-subject">{{ $subject !== '' ? $this->previewSubject : '–' }}</span>
+                    </div>
+
+                    @if ($this->previewSubscribers->isNotEmpty())
+                        <div class="relative shrink-0">
+                            <select
+                                wire:model.live="previewSubscriberId"
+                                aria-label="{{ __('campaigns.merge_tags.preview_as') }}"
+                                class="{{ $selectClasses }} max-w-64 py-1.5 text-xs"
+                                data-test="preview-subscriber"
+                            >
+                                <option value="">{{ __('campaigns.merge_tags.sample_data') }}</option>
+                                @foreach ($this->previewSubscribers as $previewOption)
+                                    <option value="{{ $previewOption->id }}" wire:key="preview-subscriber-{{ $previewOption->id }}">{{ $previewOption->fullName() ? $previewOption->fullName().' – '.$previewOption->email : $previewOption->email }}</option>
+                                @endforeach
+                            </select>
+                            <x-icon.chevron-down class="{{ $selectIconClasses }}" />
+                        </div>
+                    @endif
                 </div>
 
                 <div class="flex justify-center bg-neutral-100 p-4 dark:bg-neutral-950">
