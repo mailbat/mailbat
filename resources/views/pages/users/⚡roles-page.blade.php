@@ -105,11 +105,7 @@ new class extends Component
     {
         $superAdmin = SystemRole::SuperAdmin->value;
 
-        if (in_array($superAdmin, $selectedRoles, true) || ! $this->user->hasRole($superAdmin)) {
-            return;
-        }
-
-        if (User::role($superAdmin)->whereKeyNot($this->user->getKey())->doesntExist()) {
+        if (! in_array($superAdmin, $selectedRoles, true) && $this->user->isLastSuperAdmin()) {
             throw ValidationException::withMessages([
                 'selectedRoles' => __('users.roles.last_super_admin'),
             ]);

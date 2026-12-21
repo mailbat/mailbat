@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\Permission;
 use App\Models\User;
+use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
@@ -58,6 +60,83 @@ new class extends Component
     }
 
     /**
+     * Send a new invitation to a user who has not accepted theirs yet: the earlier links stop working.
+     */
+    public function resendInvitation(int $userId): void
+    {
+        $this->authorize(Permission::UsersCreate->value);
+
+        $user = User::query()->findOrFail($userId);
+
+        if (! $user->hasPendingInvitation()) {
+            return;
+        }
+
+        $user->sendInvitation((string) auth()->user()?->name);
+        unset($this->users);
+
+        Flux::toast(variant: 'success', text: __('invitations.resent', ['email' => $user->email]));
+    }
+
+    /**
+     * The id of the user the delete confirmation is open for.
+     */
+    public ?int $userToDelete = null;
+
+    /**
+     * The user the delete confirmation is open for.
+     */
+    #[Computed]
+    public function deleteCandidate(): ?User
+    {
+        return $this->userToDelete ? User::query()->find($this->userToDelete) : null;
+    }
+
+    /**
+     * Open the delete confirmation for a user of the table.
+     */
+    public function confirmDelete(int $userId): void
+    {
+        $this->authorize(Permission::UsersDelete->value);
+
+        $user = User::query()->findOrFail($userId);
+
+        if ($reason = $user->deletionBlockedReasonFor(auth()->user())) {
+            Flux::toast(variant: 'danger', text: $reason);
+
+            return;
+        }
+
+        $this->userToDelete = $user->id;
+        unset($this->deleteCandidate);
+
+        $this->dispatch('open-modal', name: 'delete-user');
+    }
+
+    /**
+     * Delete the user: they are signed out everywhere, and what they uploaded or imported stays without an owner.
+     */
+    public function deleteUser(): void
+    {
+        $this->authorize(Permission::UsersDelete->value);
+
+        $user = User::query()->findOrFail((int) $this->userToDelete);
+        $this->userToDelete = null;
+
+        // Checked again: roles may have changed since the confirmation opened.
+        if ($reason = $user->deletionBlockedReasonFor(auth()->user())) {
+            Flux::toast(variant: 'danger', text: $reason);
+
+            return;
+        }
+
+        $user->delete();
+        unset($this->users);
+
+        Flux::toast(variant: 'success', text: __('users.delete.deleted', ['name' => $user->name]));
+    }
+
+    /**
      * @return LengthAwarePaginator<int, User>
      */
     #[Computed]
@@ -90,15 +169,23 @@ new class extends Component
             <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ __('users.subheading') }}</p>
         </div>
 
-        <div class="w-full sm:w-72">
-            <x-input
-                type="search"
-                name="search"
-                icon="magnifying-glass"
-                wire:model.live.debounce.300ms="search"
-                :placeholder="__('users.search')"
-                :aria-label="__('users.search')"
-            />
+        <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            @can(\App\Enums\Permission::UsersCreate->value)
+                <x-button variant="primary" icon="plus" class="sm:order-last" :href="route('users.invite')" wire:navigate>
+                    {{ __('invitations.form.button') }}
+                </x-button>
+            @endcan
+
+            <div class="w-full sm:w-72">
+                <x-input
+                    type="search"
+                    name="search"
+                    icon="magnifying-glass"
+                    wire:model.live.debounce.300ms="search"
+                    :placeholder="__('users.search')"
+                    :aria-label="__('users.search')"
+                />
+            </div>
         </div>
     </div>
 
@@ -140,7 +227,11 @@ new class extends Component
                         </div>
                     </x-table.cell>
                     <x-table.cell>
-                        @if ($user->hasVerifiedEmail())
+                        @if ($user->invitationHasExpired())
+                            <span class="rounded-md bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-500/15 dark:text-red-400">{{ __('invitations.status.expired') }}</span>
+                        @elseif ($user->hasPendingInvitation())
+                            <span class="rounded-md bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-400" title="{{ __('invitations.status.invited_at', ['date' => $user->invited_at->translatedFormat('Y. m. d. H:i')]) }}">{{ __('invitations.status.invited') }}</span>
+                        @elseif ($user->hasVerifiedEmail())
                             <span class="rounded-md bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-500/15 dark:text-green-400">{{ __('users.status.verified') }}</span>
                         @else
                             <span class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">{{ __('users.status.unverified') }}</span>
@@ -148,10 +239,32 @@ new class extends Component
                     </x-table.cell>
                     <x-table.cell>{{ $user->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
                     <x-table.cell align="end">
+                        @if ($user->hasPendingInvitation())
+                            @can(\App\Enums\Permission::UsersCreate->value)
+                                <x-button size="sm" variant="ghost" icon="paper-airplane" wire:click="resendInvitation({{ $user->id }})" wire:loading.attr="disabled" wire:target="resendInvitation({{ $user->id }})" data-test="resend-invitation">
+                                    {{ __('invitations.resend') }}
+                                </x-button>
+                            @endcan
+                        @endif
                         @can(\App\Enums\Permission::UsersUpdate->value)
                             <x-button size="sm" variant="ghost" icon="shield-check" :href="route('users.roles', $user)" wire:navigate>
                                 {{ __('users.actions.roles') }}
                             </x-button>
+                        @endcan
+
+                        @can(\App\Enums\Permission::UsersDelete->value)
+                            @php($deletionBlockedReason = $user->deletionBlockedReasonFor(auth()->user()))
+                            <x-button
+                                size="sm"
+                                variant="ghost"
+                                icon="trash"
+                                class="text-red-600! hover:bg-red-50! disabled:text-neutral-400! dark:text-red-400! dark:hover:bg-red-500/10!"
+                                wire:click="confirmDelete({{ $user->id }})"
+                                :disabled="$deletionBlockedReason !== null"
+                                :aria-label="__('users.delete.button')"
+                                :title="$deletionBlockedReason ?? __('users.delete.button')"
+                                data-test="delete-user"
+                            />
                         @endcan
                     </x-table.cell>
                 </x-table.row>
@@ -160,4 +273,17 @@ new class extends Component
             @endforelse
         </x-table.rows>
     </x-table>
+
+    @can(\App\Enums\Permission::UsersDelete->value)
+        <x-modal.confirm
+            name="delete-user"
+            action="deleteUser"
+            :heading="__('users.delete.heading')"
+            :confirm-label="__('users.delete.confirm')"
+        >
+            @if ($candidate = $this->deleteCandidate)
+                {{ __('users.delete.message', ['name' => $candidate->name, 'email' => $candidate->email]) }}
+            @endif
+        </x-modal.confirm>
+    @endcan
 </div>

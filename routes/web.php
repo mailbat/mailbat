@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\BounceWebhookController;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
+use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\SubscriberExportController;
 use App\Http\Controllers\SubscriptionConfirmationController;
 use App\Http\Controllers\SubscriptionFormController;
@@ -24,6 +25,13 @@ Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
     // so it is excluded from CSRF protection in bootstrap/app.php.
     Route::get('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'show'])->name('subscriptions.unsubscribe');
     Route::post('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'store'])->name('subscriptions.unsubscribe.store');
+});
+
+// Public: the invitation mail links here. The signature is checked in the controller to show a friendly page, and the
+// form posts back to the same signed address.
+Route::middleware('throttle:20,1')->group(function () {
+    Route::get('/invitations/{user}', [InvitationController::class, 'show'])->name('invitations.show');
+    Route::post('/invitations/{user}', [InvitationController::class, 'store'])->name('invitations.store');
 });
 
 // Public: the subscription forms. The hosted page shows the form, and it is also where the visitors of an embedded form
@@ -99,6 +107,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::livewire('/users', 'pages::users.index-page')->name('users.index')
         ->can(Permission::UsersView->value);
+    Route::livewire('/users/invite', 'pages::users.invite-page')->name('users.invite')
+        ->can(Permission::UsersCreate->value);
     Route::livewire('/users/{user}/roles', 'pages::users.roles-page')->name('users.roles')
         ->can(Permission::UsersUpdate->value);
 

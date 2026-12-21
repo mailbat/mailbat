@@ -2,14 +2,19 @@
 
 namespace App\Models;
 
+use App\Enums\SystemRole;
+use App\Mail\UserInvitationMail;
+use App\Observers\UserObserver;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -21,6 +26,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $invited_at when the last invitation was sent; null for users who were not invited
+ * @property Carbon|null $invitation_accepted_at
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -31,6 +38,7 @@ use Spatie\Permission\Traits\HasRoles;
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[ObservedBy(UserObserver::class)]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -45,8 +53,72 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'invited_at' => 'datetime',
+            'invitation_accepted_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * Whether the user was invited and has not set a password yet.
+     */
+    public function hasPendingInvitation(): bool
+    {
+        return ! is_null($this->invited_at) && is_null($this->invitation_accepted_at);
+    }
+
+    /**
+     * Whether the link of the last invitation no longer works.
+     */
+    public function invitationHasExpired(): bool
+    {
+        return $this->hasPendingInvitation()
+            && $this->invited_at->copy()->addDays(UserInvitationMail::LINK_LIFETIME_IN_DAYS)->isPast();
+    }
+
+    /**
+     * Send (again) the invitation: a new link, which makes the links of the earlier invitations stop working.
+     */
+    public function sendInvitation(string $invitedBy): void
+    {
+        $this->forceFill(['invited_at' => now()])->save();
+
+        Mail::to($this->email)->send(new UserInvitationMail($this, $invitedBy));
+    }
+
+    /**
+     * Accept the invitation: the password is set, and the address counts as verified, as the link reached it.
+     */
+    public function acceptInvitation(string $password): void
+    {
+        $this->forceFill([
+            'password' => $password,
+            'invitation_accepted_at' => now(),
+            'email_verified_at' => $this->email_verified_at ?? now(),
+        ])->save();
+    }
+
+    /**
+     * Whether nobody else has the super admin role: without them nobody could manage the application any more.
+     */
+    public function isLastSuperAdmin(): bool
+    {
+        $superAdmin = SystemRole::SuperAdmin->value;
+
+        return $this->hasRole($superAdmin) && self::role($superAdmin)->whereKeyNot($this->getKey())->doesntExist();
+    }
+
+    /**
+     * Why the given user may not delete this one, or null when they may (the permission is checked separately).
+     */
+    public function deletionBlockedReasonFor(User $deleter): ?string
+    {
+        return match (true) {
+            $this->is($deleter) => __('users.delete.blocked.self'),
+            $this->isLastSuperAdmin() => __('users.delete.blocked.last_super_admin'),
+            $this->hasRole(SystemRole::SuperAdmin->value) && ! $deleter->hasRole(SystemRole::SuperAdmin->value) => __('users.delete.blocked.super_admin_only'),
+            default => null,
+        };
     }
 
     // helper

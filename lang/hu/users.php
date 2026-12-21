@@ -22,6 +22,18 @@ return [
     'actions' => [
         'roles' => 'Szerepkörök',
     ],
+    'delete' => [
+        'button' => 'Törlés',
+        'heading' => 'Törlöd a felhasználót?',
+        'message' => ':name (:email) végleg törlődik, és minden eszközén azonnal kijelentkezik. Az általa feltöltött képek és importok megmaradnak. Ez nem vonható vissza.',
+        'confirm' => 'Végleges törlés',
+        'deleted' => ':name felhasználót töröltük.',
+        'blocked' => [
+            'self' => 'Saját magadat nem törölheted.',
+            'last_super_admin' => 'Ő az egyetlen super-admin, ezért nem törölhető: előbb adj valaki másnak is super-admin szerepkört.',
+            'super_admin_only' => 'Super-admint csak super-admin törölhet.',
+        ],
+    ],
     'roles' => [
         'meta' => [
             'title' => 'Felhasználó szerepkörei',
