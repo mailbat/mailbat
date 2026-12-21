@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\CheckSenderDomain;
 use App\Enums\BounceProvider;
 use App\Enums\Permission;
 use App\Enums\SettingField;
@@ -41,6 +42,18 @@ new class extends Component
      * Where the test mail goes; the signed-in user's address by default.
      */
     public string $testMailRecipient = '';
+
+    /**
+     * The DKIM selector the sender domain check looks for; empty: the common ones are tried.
+     */
+    public string $dkimSelector = '';
+
+    /**
+     * The result of the last sender domain check, see CheckSenderDomain.
+     *
+     * @var array{domain: string, spf: array{status: string, record: string|null, message: string}, dkim: array{status: string, record: string|null, message: string}, dmarc: array{status: string, record: string|null, message: string}}|null
+     */
+    public ?array $domainCheck = null;
 
     public function mount(): void
     {
@@ -125,6 +138,38 @@ new class extends Component
         unset($this->bounceWebhookUrls);
 
         Flux::toast(variant: 'success', text: __('bounces.webhooks.regenerated'));
+    }
+
+    /**
+     * The domain of the sender address the mail goes out from, if one is set.
+     */
+    #[Computed]
+    public function senderDomain(): ?string
+    {
+        $fromAddress = (string) (Setting::getValue(SettingField::MailFromAddress->value) ?? config('mail.from.address'));
+
+        return str_contains($fromAddress, '@') ? mb_strtolower(substr($fromAddress, strrpos($fromAddress, '@') + 1)) : null;
+    }
+
+    /**
+     * Look up the SPF, DKIM and DMARC records of the sender domain.
+     */
+    public function checkSenderDomain(CheckSenderDomain $checkSenderDomain): void
+    {
+        $this->authorize(Permission::SettingsView->value);
+
+        $this->validate(
+            ['dkimSelector' => ['nullable', 'string', 'max:63', 'regex:/^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$/']],
+            attributes: ['dkimSelector' => __('sender_domain.dkim_selector')],
+        );
+
+        $domain = $this->senderDomain;
+
+        if (is_null($domain)) {
+            return;
+        }
+
+        $this->domainCheck = $checkSenderDomain($domain, $this->dkimSelector);
     }
 
     public function clearSecret(string $name): void
@@ -359,6 +404,94 @@ new class extends Component
         >
             {{ __('bounces.webhooks.regenerate_message') }}
         </x-modal.confirm>
+    @endif
+
+    @if ($group === 'mail')
+        <x-card icon="shield-check" :heading="__('sender_domain.heading')" :description="__('sender_domain.description')" data-test="sender-domain-card">
+            <div class="flex flex-col gap-5">
+                @if (is_null($this->senderDomain))
+                    <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ __('sender_domain.no_sender') }}</p>
+                @else
+                    <form wire:submit="checkSenderDomain" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <div class="flex-1">
+                            <x-input
+                                id="dkim-selector"
+                                name="dkimSelector"
+                                wire:model="dkimSelector"
+                                :label="__('sender_domain.dkim_selector')"
+                                :placeholder="__('sender_domain.dkim_selector_placeholder')"
+                            />
+                        </div>
+
+                        <x-button type="submit" icon="magnifying-glass" wire:loading.attr="disabled" wire:target="checkSenderDomain">
+                            <span wire:loading.remove wire:target="checkSenderDomain">{{ __('sender_domain.check', ['domain' => $this->senderDomain]) }}</span>
+                            <span wire:loading wire:target="checkSenderDomain">{{ __('sender_domain.checking') }}</span>
+                        </x-button>
+                    </form>
+
+                    @error('dkimSelector')
+                        <p class="-mt-3 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+
+                    @if ($domainCheck)
+                        <ul class="flex flex-col divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800" data-test="domain-check-results">
+                            @foreach (['spf', 'dkim', 'dmarc'] as $recordType)
+                                @php($check = $domainCheck[$recordType])
+                                @php($status = \App\Enums\DnsCheckStatus::from($check['status']))
+                                <li wire:key="check-{{ $recordType }}" class="flex flex-col gap-2 p-4">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ strtoupper($recordType) }}</span>
+                                        <x-badge :color="$status->color()">{{ $status->label() }}</x-badge>
+                                    </div>
+                                    <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $check['message'] }}</p>
+                                    @if ($check['record'])
+                                        <code class="block rounded-md bg-neutral-100 px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-neutral-700 dark:bg-white/5 dark:text-neutral-300">{{ $check['record'] }}</code>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                @endif
+
+                <div class="flex flex-col gap-4 text-sm text-neutral-600 dark:text-neutral-400">
+                    @php($exampleDomain = $this->senderDomain ?? 'example.com')
+
+                    @foreach (['spf', 'dkim', 'dmarc'] as $recordType)
+                        <details wire:key="guide-{{ $recordType }}" class="group rounded-lg border border-neutral-200 dark:border-neutral-800">
+                            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium text-neutral-900 dark:text-neutral-100">
+                                {{ __('sender_domain.guide.'.$recordType.'.heading') }}
+                                <x-icon.chevron-down class="size-4 shrink-0 text-neutral-500 transition-transform group-open:rotate-180" />
+                            </summary>
+
+                            <div class="flex flex-col gap-3 border-t border-neutral-200 px-4 py-3 dark:border-neutral-800">
+                                <p>{{ __('sender_domain.guide.'.$recordType.'.what') }}</p>
+
+                                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+                                    <dt class="font-medium text-neutral-500">{{ __('sender_domain.guide.type') }}</dt>
+                                    <dd class="font-mono">{{ __('sender_domain.guide.'.$recordType.'.type') }}</dd>
+                                    <dt class="font-medium text-neutral-500">{{ __('sender_domain.guide.name') }}</dt>
+                                    <dd class="font-mono break-all">{{ __('sender_domain.guide.'.$recordType.'.name', ['domain' => $exampleDomain]) }}</dd>
+                                    <dt class="font-medium text-neutral-500">{{ __('sender_domain.guide.value') }}</dt>
+                                    <dd class="font-mono break-all">{{ __('sender_domain.guide.'.$recordType.'.value', ['domain' => $exampleDomain]) }}</dd>
+                                </dl>
+
+                                @if ($recordType === 'spf')
+                                    <ul class="list-disc space-y-0.5 ps-5 text-xs">
+                                        @foreach (__('sender_domain.guide.spf.includes') as $provider => $include)
+                                            <li><span class="font-medium">{{ $provider }}:</span> <code class="font-mono">{{ $include }}</code></li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+
+                                <p class="text-xs">{{ __('sender_domain.guide.'.$recordType.'.notes') }}</p>
+                            </div>
+                        </details>
+                    @endforeach
+
+                    <p class="text-xs">{{ __('sender_domain.guide.dns_delay') }}</p>
+                </div>
+            </div>
+        </x-card>
     @endif
 
     @if ($group === 'mail' && $this->canUpdate)

@@ -1,0 +1,76 @@
+<?php
+
+return [
+    'heading' => 'Feladó domain hitelesítése',
+    'description' => 'A Gmail, a Yahoo és az Outlook a tömeges küldőktől SPF-, DKIM- és DMARC-rekordot vár el a feladó domainjén; nélkülük a levelek spambe kerülnek vagy el sem jutnak. Ellenőrizd a domain DNS-rekordjait, és állítsd be a hiányzókat a domain DNS-szolgáltatójánál.',
+    'no_sender' => 'Előbb add meg fent a feladó e-mail-címét: az ellenőrzés a címe domainjére vonatkozik.',
+    'dkim_selector' => 'DKIM selector (nem kötelező)',
+    'dkim_selector_placeholder' => 'Üresen a gyakoriakat próbáljuk, pl. s1, k1, google',
+    'check' => ':domain ellenőrzése',
+    'checking' => 'Ellenőrzés…',
+    'timed_out' => 'Nem sikerült ellenőrizni: a DNS-lekérdezések túl lassan válaszoltak. Próbáld újra később, vagy nézd meg a rekordot a DNS-szolgáltatód felületén.',
+    'statuses' => [
+        'ok' => 'Rendben',
+        'warning' => 'Figyelmeztetés',
+        'missing' => 'Hiányzik',
+    ],
+    'checks' => [
+        'spf' => [
+            'ok' => 'Van SPF-rekord. Ellenőrizd, hogy a küldő szolgáltatód szerepel-e benne (include).',
+            'missing' => 'Nincs SPF-rekord: a fogadó szerverek nem tudják, mely szerverek küldhetnek a domain nevében.',
+            'multiple' => 'Több SPF-rekord van. Csak egy lehet, különben egyik sem érvényes: vond össze őket egybe.',
+            'allows_everyone' => 'Az SPF-rekord „+all” végződése bárkinek megengedi a küldést. Használj „~all” vagy „-all” végződést.',
+        ],
+        'dkim' => [
+            'ok' => 'Van DKIM-kulcs a(z) „:selector” selectorral.',
+            'cname' => 'A(z) „:selector” selector DKIM-rekordja a szolgáltatód kulcsára mutat (CNAME).',
+            'revoked' => 'A(z) „:selector” selector kulcsa üres, vagyis vissza van vonva.',
+            'missing' => 'Nincs DKIM-kulcs a(z) „:selector” selectorral.',
+            'not_found_common' => 'A gyakori selectorokkal nem találtunk DKIM-kulcsot. Add meg a selectort, amit a küldő szolgáltatód adott (a rekord neve „selector._domainkey” formájú).',
+        ],
+        'dmarc' => [
+            'ok' => 'Van DMARC-rekord, „:policy” szabállyal.',
+            'monitoring' => 'Van DMARC-rekord megfigyelő módban (p=none). Ez megfelel a minimumnak; ha a jelentések szerint minden leveled hitelesített, szigoríts „quarantine”-ra, majd „reject”-re.',
+            'missing' => 'Nincs DMARC-rekord a _dmarc aldomainen.',
+            'multiple' => 'Több DMARC-rekord van. Csak egy lehet, különben egyik sem érvényes.',
+            'no_policy' => 'A DMARC-rekordból hiányzik az érvényes szabály (p=none, quarantine vagy reject).',
+        ],
+    ],
+    'guide' => [
+        'type' => 'Típus',
+        'name' => 'Név',
+        'value' => 'Érték',
+        'dns_delay' => 'A DNS-módosítások néhány perc alatt, de akár 24–48 óra alatt is érvényesülhetnek. Ha a szolgáltatód saját Return-Path / MAIL FROM aldomaint ad (pl. bounce.domain), az ahhoz kért rekordokat is állítsd be.',
+        'spf' => [
+            'heading' => 'SPF – mely szerverek küldhetnek a domain nevében',
+            'what' => 'Egy TXT-rekord a domainen, amely felsorolja a küldésre jogosult szervereket. Ha már van SPF-rekordod (pl. a céges levelezéshez), ne vegyél fel újat, hanem bővítsd a meglévőt a szolgáltatód include-jával.',
+            'type' => 'TXT',
+            'name' => ':domain (vagy @)',
+            'value' => 'v=spf1 include:<szolgáltató> ~all',
+            'includes' => [
+                'Amazon SES' => 'include:amazonses.com',
+                'Postmark' => 'include:spf.mtasv.net',
+                'Mailgun' => 'include:mailgun.org',
+                'SendGrid' => 'include:sendgrid.net',
+                'Google Workspace' => 'include:_spf.google.com',
+            ],
+            'notes' => 'Egy rekordban legfeljebb 10 DNS-lekérdezés (include) lehet. A „~all” a nem engedélyezett küldőket gyanúsnak, a „-all” elutasítandónak jelöli.',
+        ],
+        'dkim' => [
+            'heading' => 'DKIM – a levelek digitális aláírása',
+            'what' => 'A küldő szolgáltató aláírja a leveleket, a nyilvános kulcs pedig a domain DNS-ében van. A rekordot (vagy rekordokat) a szolgáltatód adja meg a domain hitelesítésekor; pontosan azokat másold be.',
+            'type' => 'TXT vagy CNAME (a szolgáltatótól függ)',
+            'name' => '<selector>._domainkey.:domain',
+            'value' => 'v=DKIM1; k=rsa; p=<nyilvános kulcs> – vagy CNAME a szolgáltató kulcsára',
+            'notes' => 'Amazon SES: három CNAME (Easy DKIM); Postmark: egy TXT („…pm._domainkey”); Mailgun: egy TXT (pl. „k1._domainkey”); SendGrid: két CNAME („s1” és „s2”).',
+        ],
+        'dmarc' => [
+            'heading' => 'DMARC – mi történjen a nem hitelesített levelekkel',
+            'what' => 'Megmondja a fogadó szervereknek, mit tegyenek a domain nevében küldött, de SPF- és DKIM-ellenőrzésen megbukó levelekkel, és hová küldjenek róluk jelentést.',
+            'type' => 'TXT',
+            'name' => '_dmarc.:domain',
+            'value' => 'v=DMARC1; p=none; rua=mailto:dmarc@:domain',
+            'notes' => 'Kezdd „p=none” értékkel, figyeld a jelentéseket pár hétig, aztán szigoríts „p=quarantine”-ra, végül „p=reject”-re. A DMARC akkor teljesül, ha az SPF vagy a DKIM domainje egyezik a feladó domainjével.',
+        ],
+    ],
+];
