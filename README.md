@@ -2,14 +2,12 @@
 
 A self-hosted newsletter application: mailing lists, subscription forms (with double opt-in), campaigns and drip sequences, open and click tracking, bounce handling and roles. Built with Laravel 13, Livewire and Tailwind.
 
-The development plan lives in [`docs/roadmap`](docs/roadmap).
-
 ## Requirements
 
 - PHP 8.3 or newer (with `mbstring`, `intl`, `pdo` and the extension for your database)
 - Composer 2
 - Node.js and npm (to build the frontend)
-- A database: SQLite (development), MySQL or PostgreSQL (production)
+- A database: SQLite, MySQL or PostgreSQL
 
 ## Installation
 
@@ -26,12 +24,6 @@ With SQLite, create the database file first: `touch database/database.sqlite`.
 ### The first user
 
 Registration is switched off. On the first visit the **setup wizard** (`/setup`) opens: in a few steps it creates the first admin (with the super admin role and every permission) and stores the site, mail, footer and sending settings. Nothing is saved until the last step, and once the setup is completed the wizard is no longer reachable (it answers 404). An installation that already has a user counts as set up. More users are invited from **Settings → Users**.
-
-**For development**, the seeders create sample data and an admin (`admin@admin.com` / `admin`), which also counts as set up:
-
-```bash
-php artisan db:seed
-```
 
 ## Environment variables
 
@@ -63,25 +55,6 @@ Fill in before going live:
 - **Footer:** the company name and postal address shown at the bottom of every campaign email.
 - **Site:** the privacy policy link. Until it is set, the subscription forms have no acceptance checkbox.
 - **Bounces:** the webhook addresses are shown there; enter them at your mail provider (Amazon SES, Postmark, Mailgun or SendGrid).
-
-## Running for development
-
-```bash
-composer dev
-```
-
-Starts the development processes (`php artisan dev`: web server, queue worker, Vite). For the frontend alone: `npm run dev`. If a frontend change does not show, or you get an "Unable to locate file in Vite manifest" error: `npm run build`.
-
-Sending campaigns also needs the scheduler. During development: `php artisan schedule:work`.
-
-Checks:
-
-```bash
-composer lint         # code style (Pint)
-composer types:check  # static analysis (PHPStan)
-php artisan test      # tests
-composer test         # all three
-```
 
 ## Deploy
 
