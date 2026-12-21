@@ -101,6 +101,32 @@ Settings can be passed as environment variables to skip the questions: `MAILBAT_
 
 **Anonymous install counter.** The installer sends a short ping at the start and at the end: a random install id, the event (started, succeeded, failed and the step), the script version, the OS and the PHP version. It never sends the domain, an email address or a password. Disable it with `MAILBAT_TELEMETRY=off`.
 
+### Installing with Vito Deploy
+
+If you manage your servers with [Vito Deploy](https://vitodeploy.com), you do not need the installer script. Vito sets up the server (nginx, PHP, database, Supervisor, cron), and Mailbat is a regular PHP site on it. Do not use the installer script on a Vito-managed server: both would configure nginx and PHP.
+
+1. **Server:** create or connect a server in Vito with PHP 8.3 or newer (with `mbstring`, `intl`, `gd`, `zip`, `bcmath` and the extension of your database), nginx and MariaDB/MySQL. Install Node.js 20 or newer on it, because the frontend is built during the deploy.
+2. **Database:** create a database and a database user for Mailbat.
+3. **Site:** create a PHP site with your domain, the repository `mailbat/mailbat` and the branch (or tag) you want. Issue the SSL certificate for the domain.
+4. **Environment:** edit the site's `.env` as in [Environment variables](#environment-variables) (`APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` with the exact public `https://` address, the `DB_*` values). Generate the key once with `php artisan key:generate`.
+5. **Deploy script:** use the same steps as [Updating](#updating), without `git pull`, which Vito does itself:
+
+   ```bash
+   cd $SITE_PATH
+   composer install --no-dev --optimize-autoloader
+   npm ci && npm run build
+   php artisan migrate --force
+   php artisan optimize
+   php artisan queue:restart
+   ```
+
+6. **First deploy:** press Deploy, then run once on the server: `php artisan db:seed --class=PermissionSeeder --force` and `php artisan storage:link`.
+7. **Queue worker:** add a worker (Supervisor) with the command `php artisan queue:work --max-time=3600`, running in the site's directory.
+8. **Scheduler:** add a cron job that runs every minute: `* * * * * cd /path/to/site && php artisan schedule:run >> /dev/null 2>&1`.
+9. Open `https://your-domain/setup` to create the first admin.
+
+Check the paths and the exact names in your Vito version: they can differ from the examples above. If your site uses Vito's zero-downtime deployments, the worker and the cron job have to point to the stable site path, not to a single release directory.
+
 ### First deploy (manual)
 
 ```bash
