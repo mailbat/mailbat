@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Actions\NotifyAdminsOfFailure;
 use App\Enums\SettingField;
 use App\Enums\SystemRole;
 use App\Models\Setting;
@@ -10,8 +11,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -39,6 +42,18 @@ class AppServiceProvider extends ServiceProvider
         $this->configureAuthorization();
         $this->configureMail();
         $this->configureRateLimiting();
+        $this->configureFailureAlerts();
+    }
+
+    /**
+     * Email the super admins when a queue job fails (see NotifyAdminsOfFailure for the throttling).
+     */
+    protected function configureFailureAlerts(): void
+    {
+        Event::listen(JobFailed::class, fn (JobFailed $event) => app(NotifyAdminsOfFailure::class)(
+            $event->exception,
+            $event->job->resolveName(),
+        ));
     }
 
     /**

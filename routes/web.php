@@ -126,6 +126,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/roles/{role}/edit', 'pages::roles.form-page')->name('roles.edit')
         ->can(Permission::RolesUpdate->value);
 
+    Route::livewire('/failed-jobs', 'pages::failed-jobs.index-page')->name('failed-jobs.index')
+        ->can(Permission::SettingsView->value);
+
     Route::livewire('/system-settings', 'pages::system-settings.index-page')->name('system-settings.edit')
         ->can(Permission::SettingsView->value);
 });

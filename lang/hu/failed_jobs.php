@@ -1,0 +1,41 @@
+<?php
+
+return [
+    'meta' => [
+        'title' => 'Sikertelen jobok',
+    ],
+    'heading' => 'Sikertelen jobok',
+    'subheading' => 'A háttérben futó, sikertelen feladatok, például egy kampány-e-mail küldése vagy egy import. Az ok (például az SMTP-beállítások) javítása után újra lehet próbálni őket.',
+    'empty' => 'Nem hibásodott meg egyetlen job sem.',
+    'unknown_job' => 'Ismeretlen job',
+    'columns' => [
+        'job' => 'Job',
+        'queue' => 'Sor',
+        'failed_at' => 'Hiba ideje',
+        'error' => 'Hiba',
+        'actions' => 'Műveletek',
+    ],
+    'retry' => 'Újrapróbálás',
+    'retry_all' => 'Mind újrapróbálása',
+    'retried' => 'A jobot visszatettük a sorba.',
+    'retried_all' => 'Minden sikertelen jobot visszatettünk a sorba.',
+    'delete' => 'Törlés',
+    'delete_heading' => 'Törlöd a sikertelen jobot?',
+    'delete_message' => 'A job elfelejtődik, és nem próbáljuk újra. Kampány-e-mail esetén a címzett nem kapja meg a levelet.',
+    'deleted' => 'A sikertelen jobot törölted.',
+    'delete_all' => 'Mind törlése',
+    'delete_all_heading' => 'Törlöd az összes sikertelen jobot?',
+    'delete_all_message' => 'Minden sikertelen job elfelejtődik, és nem próbáljuk újra őket.',
+    'deleted_all' => 'Minden sikertelen jobot törölted.',
+    'notice' => ':count job sikertelen volt.',
+    'notice_link' => 'Áttekintés',
+    'mail' => [
+        'subject' => ':site: hiba történt',
+        'heading' => 'Hiba történt a(z) :site rendszerében',
+        'body' => 'Egy háttérfeladat meghiúsult, vagy az alkalmazás kezeletlen hibát dobott. Amíg az okot nem javítod, előfordulhat, hogy a kampány-e-mailek nem mennek ki.',
+        'context' => 'Job',
+        'error' => 'Hiba',
+        'button' => 'Sikertelen jobok megnyitása',
+        'throttle' => 'Hogy ne öntsük el a postafiókodat, legfeljebb :minutes percenként küldünk ilyen levelet. A teljes lista a sikertelen jobok oldalán és a naplóban van.',
+    ],
+];

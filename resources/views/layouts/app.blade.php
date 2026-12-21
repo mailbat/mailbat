@@ -118,6 +118,12 @@
                         </x-sidebar.item>
                     @endcan
 
+                    @can(\App\Enums\Permission::SettingsView->value)
+                        <x-sidebar.item icon="exclamation-triangle" :href="route('failed-jobs.index')" :current="request()->routeIs('failed-jobs.*')" wire:navigate>
+                            {{ __('Failed jobs') }}
+                        </x-sidebar.item>
+                    @endcan
+
                     <x-sidebar.item icon="user" :href="route('profile.edit')" :current="request()->routeIs('profile.edit', 'security.edit', 'appearance.edit')" wire:navigate>
                         {{ __('Profile settings') }}
                     </x-sidebar.item>
@@ -185,7 +191,9 @@
                 </x-dropdown>
             </header>
 
-            <main class="flex flex-1 border-x border-neutral-200 dark:border-neutral-800 flex-col p-4 lg:p-6 dark:bg-neutral-900">
+            <main class="flex flex-1 border-x border-neutral-200 dark:border-neutral-800 flex-col gap-6 p-4 lg:p-6 dark:bg-neutral-900">
+                <x-failed-jobs-notice />
+
                 {{ $slot }}
             </main>
         </div>

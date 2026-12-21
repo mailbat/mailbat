@@ -182,6 +182,13 @@ The `campaigns:send-due` command runs every minute, picks the emails that are du
 
 The images of the image library are stored on the `public` disk and appear in emails with absolute URLs, so `php artisan storage:link` is required and `APP_URL` has to be the public address. With several servers or containers, use shared storage (S3 or R2) and configure that disk in place of `public`. Back up the uploaded images together with the database.
 
+### Monitoring and errors
+
+- **Logs.** Errors are written to `storage/logs/laravel-YYYY-MM-DD.log` (the last 14 days are kept; `LOG_STACK=daily`). With Docker they go to the container output instead: `docker compose logs -f app worker`.
+- **Failed jobs.** A campaign email or an import that fails (for example because the SMTP server is down) is kept on the **Failed jobs** page of the Settings menu, with the error. Retry or delete jobs there once the cause is fixed. While any job has failed, a warning with a link shows on every page for users who may see the settings.
+- **Alert emails.** When a job fails or the application throws an unhandled error, the super admins get an email, at most one an hour so that a broken SMTP server does not flood the inbox. The email is sent with the SMTP settings of the interface, so if those are what is broken, rely on the warning on the pages and on the logs.
+- **Uptime monitoring.** `GET /up` returns `200` while the application boots, and nothing else is checked. Point an external monitor (UptimeRobot, Better Stack, Uptime Kuma, ...) at `https://your-domain/up` and have it alert you on any other answer. It shows that the site is down, which no email from the site itself can.
+
 ### Security and operations notes
 
 - The unsubscribe and confirmation links are signed and do not expire, so changing the `APP_KEY` invalidates the links in emails already sent.

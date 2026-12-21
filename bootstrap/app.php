@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\NotifyAdminsOfFailure;
 use App\Http\Middleware\RequireSetup;
 use App\Http\Middleware\SetUserLocale;
 use Illuminate\Foundation\Application;
@@ -31,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Every reported (unhandled) exception also alerts the super admins, at most once an hour.
+        $exceptions->report(fn (Throwable $exception) => app(NotifyAdminsOfFailure::class)($exception));
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

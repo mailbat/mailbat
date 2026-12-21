@@ -1,0 +1,41 @@
+<?php
+
+return [
+    'meta' => [
+        'title' => 'Failed jobs',
+    ],
+    'heading' => 'Failed jobs',
+    'subheading' => 'Background jobs, such as sending a campaign email or an import, that failed. Retry them once the cause (e.g. the SMTP settings) is fixed.',
+    'empty' => 'No job has failed.',
+    'unknown_job' => 'Unknown job',
+    'columns' => [
+        'job' => 'Job',
+        'queue' => 'Queue',
+        'failed_at' => 'Failed at',
+        'error' => 'Error',
+        'actions' => 'Actions',
+    ],
+    'retry' => 'Retry',
+    'retry_all' => 'Retry all',
+    'retried' => 'The job was put back on the queue.',
+    'retried_all' => 'Every failed job was put back on the queue.',
+    'delete' => 'Delete',
+    'delete_heading' => 'Delete the failed job?',
+    'delete_message' => 'The job is forgotten and will not be retried. For a campaign email, the recipient does not receive it.',
+    'deleted' => 'The failed job was deleted.',
+    'delete_all' => 'Delete all',
+    'delete_all_heading' => 'Delete every failed job?',
+    'delete_all_message' => 'Every failed job is forgotten and will not be retried.',
+    'deleted_all' => 'Every failed job was deleted.',
+    'notice' => '{1} :count job failed.|[2,*] :count jobs failed.',
+    'notice_link' => 'Review them',
+    'mail' => [
+        'subject' => ':site: something went wrong',
+        'heading' => 'Something went wrong in :site',
+        'body' => 'A background job failed or the application threw an unhandled error. Campaign emails may not be going out until the cause is fixed.',
+        'context' => 'Job',
+        'error' => 'Error',
+        'button' => 'Open the failed jobs',
+        'throttle' => 'To avoid flooding your inbox, you get at most one such email every :minutes minutes. The failed jobs page and the log have the full list.',
+    ],
+];
