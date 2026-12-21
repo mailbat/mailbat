@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\ReadsCsvFiles;
+use App\Enums\ConsentSource;
 use App\Enums\ImportColumnTarget;
 use App\Enums\ImportDuplicateStrategy;
 use App\Enums\SubscriberImportStatus;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
  *
  * @property int $id
  * @property int|null $user_id
+ * @property string|null $ip_address the address of the user who started the import
  * @property SubscriberImportStatus $status
  * @property string $file_name
  * @property string|null $file_path
@@ -47,7 +49,7 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon|null $updated_at
  * @property-read User|null $user
  */
-#[Fillable(['user_id', 'status', 'file_name', 'file_path', 'delimiter', 'columns', 'mailing_list_ids', 'duplicate_strategy', 'sends_confirmation', 'total_rows'])]
+#[Fillable(['user_id', 'ip_address', 'status', 'file_name', 'file_path', 'delimiter', 'columns', 'mailing_list_ids', 'duplicate_strategy', 'sends_confirmation', 'total_rows'])]
 class SubscriberImport extends Model
 {
     /** @use HasFactory<SubscriberImportFactory> */
@@ -251,7 +253,10 @@ class SubscriberImport extends Model
                 }
 
                 // Through the pivot model, so a subscriber waiting for confirmation gets the double opt-in mail.
-                $subscriber->mailingLists()->syncWithoutDetaching($this->mailing_list_ids);
+                $subscriber->mailingLists()->syncWithoutDetaching(array_fill_keys(
+                    $this->mailing_list_ids,
+                    ConsentSource::Import->membership($this->file_name, $this->ip_address),
+                ));
             }
         });
 

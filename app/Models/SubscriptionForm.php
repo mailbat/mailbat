@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ConsentSource;
 use App\Enums\SubscriberStatus;
 use App\Enums\SubscriptionFormType;
 use Database\Factories\SubscriptionFormFactory;
@@ -131,11 +132,13 @@ class SubscriptionForm extends Model
      * a new address; a bounced address stays bounced. An address already on the list is left as it is, and the visitor
      * sees the same answer, so the form does not tell who is on the list.
      *
+     * The membership records where the consent came from: this form and the visitor's IP address.
+     *
      * @param  array{email: string, first_name?: string|null, last_name?: string|null}  $details
      */
-    public function subscribe(array $details): Subscriber
+    public function subscribe(array $details, ?string $ipAddress = null): Subscriber
     {
-        return DB::transaction(function () use ($details): Subscriber {
+        return DB::transaction(function () use ($details, $ipAddress): Subscriber {
             $mailingList = $this->mailingList;
             $subscriber = Subscriber::query()->where('email', $details['email'])->lockForUpdate()->first() ?? new Subscriber(['email' => $details['email']]);
 
@@ -153,7 +156,7 @@ class SubscriptionForm extends Model
             }
 
             $subscriber->save();
-            $mailingList->subscribers()->attach($subscriber);
+            $mailingList->subscribers()->attach($subscriber, ConsentSource::Form->membership($this->name, $ipAddress));
 
             return $subscriber;
         });

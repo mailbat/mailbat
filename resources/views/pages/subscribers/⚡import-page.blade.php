@@ -217,6 +217,7 @@ new class extends Component
 
         $subscriberImport = SubscriberImport::create([
             'user_id' => auth()->id(),
+            'ip_address' => request()->ip(),
             'file_name' => $fileName,
             'file_path' => $filePath,
             'delimiter' => $this->delimiter,

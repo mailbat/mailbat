@@ -25,6 +25,10 @@ class SubscriptionConfirmationController extends Controller
 
         if ($state === 'pending') {
             $subscriber->update(['status' => SubscriberStatus::Subscribed]);
+            $mailingList->subscribers()->updateExistingPivot($subscriber->getKey(), [
+                'confirmed_at' => now(),
+                'confirmed_ip_address' => $request->ip(),
+            ]);
 
             $state = 'confirmed';
         }

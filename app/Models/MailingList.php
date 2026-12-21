@@ -71,7 +71,7 @@ class MailingList extends Model
     {
         return $this->belongsToMany(Subscriber::class)
             ->using(MailingListSubscription::class)
-            ->withPivot('id')
+            ->withPivot(MailingListSubscription::CONSENT_COLUMNS)
             ->withTimestamps();
     }
 

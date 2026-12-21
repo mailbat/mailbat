@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConsentSource;
 use App\Enums\Permission;
 use App\Models\MailingList;
 use App\Models\Subscriber;
@@ -80,7 +81,9 @@ new class extends Component
         ]);
 
         $subscriberIds = Subscriber::query()->whereIn('uuid', $this->selectedSubscribers)->pluck('id');
-        $attachedIds = $this->mailingList->subscribers()->syncWithoutDetaching($subscriberIds)['attached'];
+        $attachedIds = $this->mailingList->subscribers()->syncWithoutDetaching(
+            $subscriberIds->mapWithKeys(fn (int $id): array => [$id => ConsentSource::Admin->membership(auth()->user()->name, request()->ip())])->all(),
+        )['attached'];
 
         $this->reset('candidateSearch', 'selectedSubscribers');
         unset($this->members, $this->memberCount);

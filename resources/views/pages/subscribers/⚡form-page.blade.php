@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
 use App\Models\BounceEvent;
+use App\Models\MailingList;
 use App\Models\Subscriber;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
@@ -65,6 +66,21 @@ new class extends Component
         }
 
         return $this->subscriber->bounceEvents()->latest('occurred_at')->latest('id')->limit(10)->get();
+    }
+
+    /**
+     * The lists the subscriber is on, with the record of their consent to each.
+     *
+     * @return Collection<int, MailingList>
+     */
+    #[Computed]
+    public function consents(): Collection
+    {
+        if (is_null($this->subscriber)) {
+            return new Collection;
+        }
+
+        return $this->subscriber->mailingLists()->orderBy('mailing_lists.name')->get();
     }
 
     public function addAttribute(): void
@@ -297,7 +313,48 @@ new class extends Component
         </x-card>
 
         <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-            @if ($subscriber && auth()->user()->can(\App\Enums\Permission::SubscribersDelete->value))
+            @if ($this->consents->isNotEmpty())
+        <x-card icon="shield-check" :heading="__('consent.heading')" :description="__('consent.description')" flush data-test="consent-log">
+            <table class="min-w-full divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+                <thead>
+                    <tr class="text-start text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('consent.columns.list') }}</th>
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('consent.columns.subscribed') }}</th>
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('consent.columns.source') }}</th>
+                        <th scope="col" class="px-5 py-2.5 text-start font-medium">{{ __('consent.columns.confirmed') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                    @foreach ($this->consents as $mailingList)
+                        @php($consent = $mailingList->pivot)
+                        <tr wire:key="consent-{{ $consent->id }}">
+                            <td class="px-5 py-3 text-neutral-900 dark:text-neutral-100">{{ $mailingList->name }}</td>
+                            <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+                                {{ $consent->created_at?->format('Y. m. d. H:i') ?? '–' }}
+                                <span class="block font-mono text-xs">{{ $consent->ip_address ?? '–' }}</span>
+                            </td>
+                            <td class="px-5 py-3 text-neutral-600 dark:text-neutral-400">
+                                {{ $consent->source?->label() ?? __('consent.unknown_source') }}
+                                @if ($consent->source_name)
+                                    <span class="block text-xs">{{ $consent->source_name }}</span>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+                                @if ($consent->confirmed_at)
+                                    {{ $consent->confirmed_at->format('Y. m. d. H:i') }}
+                                    <span class="block font-mono text-xs">{{ $consent->confirmed_ip_address ?? '–' }}</span>
+                                @else
+                                    {{ $mailingList->requires_double_opt_in ? __('consent.not_confirmed') : __('consent.no_confirmation_needed') }}
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </x-card>
+    @endif
+
+    @if ($subscriber && auth()->user()->can(\App\Enums\Permission::SubscribersDelete->value))
                 <x-button
                     variant="ghost"
                     icon="trash"

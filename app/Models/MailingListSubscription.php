@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ConsentSource;
 use App\Observers\MailingListSubscriptionObserver;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +16,11 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $mailing_list_id
  * @property int $subscriber_id
+ * @property ConsentSource|null $source where the consent came from; null for memberships from before it was recorded
+ * @property string|null $source_name the form, file or user the consent came through
+ * @property string|null $ip_address the address the subscription was made from
+ * @property Carbon|null $confirmed_at when the subscriber confirmed the address (double opt-in)
+ * @property string|null $confirmed_ip_address the address the confirmation was made from
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -24,6 +30,24 @@ class MailingListSubscription extends Pivot
     protected $table = 'mailing_list_subscriber';
 
     public $incrementing = true;
+
+    /**
+     * The columns that record the subscriber's consent, to load with the relations of both sides.
+     *
+     * @var list<string>
+     */
+    public const array CONSENT_COLUMNS = ['id', 'source', 'source_name', 'ip_address', 'confirmed_at', 'confirmed_ip_address'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'source' => ConsentSource::class,
+            'confirmed_at' => 'datetime',
+        ];
+    }
 
     /**
      * @return BelongsTo<MailingList, $this>

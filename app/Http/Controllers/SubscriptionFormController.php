@@ -76,7 +76,7 @@ class SubscriptionFormController extends Controller
                 ->withInput($request->only('email', 'first_name', 'last_name'));
         }
 
-        $subscriptionForm->subscribe($validator->validated());
+        $subscriptionForm->subscribe($validator->validated(), $request->ip());
 
         return $this->succeeded($subscriptionForm);
     }
