@@ -48,6 +48,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::livewire('/subscribers', 'pages::subscribers.index-page')->name('subscribers.index')
         ->can(Permission::SubscribersView->value);
+    Route::livewire('/subscribers/import', 'pages::subscribers.import-page')->name('subscribers.import')
+        ->can(Permission::SubscribersCreate->value);
     Route::livewire('/subscribers/create', 'pages::subscribers.form-page')->name('subscribers.create')
         ->can(Permission::SubscribersCreate->value);
     Route::livewire('/subscribers/{subscriber:uuid}/edit', 'pages::subscribers.form-page')->name('subscribers.edit')

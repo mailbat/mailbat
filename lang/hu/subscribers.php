@@ -17,6 +17,7 @@ return [
         'created_at' => 'Feliratkozott',
     ],
     'more_attributes' => '+:count további',
+    'import' => 'Importálás',
     'create' => 'Új feliratkozó',
     'edit' => 'Szerkesztés',
     'back' => 'Vissza a feliratkozókhoz',

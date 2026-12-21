@@ -184,6 +184,9 @@ new class extends Component
 
         <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
             @can(\App\Enums\Permission::SubscribersCreate->value)
+                <x-button icon="arrow-up-tray" class="sm:order-last" :href="route('subscribers.import')" wire:navigate>
+                    {{ __('subscribers.import') }}
+                </x-button>
                 <x-button variant="primary" icon="plus" class="sm:order-last" :href="route('subscribers.create')" wire:navigate>
                     {{ __('subscribers.create') }}
                 </x-button>
