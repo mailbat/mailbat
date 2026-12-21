@@ -1,0 +1,37 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('campaign_deliveries', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('campaign_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('campaign_recipient_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('campaign_email_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('subject');
+            $table->string('status');
+            $table->text('error')->nullable();
+            $table->timestamp('sent_at')->index();
+            $table->timestamps();
+
+            $table->unique(['campaign_recipient_id', 'campaign_email_id']);
+            $table->index(['campaign_id', 'status']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('campaign_deliveries');
+    }
+};

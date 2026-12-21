@@ -1,0 +1,450 @@
+<?php
+
+use App\Enums\CampaignDeliveryStatus;
+use App\Enums\CampaignRecipientStatus;
+use App\Enums\CampaignStatus;
+use App\Models\Campaign;
+use App\Models\CampaignDelivery;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Laravel\Head\Facades\Head;
+use Livewire\Attributes\Computed;
+use Livewire\Component;
+
+new class extends Component
+{
+    /**
+     * The number of days the daily chart covers, today included.
+     */
+    public const int CHART_DAYS = 14;
+
+    public Campaign $campaign;
+
+    public function mount(Campaign $campaign): void
+    {
+        $this->campaign = $campaign;
+
+        Head::title($campaign->name.' – '.__('campaigns.stats.meta.title'));
+    }
+
+    /**
+     * The number of recipients in each status, and in all.
+     *
+     * @return array{total: int, active: int, completed: int, cancelled: int, stopped: int}
+     */
+    #[Computed]
+    public function recipientCounts(): array
+    {
+        $counts = $this->campaign->recipients()
+            ->groupBy('status')
+            ->selectRaw('status, count(*) as aggregate')
+            ->toBase()
+            ->pluck('aggregate', 'status');
+
+        $active = (int) ($counts[CampaignRecipientStatus::Active->value] ?? 0);
+        $completed = (int) ($counts[CampaignRecipientStatus::Completed->value] ?? 0);
+        $cancelled = (int) ($counts[CampaignRecipientStatus::Cancelled->value] ?? 0);
+        $stopped = (int) ($counts[CampaignRecipientStatus::Stopped->value] ?? 0);
+
+        return [
+            'total' => $active + $completed + $cancelled + $stopped,
+            'active' => $active,
+            'completed' => $completed,
+            'cancelled' => $cancelled,
+            'stopped' => $stopped,
+        ];
+    }
+
+    /**
+     * The sent and failed deliveries, and how many of the sent ones were opened and clicked.
+     *
+     * @return array{sent: int, failed: int, opened: int, clicked: int}
+     */
+    #[Computed]
+    public function deliveryCounts(): array
+    {
+        $counts = $this->campaign->deliveries()
+            ->groupBy('status')
+            ->selectRaw('status, count(*) as aggregate')
+            ->toBase()
+            ->pluck('aggregate', 'status');
+
+        return [
+            'sent' => (int) ($counts[CampaignDeliveryStatus::Sent->value] ?? 0),
+            'failed' => (int) ($counts[CampaignDeliveryStatus::Failed->value] ?? 0),
+            'opened' => $this->campaign->deliveries()
+                ->where('status', CampaignDeliveryStatus::Sent)
+                ->whereNotNull('opened_at')
+                ->count(),
+            'clicked' => $this->campaign->deliveries()
+                ->where('status', CampaignDeliveryStatus::Sent)
+                ->whereNotNull('clicked_at')
+                ->count(),
+        ];
+    }
+
+    /**
+     * The links clicked most often: all their clicks, and the number of deliveries they were clicked in.
+     *
+     * @return list<array{url: string, clicks: int, recipients: int}>
+     */
+    #[Computed]
+    public function topLinks(): array
+    {
+        return $this->campaign->clicks()
+            ->groupBy('url')
+            ->selectRaw('url, count(*) as clicks, count(distinct campaign_delivery_id) as recipients')
+            ->orderByDesc('clicks')
+            ->orderBy('url')
+            ->limit(10)
+            ->toBase()
+            ->get()
+            ->map(fn (object $row): array => ['url' => $row->url, 'clicks' => (int) $row->clicks, 'recipients' => (int) $row->recipients])
+            ->all();
+    }
+
+    /**
+     * One row per email of the sequence (plus one for the deliveries of deleted emails, if any): how many recipients
+     * wait for it, got it, opened it, clicked in it, or failed to get it.
+     *
+     * @return list<array{position: int|null, subject: string, waiting: int, sent: int, opened: int, clicked: int, failed: int}>
+     */
+    #[Computed]
+    public function funnel(): array
+    {
+        $waitingCounts = $this->campaign->recipients()
+            ->where('status', CampaignRecipientStatus::Active)
+            ->whereNotNull('next_campaign_email_id')
+            ->groupBy('next_campaign_email_id')
+            ->selectRaw('next_campaign_email_id, count(*) as aggregate')
+            ->toBase()
+            ->pluck('aggregate', 'next_campaign_email_id');
+
+        $deliveryCounts = $this->campaign->deliveries()
+            ->groupBy('campaign_email_id', 'status')
+            ->selectRaw('campaign_email_id, status, count(*) as aggregate, sum(case when opened_at is null then 0 else 1 end) as opened, sum(case when clicked_at is null then 0 else 1 end) as clicked')
+            ->toBase()
+            ->get();
+
+        $countDeliveries = fn (?int $emailId, CampaignDeliveryStatus $status, string $column = 'aggregate'): int => (int) $deliveryCounts
+            ->filter(fn (object $row): bool => ($row->campaign_email_id === null ? null : (int) $row->campaign_email_id) === $emailId && $row->status === $status->value)
+            ->sum($column);
+
+        $rows = [];
+
+        foreach ($this->campaign->emails()->get() as $index => $email) {
+            $rows[] = [
+                'position' => $index + 1,
+                'subject' => $email->subject,
+                'waiting' => (int) ($waitingCounts[$email->id] ?? 0),
+                'sent' => $countDeliveries($email->id, CampaignDeliveryStatus::Sent),
+                'opened' => $countDeliveries($email->id, CampaignDeliveryStatus::Sent, 'opened'),
+                'clicked' => $countDeliveries($email->id, CampaignDeliveryStatus::Sent, 'clicked'),
+                'failed' => $countDeliveries($email->id, CampaignDeliveryStatus::Failed),
+            ];
+        }
+
+        $deletedSent = $countDeliveries(null, CampaignDeliveryStatus::Sent);
+        $deletedFailed = $countDeliveries(null, CampaignDeliveryStatus::Failed);
+
+        if ($deletedSent + $deletedFailed > 0) {
+            $rows[] = [
+                'position' => null,
+                'subject' => __('campaigns.stats.deleted_email'),
+                'waiting' => 0,
+                'sent' => $deletedSent,
+                'opened' => $countDeliveries(null, CampaignDeliveryStatus::Sent, 'opened'),
+                'clicked' => $countDeliveries(null, CampaignDeliveryStatus::Sent, 'clicked'),
+                'failed' => $deletedFailed,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The sent and failed deliveries of each of the last CHART_DAYS days, oldest first.
+     *
+     * @return list<array{date: Carbon, sent: int, failed: int}>
+     */
+    #[Computed]
+    public function daily(): array
+    {
+        $firstDay = today()->subDays(self::CHART_DAYS - 1);
+
+        $counts = $this->campaign->deliveries()
+            ->where('sent_at', '>=', $firstDay)
+            ->groupBy(DB::raw('date(sent_at)'), 'status')
+            ->selectRaw('date(sent_at) as day, status, count(*) as aggregate')
+            ->toBase()
+            ->get();
+
+        $days = [];
+
+        for ($offset = 0; $offset < self::CHART_DAYS; $offset++) {
+            $date = $firstDay->copy()->addDays($offset);
+            $dayCounts = $counts->where('day', $date->toDateString());
+
+            $days[] = [
+                'date' => $date,
+                'sent' => (int) $dayCounts->where('status', CampaignDeliveryStatus::Sent->value)->sum('aggregate'),
+                'failed' => (int) $dayCounts->where('status', CampaignDeliveryStatus::Failed->value)->sum('aggregate'),
+            ];
+        }
+
+        return $days;
+    }
+
+    /**
+     * The latest deliveries, newest first.
+     *
+     * @return Collection<int, CampaignDelivery>
+     */
+    #[Computed]
+    public function recentDeliveries(): Collection
+    {
+        return $this->campaign->deliveries()
+            ->with('recipient.subscriber')
+            ->latest('sent_at')
+            ->latest('id')
+            ->limit(10)
+            ->get();
+    }
+
+    /**
+     * A part of a whole as a whole-number percentage, 0 when the whole is 0.
+     */
+    public function percentage(int $part, int $whole): int
+    {
+        return $whole === 0 ? 0 : (int) round($part / $whole * 100);
+    }
+};
+?>
+
+<div class="flex flex-col gap-6" @if ($campaign->status === \App\Enums\CampaignStatus::Active) wire:poll.30s @endif>
+    <div>
+        <a href="{{ route('campaigns.show', $campaign) }}" wire:navigate class="inline-flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100">
+            <x-icon.arrow-left class="size-4" />
+            {{ __('campaigns.stats.back') }}
+        </a>
+
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+            <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ $campaign->name }}</h1>
+            <x-badge :color="$campaign->status->color()">{{ $campaign->status->label() }}</x-badge>
+        </div>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+            {{ __('campaigns.stats.heading') }}
+            @if ($campaign->started_at)
+                · {{ __('campaigns.lifecycle.started_at', ['date' => $campaign->started_at->translatedFormat('Y. m. d. H:i')]) }}
+            @endif
+        </p>
+    </div>
+
+    @if ($campaign->status === \App\Enums\CampaignStatus::Draft)
+        <x-card>
+            <p class="py-6 text-center text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.stats.not_started') }}</p>
+        </x-card>
+    @else
+        @php
+            $recipients = $this->recipientCounts;
+            $deliveries = $this->deliveryCounts;
+            $attempted = $deliveries['sent'] + $deliveries['failed'];
+        @endphp
+
+        {{-- Key figures --}}
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+            @foreach ([
+                ['label' => __('campaigns.stats.recipients'), 'value' => $recipients['total'], 'icon' => 'user-group', 'note' => null],
+                ['label' => __('campaigns.stats.in_progress'), 'value' => $recipients['active'], 'icon' => 'clock', 'note' => __('campaigns.stats.cancelled').': '.number_format($recipients['cancelled'], 0, ',', ' ').($recipients['stopped'] > 0 ? ' · '.__('campaigns.stats.stopped').': '.number_format($recipients['stopped'], 0, ',', ' ') : '')],
+                ['label' => __('campaigns.stats.sent'), 'value' => $deliveries['sent'], 'icon' => 'paper-airplane', 'note' => __('campaigns.stats.failure_rate', ['rate' => $this->percentage($deliveries['failed'], $attempted)])],
+                ['label' => __('campaigns.stats.opened'), 'value' => $deliveries['opened'], 'icon' => 'eye', 'note' => __('campaigns.stats.open_rate', ['rate' => $this->percentage($deliveries['opened'], $deliveries['sent'])])],
+                ['label' => __('campaigns.stats.clicked'), 'value' => $deliveries['clicked'], 'icon' => 'cursor-arrow-rays', 'note' => __('campaigns.stats.click_rate', ['rate' => $this->percentage($deliveries['clicked'], $deliveries['sent'])])],
+                ['label' => __('campaigns.stats.completed'), 'value' => $recipients['completed'], 'icon' => 'flag', 'note' => __('campaigns.stats.completion_rate', ['rate' => $this->percentage($recipients['completed'], $recipients['total'])])],
+            ] as $figure)
+                <x-card wire:key="figure-{{ $loop->index }}">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $figure['label'] }}</p>
+                            <p class="mt-1 text-2xl font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($figure['value'], 0, ',', ' ') }}</p>
+                            @if ($figure['note'])
+                                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ $figure['note'] }}</p>
+                            @endif
+                        </div>
+                        <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent-content">
+                            <x-icon :name="$figure['icon']" class="size-5" />
+                        </span>
+                    </div>
+                </x-card>
+            @endforeach
+        </div>
+
+        {{-- Where the recipients are --}}
+        <x-card icon="queue-list" :heading="__('campaigns.stats.funnel')" :description="__('campaigns.stats.funnel_description')" flush>
+            <div class="overflow-x-auto">
+                <table class="w-full text-start text-sm">
+                    <thead class="text-xs text-neutral-500 dark:text-neutral-400">
+                        <tr class="border-b border-neutral-200 dark:border-neutral-800">
+                            <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.stats.columns.email') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.waiting') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.sent') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.opened') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.clicked') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.failed') }}</th>
+                            <th class="w-1/4 px-5 py-3 text-start font-medium">{{ __('campaigns.stats.columns.reach') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                        @foreach ($this->funnel as $row)
+                            @php
+                                $reach = $this->percentage($row['sent'], $recipients['total']);
+                            @endphp
+                            <tr wire:key="funnel-{{ $row['position'] ?? 'deleted' }}">
+                                <td class="px-5 py-3">
+                                    <div class="flex items-center gap-3">
+                                        <span @class([
+                                            'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                                            'border border-accent/30 text-accent-content' => $row['position'] !== null,
+                                            'bg-neutral-100 text-neutral-400 dark:bg-neutral-800' => $row['position'] === null,
+                                        ])>{{ $row['position'] ?? '–' }}</span>
+                                        <span @class(['font-medium text-neutral-900 dark:text-neutral-100', 'italic text-neutral-500!' => $row['position'] === null])>{{ $row['subject'] }}</span>
+                                    </div>
+                                </td>
+                                <td class="px-5 py-3 text-end tabular-nums">
+                                    <span @class(['font-semibold text-accent-content' => $row['waiting'] > 0, 'text-neutral-400' => $row['waiting'] === 0])>{{ number_format($row['waiting'], 0, ',', ' ') }}</span>
+                                </td>
+                                <td class="px-5 py-3 text-end tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($row['sent'], 0, ',', ' ') }}</td>
+                                <td class="px-5 py-3 text-end tabular-nums whitespace-nowrap">
+                                    <span class="text-neutral-900 dark:text-neutral-100">{{ number_format($row['opened'], 0, ',', ' ') }}</span>
+                                    <span class="ms-1 text-xs text-neutral-500 dark:text-neutral-400">({{ $this->percentage($row['opened'], $row['sent']) }}%)</span>
+                                </td>
+                                <td class="px-5 py-3 text-end tabular-nums whitespace-nowrap">
+                                    <span class="text-neutral-900 dark:text-neutral-100">{{ number_format($row['clicked'], 0, ',', ' ') }}</span>
+                                    <span class="ms-1 text-xs text-neutral-500 dark:text-neutral-400">({{ $this->percentage($row['clicked'], $row['sent']) }}%)</span>
+                                </td>
+                                <td class="px-5 py-3 text-end tabular-nums">
+                                    <span @class(['text-red-600 dark:text-red-400' => $row['failed'] > 0, 'text-neutral-400' => $row['failed'] === 0])>{{ number_format($row['failed'], 0, ',', ' ') }}</span>
+                                </td>
+                                <td class="px-5 py-3">
+                                    <div class="flex items-center gap-3">
+                                        <div class="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+                                            <div class="h-full rounded-full bg-accent" style="width: {{ $reach }}%"></div>
+                                        </div>
+                                        <span class="w-10 text-end text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{{ $reach }}%</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-card>
+
+        {{-- Most clicked links --}}
+        <x-card icon="cursor-arrow-rays" :heading="__('campaigns.stats.links')" :description="__('campaigns.stats.links_description')" flush>
+            @if ($this->topLinks === [])
+                <p class="px-5 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.stats.links_empty') }}</p>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-xs text-neutral-500 dark:text-neutral-400">
+                            <tr class="border-b border-neutral-200 dark:border-neutral-800">
+                                <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.stats.links_columns.url') }}</th>
+                                <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.links_columns.clicks') }}</th>
+                                <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.links_columns.recipients') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                            @foreach ($this->topLinks as $link)
+                                <tr wire:key="link-{{ $loop->index }}">
+                                    <td class="max-w-md truncate px-5 py-3">
+                                        <a href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer" class="text-accent-content hover:underline" title="{{ $link['url'] }}">{{ $link['url'] }}</a>
+                                    </td>
+                                    <td class="px-5 py-3 text-end tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($link['clicks'], 0, ',', ' ') }}</td>
+                                    <td class="px-5 py-3 text-end tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($link['recipients'], 0, ',', ' ') }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </x-card>
+
+        {{-- Sends per day --}}
+        @php
+            $dailySeries = [
+                'sent' => ['label' => __('campaigns.stats.legend_sent'), 'color' => 'bg-accent'],
+                'failed' => ['label' => __('campaigns.stats.legend_failed'), 'color' => 'bg-red-500'],
+            ];
+
+            $dailyBars = array_map(fn (array $day): array => [
+                'key' => $day['date']->toDateString(),
+                'label' => $day['date']->format('m.d'),
+                'title' => $day['date']->translatedFormat('M j.').': '.__('campaigns.stats.legend_sent').' '.$day['sent'].', '.__('campaigns.stats.legend_failed').' '.$day['failed'],
+                'values' => ['sent' => $day['sent'], 'failed' => $day['failed']],
+            ], $this->daily);
+        @endphp
+
+        <x-card icon="chart-bar" :heading="__('campaigns.stats.daily')" :description="__('campaigns.stats.daily_description', ['days' => $this::CHART_DAYS])">
+            <x-slot:actions>
+                <x-bar-chart.legend :series="$dailySeries" />
+            </x-slot:actions>
+
+            <x-bar-chart
+                :label="__('campaigns.stats.daily')"
+                :series="$dailySeries"
+                :bars="$dailyBars"
+                :empty="__('campaigns.stats.daily_empty')"
+            />
+        </x-card>
+
+        {{-- Latest deliveries --}}
+        <x-card icon="paper-airplane" :heading="__('campaigns.stats.recent')" flush>
+            @if ($this->recentDeliveries->isEmpty())
+                <p class="px-5 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.stats.recent_empty') }}</p>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-xs text-neutral-500 dark:text-neutral-400">
+                            <tr class="border-b border-neutral-200 dark:border-neutral-800">
+                                <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.stats.recent_columns.subscriber') }}</th>
+                                <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.stats.recent_columns.email') }}</th>
+                                <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.stats.recent_columns.status') }}</th>
+                                <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.stats.recent_columns.opened_at') }}</th>
+                                <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.recent_columns.sent_at') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                            @foreach ($this->recentDeliveries as $delivery)
+                                <tr wire:key="delivery-{{ $delivery->id }}">
+                                    <td class="px-5 py-3 text-neutral-900 dark:text-neutral-100">{{ $delivery->recipient?->subscriber?->email }}</td>
+                                    <td class="max-w-xs truncate px-5 py-3 text-neutral-600 dark:text-neutral-300">{{ $delivery->subject }}</td>
+                                    <td class="px-5 py-3">
+                                        <x-badge :color="$delivery->status === \App\Enums\CampaignDeliveryStatus::Sent ? 'green' : 'red'" :title="$delivery->error">{{ $delivery->status->label() }}</x-badge>
+                                    </td>
+                                    <td class="px-5 py-3 whitespace-nowrap">
+                                        @if ($delivery->wasOpened())
+                                            <span class="inline-flex items-center gap-1.5 text-neutral-700 dark:text-neutral-300" title="{{ __('campaigns.stats.open_count', ['count' => $delivery->open_count]) }}">
+                                                <x-icon.eye class="size-4 text-accent-content" />
+                                                {{ $delivery->opened_at->translatedFormat('Y. m. d. H:i') }}
+                                            </span>
+                                            @if ($delivery->wasClicked())
+                                                <span class="ms-2 inline-flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400" title="{{ __('campaigns.stats.click_count', ['count' => $delivery->click_count]) }}" data-test="delivery-clicked">
+                                                    <x-icon.cursor-arrow-rays class="size-4 text-accent-content" />
+                                                    {{ $delivery->click_count }}
+                                                </span>
+                                            @endif
+                                        @else
+                                            <span class="text-neutral-400">–</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-3 text-end whitespace-nowrap text-neutral-500 dark:text-neutral-400">{{ $delivery->sent_at->translatedFormat('Y. m. d. H:i') }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </x-card>
+    @endif
+</div>

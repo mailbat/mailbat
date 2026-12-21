@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CampaignType;
 use App\Enums\Permission;
 use App\Models\Campaign;
 use App\Models\MailingList;
@@ -21,6 +22,11 @@ new class extends Component
     public string $name = '';
 
     /**
+     * The campaign type; it can only be changed until the campaign is started.
+     */
+    public string $type = CampaignType::Drip->value;
+
+    /**
      * The uuids of the lists the campaign is sent to.
      *
      * @var list<string>
@@ -33,6 +39,7 @@ new class extends Component
 
         if ($this->campaign) {
             $this->name = $this->campaign->name;
+            $this->type = $this->campaign->type->value;
             $this->selectedLists = $this->campaign->mailingLists()->pluck('uuid')->all();
         }
 
@@ -59,6 +66,14 @@ new class extends Component
             ->get();
     }
 
+    /**
+     * Whether the type can still be chosen: for a new campaign, or one that has not been started.
+     */
+    public function canChangeType(): bool
+    {
+        return is_null($this->campaign) || $this->campaign->status === \App\Enums\CampaignStatus::Draft;
+    }
+
     public function save(): void
     {
         $this->authorize($this->campaign ? Permission::CampaignsUpdate->value : Permission::CampaignsCreate->value);
@@ -67,10 +82,12 @@ new class extends Component
 
         $this->validate([
             'name' => ['required', 'string', 'max:255'],
+            'type' => ['required', Rule::enum(CampaignType::class)],
             'selectedLists' => ['array'],
             'selectedLists.*' => ['string', Rule::in($this->availableLists->pluck('uuid'))],
         ], attributes: [
             'name' => __('campaigns.form.name'),
+            'type' => __('campaigns.form.type'),
             'selectedLists' => __('campaigns.form.lists'),
             'selectedLists.*' => __('campaigns.form.lists'),
         ]);
@@ -79,6 +96,10 @@ new class extends Component
 
         $campaign = $this->campaign ?? new Campaign;
         $campaign->fill(['name' => $this->name]);
+
+        if ($this->canChangeType()) {
+            $campaign->type = CampaignType::from($this->type);
+        }
         $campaign->save();
 
         $campaign->mailingLists()->sync(MailingList::query()->whereIn('uuid', $this->selectedLists)->pluck('id'));
@@ -121,6 +142,40 @@ new class extends Component
                     <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                 @enderror
             </div>
+        </x-card>
+
+        <x-card icon="paper-airplane" :heading="__('campaigns.form.type')" :description="$this->canChangeType() ? __('campaigns.form.type_description') : __('campaigns.form.type_locked')">
+            <div class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="{{ __('campaigns.form.type') }}">
+                @foreach (\App\Enums\CampaignType::cases() as $campaignType)
+                    <label
+                        wire:key="type-{{ $campaignType->value }}"
+                        @class([
+                            'relative flex gap-3 rounded-lg border p-4 transition-colors',
+                            'cursor-pointer hover:border-accent/60' => $this->canChangeType(),
+                            'cursor-not-allowed opacity-60' => ! $this->canChangeType() && $type !== $campaignType->value,
+                            'border-accent bg-accent/5 ring-1 ring-accent' => $type === $campaignType->value,
+                            'border-neutral-200 dark:border-neutral-700' => $type !== $campaignType->value,
+                        ])
+                    >
+                        <input
+                            type="radio"
+                            name="type"
+                            value="{{ $campaignType->value }}"
+                            wire:model.live="type"
+                            class="mt-0.5 size-4 shrink-0 accent-accent"
+                            @disabled(! $this->canChangeType())
+                        />
+                        <span class="min-w-0">
+                            <span class="block text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ $campaignType->label() }}</span>
+                            <span class="mt-1 block text-xs text-neutral-500 dark:text-neutral-400">{{ $campaignType->description() }}</span>
+                        </span>
+                    </label>
+                @endforeach
+            </div>
+
+            @error('type')
+                <p class="mt-3 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+            @enderror
         </x-card>
 
         <x-card icon="queue-list" :heading="__('campaigns.form.lists')" :description="__('campaigns.form.lists_description')" flush>

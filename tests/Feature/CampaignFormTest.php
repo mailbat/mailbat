@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CampaignType;
 use App\Enums\Permission;
 use App\Models\Campaign;
 use App\Models\MailingList;
@@ -79,4 +80,37 @@ test('a campaign can be edited, keeping an archived list it was already sent to'
 
     expect($campaign->name)->toBe('Welcome series')
         ->and($campaign->mailingLists->pluck('id')->sort()->values()->all())->toBe([$archived->id, $added->id]);
+});
+
+test('the type is chosen on creation and is drip by default', function () {
+    $this->actingAs(superAdmin());
+
+    Livewire::test('pages::campaigns.form-page')
+        ->assertSet('type', CampaignType::Drip->value)
+        ->assertSee([CampaignType::Drip->label(), CampaignType::Broadcast->label()])
+        ->set('name', 'Black Friday')
+        ->set('type', CampaignType::Broadcast->value)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Campaign::sole()->type)->toBe(CampaignType::Broadcast);
+
+    Livewire::test('pages::campaigns.form-page')
+        ->set('name', 'Invalid')
+        ->set('type', 'weekly')
+        ->call('save')
+        ->assertHasErrors(['type']);
+});
+
+test('the type of a started campaign cannot be changed', function () {
+    $this->actingAs(superAdmin());
+    $campaign = Campaign::factory()->create(['type' => CampaignType::Drip, 'status' => 'active', 'started_at' => now()]);
+
+    Livewire::test('pages::campaigns.form-page', ['campaign' => $campaign])
+        ->assertSee(__('campaigns.form.type_locked'))
+        ->set('type', CampaignType::Broadcast->value)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($campaign->fresh()->type)->toBe(CampaignType::Drip);
 });

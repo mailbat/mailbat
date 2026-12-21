@@ -14,5 +14,6 @@ return [
         'create' => 'Létrehozás',
         'update' => 'Szerkesztés',
         'delete' => 'Törlés',
+        'send' => 'Indítás és szüneteltetés',
     ],
 ];

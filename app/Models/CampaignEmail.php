@@ -21,11 +21,12 @@ use Illuminate\Support\Carbon;
  * @property string $body
  * @property int $delay_value
  * @property DelayUnit $delay_unit
+ * @property Carbon|null $dispatched_at When it went out to the recipients of a broadcast.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Campaign $campaign
  */
-#[Fillable(['position', 'subject', 'body', 'delay_value', 'delay_unit'])]
+#[Fillable(['position', 'subject', 'body', 'delay_value', 'delay_unit', 'dispatched_at'])]
 class CampaignEmail extends Model
 {
     /** @use HasFactory<CampaignEmailFactory> */
@@ -50,6 +51,7 @@ class CampaignEmail extends Model
             'position' => 'integer',
             'delay_value' => 'integer',
             'delay_unit' => DelayUnit::class,
+            'dispatched_at' => 'datetime',
         ];
     }
 

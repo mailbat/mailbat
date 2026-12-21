@@ -1,5 +1,9 @@
 <?php
 
+use App\Enums\CampaignDeliveryStatus;
+use App\Enums\CampaignRecipientStatus;
+use App\Enums\CampaignStatus;
+use App\Enums\CampaignType;
 use App\Enums\DelayUnit;
 use App\Enums\Permission;
 use App\Models\Campaign;
@@ -54,6 +58,163 @@ new class extends Component
     }
 
     /**
+     * Whether the user may add emails: only to a campaign that has not been started.
+     */
+    #[Computed]
+    public function canAddEmails(): bool
+    {
+        return $this->canUpdate && $this->campaign->acceptsNewEmails();
+    }
+
+    /**
+     * Whether the user may edit, move or delete the emails: until the campaign is completed.
+     */
+    #[Computed]
+    public function canEditSequence(): bool
+    {
+        return $this->canUpdate && $this->campaign->hasEditableSequence();
+    }
+
+    #[Computed]
+    public function canSend(): bool
+    {
+        return (bool) auth()->user()?->can(Permission::CampaignsSend->value);
+    }
+
+    /**
+     * How the recipients stand at each email: waiting for it, sent it, or failed to get it.
+     *
+     * @return array<int, array{waiting: int, sent: int, failed: int}>
+     */
+    #[Computed]
+    public function progress(): array
+    {
+        $progress = [];
+
+        $waitingCounts = $this->campaign->recipients()
+            ->where('status', CampaignRecipientStatus::Active)
+            ->whereNotNull('next_campaign_email_id')
+            ->groupBy('next_campaign_email_id')
+            ->selectRaw('next_campaign_email_id, count(*) as aggregate')
+            ->pluck('aggregate', 'next_campaign_email_id');
+
+        $deliveryCounts = $this->campaign->deliveries()
+            ->whereNotNull('campaign_email_id')
+            ->groupBy('campaign_email_id', 'status')
+            ->selectRaw('campaign_email_id, status, count(*) as aggregate')
+            ->toBase()
+            ->get();
+
+        foreach ($this->timeline as ['email' => $email]) {
+            $deliveries = $deliveryCounts->where('campaign_email_id', $email->id);
+
+            $progress[$email->id] = [
+                'waiting' => (int) ($waitingCounts[$email->id] ?? 0),
+                'sent' => (int) $deliveries->where('status', CampaignDeliveryStatus::Sent->value)->sum('aggregate'),
+                'failed' => (int) $deliveries->where('status', CampaignDeliveryStatus::Failed->value)->sum('aggregate'),
+            ];
+        }
+
+        return $progress;
+    }
+
+    /**
+     * The subscribers the campaign would be sent to if it started now.
+     */
+    #[Computed]
+    public function eligibleSubscriberCount(): int
+    {
+        return $this->campaign->eligibleSubscribers()->count();
+    }
+
+    /**
+     * Open the start confirmation, which tells how many subscribers will be enrolled.
+     */
+    public function confirmStart(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        unset($this->eligibleSubscriberCount);
+
+        $this->dispatch('open-modal', name: 'start-campaign');
+    }
+
+    public function startCampaign(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        if (! $this->campaign->canBeStarted()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.lifecycle.start_requirements'));
+
+            return;
+        }
+
+        $enrolledCount = $this->campaign->start();
+        $this->forgetProgress();
+
+        Flux::toast(variant: 'success', text: __('campaigns.lifecycle.started', ['count' => $enrolledCount]));
+    }
+
+    public function pauseCampaign(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        if ($this->campaign->status === CampaignStatus::Active) {
+            $this->campaign->pause();
+
+            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.paused'));
+        }
+    }
+
+    public function resumeCampaign(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        if ($this->campaign->status === CampaignStatus::Paused) {
+            $this->campaign->resume();
+            $this->forgetProgress();
+
+            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.resumed'));
+        }
+    }
+
+    /**
+     * The recipients still on their way, who would get no more emails if the campaign were stopped now.
+     */
+    #[Computed]
+    public function recipientsOnTheirWay(): int
+    {
+        return $this->campaign->recipients()->where('status', CampaignRecipientStatus::Active)->count();
+    }
+
+    /**
+     * Open the stop confirmation, which tells how many recipients are still on their way.
+     */
+    public function confirmStop(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        unset($this->recipientsOnTheirWay);
+
+        $this->dispatch('open-modal', name: 'stop-campaign');
+    }
+
+    public function stopCampaign(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        $this->campaign->refresh();
+
+        if ($this->campaign->status->canBeStopped()) {
+            $this->campaign->stop();
+            $this->forgetProgress();
+            unset($this->canAddEmails, $this->canEditSequence);
+
+            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.stopped'));
+        }
+    }
+
+    /**
      * The emails in sending order, each with the minutes passed since the start of the campaign when it goes out.
      *
      * @return list<array{email: CampaignEmail, offset: int}>
@@ -101,6 +262,10 @@ new class extends Component
     {
         $this->authorize(Permission::CampaignsUpdate->value);
 
+        if (! $this->sequenceAllows($emailId === null, $emailId)) {
+            return;
+        }
+
         $this->resetValidation();
 
         if ($emailId === null) {
@@ -129,6 +294,12 @@ new class extends Component
     public function saveEmail(): void
     {
         $this->authorize(Permission::CampaignsUpdate->value);
+
+        if (! $this->sequenceAllows($this->editedEmailId === null, $this->editedEmailId)) {
+            $this->dispatch('close-modal', name: 'campaign-email');
+
+            return;
+        }
 
         $this->subject = trim($this->subject);
         $this->body = trim($this->body);
@@ -164,7 +335,7 @@ new class extends Component
         Flux::toast(variant: 'success', text: $this->editedEmailId === null ? __('campaigns.messages.email_added') : __('campaigns.messages.email_updated'));
 
         $this->reset('editedEmailId', 'subject', 'body', 'delayValue', 'delayUnit');
-        unset($this->timeline, $this->totalDuration);
+        $this->sequenceChanged();
 
         $this->dispatch('close-modal', name: 'campaign-email');
     }
@@ -176,9 +347,13 @@ new class extends Component
     {
         $this->authorize(Permission::CampaignsUpdate->value);
 
+        if (! $this->sequenceAllows(emailId: $emailId, targetPosition: $position)) {
+            return;
+        }
+
         $this->campaign->moveEmail($this->findEmail($emailId), $position);
 
-        unset($this->timeline, $this->totalDuration);
+        $this->sequenceChanged();
     }
 
     /**
@@ -205,6 +380,10 @@ new class extends Component
     {
         $this->authorize(Permission::CampaignsUpdate->value);
 
+        if (! $this->sequenceAllows(emailId: $emailId)) {
+            return;
+        }
+
         $this->emailToDelete = $this->findEmail($emailId)->id;
 
         $this->dispatch('open-modal', name: 'delete-campaign-email');
@@ -214,11 +393,15 @@ new class extends Component
     {
         $this->authorize(Permission::CampaignsUpdate->value);
 
+        if (! $this->sequenceAllows(emailId: (int) $this->emailToDelete)) {
+            return;
+        }
+
         $this->findEmail((int) $this->emailToDelete)->delete();
         $this->campaign->renumberEmails();
 
         $this->emailToDelete = null;
-        unset($this->timeline, $this->totalDuration);
+        $this->sequenceChanged();
 
         Flux::toast(variant: 'success', text: __('campaigns.messages.email_deleted'));
     }
@@ -232,6 +415,62 @@ new class extends Component
         return $this->emailToDelete
             ? $this->campaign->emails()->whereKey($this->emailToDelete)->value('subject')
             : null;
+    }
+
+    /**
+     * Whether the campaign's state allows the change: adding emails only before the start, any other change until the
+     * campaign is completed, and in a broadcast nothing that touches an email that has gone out (or moves one before
+     * it). When it does not (e.g. the page was opened before the campaign was started), it says why.
+     */
+    private function sequenceAllows(bool $addsEmail = false, ?int $emailId = null, ?int $targetPosition = null): bool
+    {
+        $this->campaign->refresh();
+        unset($this->canAddEmails, $this->canEditSequence);
+
+        if ($addsEmail && ! $this->campaign->acceptsNewEmails()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.messages.adding_locked'));
+
+            return false;
+        }
+
+        if (! $this->campaign->hasEditableSequence()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.messages.sequence_locked'));
+
+            return false;
+        }
+
+        $sentEmailCount = $this->campaign->emails()->whereNotNull('dispatched_at')->count();
+        $email = is_null($emailId) ? null : $this->findEmail($emailId);
+
+        if ($this->campaign->type === CampaignType::Broadcast && (
+            ($email && $this->campaign->isEmailLocked($email))
+            || (! is_null($targetPosition) && $targetPosition < $sentEmailCount)
+        )) {
+            Flux::toast(variant: 'danger', text: __('campaigns.messages.email_locked'));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Recipients already in the campaign follow the new sequence, and the page shows it.
+     */
+    private function sequenceChanged(): void
+    {
+        if ($this->campaign->status !== CampaignStatus::Draft) {
+            $this->campaign->rescheduleRecipients();
+            $this->campaign->completeIfFinished();
+        }
+
+        unset($this->timeline, $this->totalDuration);
+        $this->forgetProgress();
+    }
+
+    private function forgetProgress(): void
+    {
+        unset($this->progress);
     }
 
     /**
@@ -253,23 +492,96 @@ new class extends Component
 
         <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div class="min-w-0">
-                <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ $campaign->name }}</h1>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ $campaign->name }}</h1>
+                    <x-badge :color="$campaign->status->color()" data-test="campaign-status">{{ $campaign->status->label() }}</x-badge>
+                    <x-badge :title="$campaign->type->description()">{{ __('campaigns.types.'.$campaign->type->value.'.short') }}</x-badge>
+                </div>
                 <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
                     {{ __('campaigns.timeline.summary', ['count' => count($this->timeline), 'duration' => \App\Enums\DelayUnit::describeMinutes($this->totalDuration)]) }}
+                    @if ($campaign->started_at)
+                        · {{ __('campaigns.lifecycle.started_at', ['date' => $campaign->started_at->translatedFormat('Y. m. d. H:i')]) }}
+                    @endif
                 </p>
             </div>
 
-            @if ($this->canUpdate)
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                @if ($campaign->status !== \App\Enums\CampaignStatus::Draft)
+                    <x-button icon="chart-bar" :href="route('campaigns.stats', $campaign)" wire:navigate>
+                        {{ __('campaigns.stats_action') }}
+                    </x-button>
+                @endif
+
+                @if ($this->canUpdate)
                     <x-button icon="pencil-square" :href="route('campaigns.edit', $campaign)" wire:navigate>
                         {{ __('campaigns.edit') }}
                     </x-button>
-                    <x-button variant="primary" icon="plus" wire:click="openEmailDialog">
+                @endif
+
+                @if ($this->canAddEmails)
+                    <x-button icon="plus" wire:click="openEmailDialog">
                         {{ __('campaigns.email.add') }}
                     </x-button>
-                </div>
-            @endif
+                @endif
+
+                @if ($this->canSend)
+                    @switch($campaign->status)
+                        @case(\App\Enums\CampaignStatus::Draft)
+                            <x-button
+                                variant="primary"
+                                icon="play"
+                                wire:click="confirmStart"
+                                :disabled="! $campaign->canBeStarted()"
+                                :title="$campaign->canBeStarted() ? null : __('campaigns.lifecycle.start_requirements')"
+                            >
+                                {{ __('campaigns.lifecycle.start') }}
+                            </x-button>
+                            @break
+                        @case(\App\Enums\CampaignStatus::Active)
+                            <x-button icon="pause" wire:click="pauseCampaign" wire:loading.attr="disabled" wire:target="pauseCampaign">
+                                {{ __('campaigns.lifecycle.pause') }}
+                            </x-button>
+                            @break
+                        @case(\App\Enums\CampaignStatus::Paused)
+                            <x-button variant="primary" icon="play" wire:click="resumeCampaign" wire:loading.attr="disabled" wire:target="resumeCampaign">
+                                {{ __('campaigns.lifecycle.resume') }}
+                            </x-button>
+                            @break
+                    @endswitch
+
+                    @if ($campaign->status->canBeStopped())
+                        <x-button variant="danger" icon="stop" wire:click="confirmStop">
+                            {{ __('campaigns.lifecycle.stop') }}
+                        </x-button>
+                    @endif
+                @endif
+            </div>
         </div>
+
+        @if ($campaign->status === \App\Enums\CampaignStatus::Paused)
+            <div class="mt-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+                <x-icon.pause class="mt-0.5 size-4 shrink-0" />
+                {{ __('campaigns.lifecycle.paused_at', ['date' => $campaign->paused_at?->translatedFormat('Y. m. d. H:i')]) }}
+            </div>
+        @elseif ($campaign->status === \App\Enums\CampaignStatus::Completed)
+            <div class="mt-4 flex items-start gap-3 rounded-lg border border-accent/20 bg-accent/5 px-4 py-3 text-sm text-accent-content" data-test="campaign-completed">
+                <x-icon.flag class="mt-0.5 size-4 shrink-0" />
+                <div>
+                    <p class="font-medium">{{ __('campaigns.lifecycle.completed_at', ['date' => $campaign->completed_at?->translatedFormat('Y. m. d. H:i')]) }}</p>
+                    <p class="mt-0.5 opacity-80">{{ __('campaigns.lifecycle.completed_help') }}</p>
+                </div>
+            </div>
+        @elseif ($campaign->status === \App\Enums\CampaignStatus::Stopped)
+            <div class="mt-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300" data-test="campaign-stopped">
+                <x-icon.stop class="mt-0.5 size-4 shrink-0" />
+                <div>
+                    <p class="font-medium">{{ __('campaigns.lifecycle.stopped_at', ['date' => $campaign->stopped_at?->translatedFormat('Y. m. d. H:i')]) }}</p>
+                    <p class="mt-0.5 opacity-80">{{ __('campaigns.lifecycle.stopped_help') }}</p>
+                </div>
+            </div>
+        @elseif ($campaign->status === \App\Enums\CampaignStatus::Draft && $this->canSend && ! $campaign->canBeStarted())
+            <p class="mt-4 text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.lifecycle.start_requirements') }}</p>
+        @endif
     </div>
 
     <div class="relative max-w-3xl" wire:loading.class="opacity-60" wire:target="sortEmail, moveEmail, deleteEmail">
@@ -284,7 +596,7 @@ new class extends Component
 
             <div class="min-w-0 pt-1">
                 <p class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ __('campaigns.timeline.start') }}</p>
-                <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.timeline.start_help') }}</p>
+                <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.timeline.start_help.'.$campaign->type->value) }}</p>
 
                 <div class="mt-2 flex flex-wrap gap-1">
                     @forelse ($campaign->mailingLists()->orderBy('name')->get() as $mailingList)
@@ -300,7 +612,13 @@ new class extends Component
         </div>
 
         {{-- Emails --}}
-        <ol @if ($this->canUpdate) wire:sort="sortEmail" @endif class="relative" aria-label="{{ __('campaigns.columns.emails') }}">
+        @php
+            $isBroadcast = $campaign->type === \App\Enums\CampaignType::Broadcast;
+            $isStarted = $campaign->status !== \App\Enums\CampaignStatus::Draft;
+            $sentEmailCount = collect($this->timeline)->filter(fn (array $step): bool => $campaign->isEmailLocked($step['email']))->count();
+        @endphp
+
+        <ol @if ($this->canEditSequence) wire:sort="sortEmail" @endif class="relative" aria-label="{{ __('campaigns.columns.emails') }}">
             @foreach ($this->timeline as $index => ['email' => $email, 'offset' => $offset])
                 <li wire:key="email-{{ $email->id }}" wire:sort:item="{{ $email->id }}" class="group/step">
                     {{-- The wait before the email --}}
@@ -329,7 +647,11 @@ new class extends Component
 
                         <article class="min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white shadow-xs transition-shadow group-hover/step:shadow-sm dark:border-neutral-800 dark:bg-neutral-950/40">
                             <div class="flex items-start gap-3 p-4">
-                                @if ($this->canUpdate)
+                                @php
+                                    $isLocked = $campaign->isEmailLocked($email);
+                                @endphp
+
+                                @if ($this->canEditSequence && ! $isLocked)
                                     <button
                                         type="button"
                                         wire:sort:handle
@@ -346,6 +668,19 @@ new class extends Component
                                         <span class="font-medium uppercase tracking-wide">{{ __('campaigns.timeline.step', ['number' => $index + 1]) }}</span>
                                         <span aria-hidden="true">·</span>
                                         <span>{{ $offset === 0 ? __('campaigns.timeline.sent_at_start') : __('campaigns.timeline.sent_at', ['offset' => \App\Enums\DelayUnit::describeMinutes($offset)]) }}</span>
+
+                                        @if ($isBroadcast && $email->dispatched_at)
+                                            <span aria-hidden="true">·</span>
+                                            <span class="inline-flex items-center gap-1 font-medium text-green-700 dark:text-green-400">
+                                                <x-icon.check class="size-3" />
+                                                {{ __('campaigns.timeline.dispatched_at', ['date' => $email->dispatched_at->translatedFormat('Y. m. d. H:i')]) }}
+                                            </span>
+                                        @elseif ($isBroadcast && $isStarted && ! $campaign->status->hasEnded())
+                                            <span aria-hidden="true">·</span>
+                                            <span class="font-medium text-neutral-700 dark:text-neutral-300">
+                                                {{ __('campaigns.timeline.scheduled_for', ['date' => $campaign->broadcastTimeOf($email)?->translatedFormat('Y. m. d. H:i')]) }}
+                                            </span>
+                                        @endif
                                     </div>
 
                                     <h3 class="mt-1 flex items-center gap-2 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
@@ -354,16 +689,44 @@ new class extends Component
                                     </h3>
 
                                     <p class="mt-1.5 line-clamp-2 text-sm text-neutral-500 dark:text-neutral-400">{{ \Illuminate\Support\Str::limit(strip_tags($email->body), 240) }}</p>
+
+                                    @if ($campaign->status !== \App\Enums\CampaignStatus::Draft)
+                                        @php
+                                            $emailProgress = $this->progress[$email->id] ?? ['waiting' => 0, 'sent' => 0, 'failed' => 0];
+                                        @endphp
+
+                                        <div class="mt-3 flex flex-wrap items-center gap-1.5" data-test="email-progress">
+                                            <x-badge :color="$emailProgress['waiting'] > 0 ? 'accent' : 'neutral'">
+                                                <x-icon.user-group class="size-3" />
+                                                {{ __('campaigns.progress.waiting', ['count' => number_format($emailProgress['waiting'], 0, ',', ' ')]) }}
+                                            </x-badge>
+                                            <x-badge color="green">
+                                                <x-icon.check class="size-3" />
+                                                {{ __('campaigns.progress.sent', ['count' => number_format($emailProgress['sent'], 0, ',', ' ')]) }}
+                                            </x-badge>
+                                            @if ($emailProgress['failed'] > 0)
+                                                <x-badge color="red">
+                                                    <x-icon.exclamation-triangle class="size-3" />
+                                                    {{ __('campaigns.progress.failed', ['count' => number_format($emailProgress['failed'], 0, ',', ' ')]) }}
+                                                </x-badge>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </div>
 
-                                @if ($this->canUpdate)
+                                @if ($this->canEditSequence && $isLocked)
+                                    <span class="mt-0.5 shrink-0 p-1 text-neutral-400 dark:text-neutral-500" title="{{ __('campaigns.timeline.locked') }}">
+                                        <x-icon.lock-closed class="size-4" />
+                                        <span class="sr-only">{{ __('campaigns.timeline.locked') }}</span>
+                                    </span>
+                                @elseif ($this->canEditSequence)
                                     <div class="flex shrink-0 items-center gap-0.5" wire:sort:ignore>
                                         <x-button
                                             size="sm"
                                             variant="ghost"
                                             icon="chevron-up"
                                             wire:click="moveEmail({{ $email->id }}, -1)"
-                                            :disabled="$index === 0"
+                                            :disabled="$index <= $sentEmailCount"
                                             :aria-label="__('campaigns.timeline.move_up')"
                                             :title="__('campaigns.timeline.move_up')"
                                         />
@@ -417,7 +780,7 @@ new class extends Component
                     <div class="rounded-xl border border-dashed border-neutral-300 px-5 py-8 text-center dark:border-neutral-700">
                         <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.timeline.empty') }}</p>
 
-                        @if ($this->canUpdate)
+                        @if ($this->canAddEmails)
                             <x-button variant="primary" icon="plus" class="mt-4" wire:click="openEmailDialog">
                                 {{ __('campaigns.email.add') }}
                             </x-button>
@@ -426,10 +789,10 @@ new class extends Component
                 @else
                     <p class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ __('campaigns.timeline.end') }}</p>
                     <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                        {{ __('campaigns.timeline.end_help', ['duration' => \App\Enums\DelayUnit::describeMinutes($this->totalDuration)]) }}
+                        {{ __('campaigns.timeline.end_help.'.$campaign->type->value, ['duration' => \App\Enums\DelayUnit::describeMinutes($this->totalDuration)]) }}
                     </p>
 
-                    @if ($this->canUpdate)
+                    @if ($this->canAddEmails)
                         <button
                             type="button"
                             wire:click="openEmailDialog"
@@ -438,6 +801,11 @@ new class extends Component
                             <x-icon.plus class="size-4" />
                             {{ __('campaigns.email.add') }}
                         </button>
+                    @elseif ($this->canUpdate && ! $campaign->status->hasEnded())
+                        <p class="mt-3 inline-flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                            <x-icon.lock-closed class="size-3.5" />
+                            {{ __('campaigns.timeline.adding_locked') }}
+                        </p>
                     @endif
                 @endif
             </div>
@@ -528,6 +896,29 @@ new class extends Component
             :confirm-label="__('campaigns.email.delete_confirm')"
         >
             {{ __('campaigns.email.delete_message', ['subject' => $this->emailToDeleteSubject]) }}
+        </x-modal.confirm>
+    @endif
+
+    @if ($this->canSend && $campaign->status->canBeStopped())
+        <x-modal.confirm
+            name="stop-campaign"
+            action="stopCampaign"
+            :heading="__('campaigns.lifecycle.stop_heading')"
+            :confirm-label="__('campaigns.lifecycle.stop_confirm')"
+        >
+            {{ __('campaigns.lifecycle.stop_message', ['name' => $campaign->name, 'count' => number_format($this->recipientsOnTheirWay, 0, ',', ' ')]) }}
+        </x-modal.confirm>
+    @endif
+
+    @if ($this->canSend && $campaign->status === \App\Enums\CampaignStatus::Draft)
+        <x-modal.confirm
+            name="start-campaign"
+            action="startCampaign"
+            variant="primary"
+            :heading="__('campaigns.lifecycle.start_heading')"
+            :confirm-label="__('campaigns.lifecycle.start_confirm')"
+        >
+            {{ __('campaigns.lifecycle.start_message.'.$campaign->type->value, ['count' => number_format($this->eligibleSubscriberCount, 0, ',', ' ')]) }}
         </x-modal.confirm>
     @endif
 </div>

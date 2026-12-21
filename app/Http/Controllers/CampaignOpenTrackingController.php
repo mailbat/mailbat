@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\CampaignDeliveryStatus;
+use App\Models\CampaignDelivery;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+/**
+ * The tracking pixel of the campaign emails: an invisible image whose loading tells that the email was opened.
+ * It always answers with the image, so a bad or old link never shows a broken picture in the email.
+ */
+class CampaignOpenTrackingController extends Controller
+{
+    /**
+     * A transparent 1×1 GIF.
+     */
+    private const string PIXEL = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+    public function __invoke(Request $request, string $recipient, string $email): Response
+    {
+        if ($request->hasValidSignature()) {
+            CampaignDelivery::query()
+                ->where('campaign_recipient_id', $recipient)
+                ->where('campaign_email_id', $email)
+                ->where('status', CampaignDeliveryStatus::Sent)
+                ->first()
+                ?->recordOpen();
+        }
+
+        return response(base64_decode(self::PIXEL), 200, [
+            'Content-Type' => 'image/gif',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+}

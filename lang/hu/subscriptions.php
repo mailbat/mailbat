@@ -32,4 +32,27 @@ return [
             'body' => 'Ez a megerősítő link érvénytelen vagy lejárt. Kérj új meghívót attól, aki feliratkoztatott.',
         ],
     ],
+    'unsubscribe' => [
+        'mail' => [
+            'reason' => 'Ezt a levelet azért kaptad, mert feliratkoztál a leveleinkre. Ha nem szeretnél több levelet kapni,',
+            'link' => 'itt leiratkozhatsz.',
+        ],
+        'pending' => [
+            'heading' => 'Leiratkozás',
+            'body' => 'Biztosan leiratkozol? A(z) :email cím ezután nem kap tőlünk több levelet.',
+            'button' => 'Leiratkozom',
+        ],
+        'unsubscribed' => [
+            'heading' => 'Sikeresen leiratkoztál',
+            'body' => 'A(z) :email cím mostantól nem kap tőlünk több levelet.',
+        ],
+        'already_unsubscribed' => [
+            'heading' => 'Már leiratkoztál',
+            'body' => 'A(z) :email cím már nem kap tőlünk leveleket, nincs további teendőd.',
+        ],
+        'invalid' => [
+            'heading' => 'Érvénytelen link',
+            'body' => 'Ez a leiratkozó link érvénytelen. Használd a legutóbbi levelünk alján található linket.',
+        ],
+    ],
 ];

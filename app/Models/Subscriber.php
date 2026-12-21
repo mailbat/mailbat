@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CampaignRecipientStatus;
 use App\Enums\SubscriberStatus;
 use Database\Factories\SubscriberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -10,7 +11,10 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 
 /**
  * A recipient of the mail lists.
@@ -29,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, MailingList> $mailingLists
+ * @property-read Collection<int, CampaignRecipient> $campaignRecipients
  */
 #[Fillable(['first_name', 'last_name', 'email', 'status', 'attributes'])]
 class Subscriber extends Model
@@ -77,6 +82,44 @@ class Subscriber extends Model
             ->using(MailingListSubscription::class)
             ->withPivot('id')
             ->withTimestamps();
+    }
+
+    /**
+     * The subscriber's places in the campaigns they were enrolled in.
+     *
+     * @return HasMany<CampaignRecipient, $this>
+     */
+    public function campaignRecipients(): HasMany
+    {
+        return $this->hasMany(CampaignRecipient::class);
+    }
+
+    /**
+     * The signed link that unsubscribes the subscriber. It does not expire: an old email's link must keep working.
+     */
+    public function unsubscribeUrl(): string
+    {
+        return URL::signedRoute('subscriptions.unsubscribe', ['subscriber' => $this]);
+    }
+
+    /**
+     * Stop sending mail to the subscriber: they are marked unsubscribed and drop out of every campaign they are on
+     * their way in.
+     */
+    public function unsubscribe(): void
+    {
+        DB::transaction(function (): void {
+            $this->update(['status' => SubscriberStatus::Unsubscribed]);
+
+            $this->campaignRecipients()
+                ->where('status', CampaignRecipientStatus::Active)
+                ->update([
+                    'status' => CampaignRecipientStatus::Cancelled,
+                    'next_campaign_email_id' => null,
+                    'next_send_at' => null,
+                    'finished_at' => now(),
+                ]);
+        });
     }
 
     /**

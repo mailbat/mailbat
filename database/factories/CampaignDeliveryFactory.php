@@ -1,0 +1,54 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Enums\CampaignDeliveryStatus;
+use App\Models\CampaignDelivery;
+use App\Models\CampaignEmail;
+use App\Models\CampaignRecipient;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<CampaignDelivery>
+ */
+class CampaignDeliveryFactory extends Factory
+{
+    /**
+     * Define the model's default state. The campaign and the subject follow the email.
+     *
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'campaign_email_id' => CampaignEmail::factory(),
+            'campaign_id' => fn (array $attributes): int => CampaignEmail::findOrFail($attributes['campaign_email_id'])->campaign_id,
+            'campaign_recipient_id' => fn (array $attributes): int => CampaignRecipient::factory()->create(['campaign_id' => $attributes['campaign_id']])->id,
+            'subject' => fn (array $attributes): string => CampaignEmail::findOrFail($attributes['campaign_email_id'])->subject,
+            'status' => CampaignDeliveryStatus::Sent,
+            'sent_at' => now(),
+        ];
+    }
+
+    /**
+     * Indicate that the recipient opened the email.
+     */
+    public function opened(int $times = 1): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'opened_at' => now(),
+            'open_count' => $times,
+        ]);
+    }
+
+    /**
+     * Indicate that the email could not be sent.
+     */
+    public function failed(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => CampaignDeliveryStatus::Failed,
+            'error' => 'Connection refused',
+        ]);
+    }
+}

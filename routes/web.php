@@ -1,7 +1,10 @@
 <?php
 
 use App\Enums\Permission;
+use App\Http\Controllers\CampaignClickTrackingController;
+use App\Http\Controllers\CampaignOpenTrackingController;
 use App\Http\Controllers\SubscriptionConfirmationController;
+use App\Http\Controllers\UnsubscribeController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -13,7 +16,21 @@ Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
         ->name('subscriptions.confirm');
     Route::post('/subscriptions/{subscriber:uuid}/{mailingList:uuid}/confirm', [SubscriptionConfirmationController::class, 'store'])
         ->name('subscriptions.confirm.store');
+
+    // The unsubscribe link of the campaign emails. The POST is also the one-click unsubscribe of mail clients,
+    // so it is excluded from CSRF protection in bootstrap/app.php.
+    Route::get('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'show'])->name('subscriptions.unsubscribe');
+    Route::post('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'store'])->name('subscriptions.unsubscribe.store');
 });
+
+// Public: the tracking pixel and the tracked links of the campaign emails. Not throttled, as mail providers load the images of many
+// recipients from the same proxy addresses; the signature is checked in the controller.
+Route::get('/t/open/{recipient}/{email}', CampaignOpenTrackingController::class)
+    ->whereNumber(['recipient', 'email'])
+    ->name('campaigns.track.open');
+Route::get('/t/click/{recipient}/{email}', CampaignClickTrackingController::class)
+    ->whereNumber(['recipient', 'email'])
+    ->name('campaigns.track.click');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/dashboard', 'pages::dashboard-page')->name('dashboard');
@@ -39,6 +56,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/campaigns/create', 'pages::campaigns.form-page')->name('campaigns.create')
         ->can(Permission::CampaignsCreate->value);
     Route::livewire('/campaigns/{campaign:uuid}', 'pages::campaigns.sequence-page')->name('campaigns.show')
+        ->can(Permission::CampaignsView->value);
+    Route::livewire('/campaigns/{campaign:uuid}/stats', 'pages::campaigns.stats-page')->name('campaigns.stats')
         ->can(Permission::CampaignsView->value);
     Route::livewire('/campaigns/{campaign:uuid}/edit', 'pages::campaigns.form-page')->name('campaigns.edit')
         ->can(Permission::CampaignsUpdate->value);

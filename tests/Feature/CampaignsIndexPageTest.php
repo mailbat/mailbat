@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\CampaignStatus;
 use App\Enums\DelayUnit;
 use App\Enums\Permission;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
 use App\Models\MailingList;
+use App\Models\Subscriber;
 use Livewire\Livewire;
 
 test('guests are redirected to the login page', function () {
@@ -45,4 +47,96 @@ test('the campaigns can be searched by name', function () {
         ->set('search', 'welcome')
         ->assertSee('Welcome series')
         ->assertDontSee('Black Friday');
+});
+
+/**
+ * A draft campaign that can be started: one email, one list with the given number of subscribers.
+ */
+function startableCampaign(string $name, int $subscriberCount = 1): Campaign
+{
+    $mailingList = MailingList::factory()->create();
+    $mailingList->subscribers()->attach(Subscriber::factory()->count($subscriberCount)->create());
+
+    $campaign = Campaign::factory()->create(['name' => $name]);
+    $campaign->mailingLists()->attach($mailingList);
+    CampaignEmail::factory()->for($campaign)->create(['position' => 1]);
+
+    return $campaign;
+}
+
+test('a campaign can be started from the table after confirming', function () {
+    $this->actingAs(superAdmin());
+    $campaign = startableCampaign('Welcome series', 3);
+
+    Livewire::test('pages::campaigns.index-page')
+        ->call('confirmStart', $campaign->uuid)
+        ->assertDispatched('open-modal', name: 'start-campaign')
+        ->assertSee(__('campaigns.lifecycle.start_message.drip', ['count' => 3]))
+        ->call('startCampaign')
+        ->assertSee(__('campaigns.statuses.active'))
+        ->assertSee(__('campaigns.lifecycle.pause'));
+
+    $campaign->refresh();
+
+    expect($campaign->status)->toBe(CampaignStatus::Active)
+        ->and($campaign->recipients()->count())->toBe(3);
+});
+
+test('a campaign without emails or lists cannot be started from the table', function () {
+    $this->actingAs(superAdmin());
+    $campaign = Campaign::factory()->create();
+
+    Livewire::test('pages::campaigns.index-page')
+        ->assertSee(__('campaigns.lifecycle.start_requirements'))
+        ->call('confirmStart', $campaign->uuid)
+        ->call('startCampaign');
+
+    expect($campaign->fresh()->status)->toBe(CampaignStatus::Draft);
+});
+
+test('a running campaign can be paused and resumed from the table', function () {
+    $this->actingAs(superAdmin());
+    $campaign = startableCampaign('Welcome series');
+    $campaign->start();
+
+    $component = Livewire::test('pages::campaigns.index-page')
+        ->call('pauseCampaign', $campaign->uuid)
+        ->assertSee(__('campaigns.lifecycle.resume'));
+
+    expect($campaign->fresh()->status)->toBe(CampaignStatus::Paused);
+
+    $component->call('resumeCampaign', $campaign->uuid);
+
+    expect($campaign->fresh()->status)->toBe(CampaignStatus::Active);
+});
+
+test('the table actions need the send permission', function () {
+    $campaign = startableCampaign('Welcome series');
+    $this->actingAs(userWithPermissions(Permission::CampaignsView, Permission::CampaignsUpdate));
+
+    Livewire::test('pages::campaigns.index-page')
+        ->assertDontSee(__('campaigns.lifecycle.start_short'))
+        ->call('confirmStart', $campaign->uuid)
+        ->assertForbidden();
+
+    Livewire::test('pages::campaigns.index-page')
+        ->call('pauseCampaign', $campaign->uuid)
+        ->assertForbidden();
+
+    expect($campaign->fresh()->status)->toBe(CampaignStatus::Draft);
+});
+
+test('a running campaign can be stopped from the table after confirming', function () {
+    $this->actingAs(superAdmin());
+    $campaign = startableCampaign('Welcome series', 2);
+    $campaign->start();
+
+    Livewire::test('pages::campaigns.index-page')
+        ->call('confirmStop', $campaign->uuid)
+        ->assertDispatched('open-modal', name: 'stop-campaign')
+        ->assertSee(__('campaigns.lifecycle.stop_message', ['name' => 'Welcome series', 'count' => 2]))
+        ->call('stopCampaign')
+        ->assertSee(__('campaigns.statuses.stopped'));
+
+    expect($campaign->fresh()->status)->toBe(CampaignStatus::Stopped);
 });

@@ -2,8 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\CampaignRecipientStatus;
+use App\Enums\CampaignStatus;
+use App\Enums\CampaignType;
+use App\Enums\SubscriberStatus;
+use Carbon\CarbonInterface;
 use Database\Factories\CampaignFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,16 +25,53 @@ use Illuminate\Support\Facades\DB;
  * @property int $id
  * @property string $uuid
  * @property string $name
+ * @property CampaignType $type
+ * @property CampaignStatus $status
+ * @property Carbon|null $started_at
+ * @property Carbon|null $paused_at
+ * @property Carbon|null $completed_at
+ * @property Carbon|null $stopped_at
+ * @property int $paused_seconds The total length of the past pauses; the broadcast schedule is pushed back by it.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, MailingList> $mailingLists
  * @property-read Collection<int, CampaignEmail> $emails
+ * @property-read Collection<int, CampaignRecipient> $recipients
+ * @property-read Collection<int, CampaignDelivery> $deliveries
+ * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['name'])]
+#[Fillable(['name', 'type', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
 class Campaign extends Model
 {
     /** @use HasFactory<CampaignFactory> */
     use HasFactory, HasUuids;
+
+    /**
+     * The default values of the attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'type' => 'drip',
+        'status' => 'draft',
+        'paused_seconds' => 0,
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'type' => CampaignType::class,
+            'status' => CampaignStatus::class,
+            'paused_seconds' => 'integer',
+            'started_at' => 'datetime',
+            'paused_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'stopped_at' => 'datetime',
+        ];
+    }
 
     /**
      * The uuid is the public identifier in the URLs; the primary key stays an auto-incrementing id.
@@ -58,6 +101,308 @@ class Campaign extends Model
     public function emails(): HasMany
     {
         return $this->hasMany(CampaignEmail::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * The subscribers enrolled in the campaign.
+     *
+     * @return HasMany<CampaignRecipient, $this>
+     */
+    public function recipients(): HasMany
+    {
+        return $this->hasMany(CampaignRecipient::class);
+    }
+
+    /**
+     * Every email sent (or attempted) by the campaign.
+     *
+     * @return HasMany<CampaignDelivery, $this>
+     */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(CampaignDelivery::class);
+    }
+
+    /**
+     * @return HasMany<CampaignClick, $this>
+     */
+    public function clicks(): HasMany
+    {
+        return $this->hasMany(CampaignClick::class);
+    }
+
+    /**
+     * Whether the campaign has what it needs to be started: an email to send and a list to send it to.
+     */
+    public function canBeStarted(): bool
+    {
+        return $this->status === CampaignStatus::Draft
+            && $this->emails()->exists()
+            && $this->mailingLists()->exists();
+    }
+
+    /**
+     * Start sending: the current subscribers of the lists are enrolled, and the first email's wait starts now.
+     *
+     * @return int The number of subscribers enrolled.
+     */
+    public function start(): int
+    {
+        $this->update(['status' => CampaignStatus::Active, 'started_at' => now(), 'paused_at' => null]);
+
+        return $this->enrollNewSubscribers();
+    }
+
+    /**
+     * Stop sending for a while. The waits stand still until the campaign is resumed.
+     */
+    public function pause(): void
+    {
+        $this->update(['status' => CampaignStatus::Paused, 'paused_at' => now()]);
+    }
+
+    /**
+     * Continue sending after a pause. Every waiting recipient's schedule (and the broadcast schedule) is pushed back
+     * by the length of the pause, so nobody gets a pile of overdue emails at once.
+     */
+    public function resume(): void
+    {
+        $pausedSeconds = (int) ($this->paused_at?->diffInSeconds(now()) ?? 0);
+
+        if ($pausedSeconds > 0) {
+            $this->recipients()
+                ->where('status', CampaignRecipientStatus::Active)
+                ->chunkById(500, function (Collection $recipients) use ($pausedSeconds): void {
+                    foreach ($recipients as $recipient) {
+                        $recipient->update([
+                            'waiting_since' => $recipient->waiting_since?->copy()->addSeconds($pausedSeconds),
+                            'next_send_at' => $recipient->next_send_at?->copy()->addSeconds($pausedSeconds),
+                        ]);
+                    }
+                });
+        }
+
+        $this->update([
+            'status' => CampaignStatus::Active,
+            'paused_at' => null,
+            'paused_seconds' => $this->paused_seconds + $pausedSeconds,
+        ]);
+
+        $this->enrollNewSubscribers();
+    }
+
+    /**
+     * End a running or paused campaign by hand. Nothing more is sent: the recipients still on their way are stopped,
+     * and nobody new is enrolled.
+     */
+    public function stop(): void
+    {
+        DB::transaction(function (): void {
+            $this->recipients()
+                ->where('status', CampaignRecipientStatus::Active)
+                ->update([
+                    'status' => CampaignRecipientStatus::Stopped,
+                    'next_campaign_email_id' => null,
+                    'next_send_at' => null,
+                    'finished_at' => now(),
+                ]);
+
+            $this->update(['status' => CampaignStatus::Stopped, 'stopped_at' => now(), 'paused_at' => null]);
+        });
+    }
+
+    /**
+     * Whether emails may still be added to the sequence: only before the campaign is started.
+     */
+    public function acceptsNewEmails(): bool
+    {
+        return $this->status === CampaignStatus::Draft;
+    }
+
+    /**
+     * Whether the sequence may still be changed (emails edited, moved or deleted): until the campaign is completed.
+     */
+    public function hasEditableSequence(): bool
+    {
+        return ! $this->status->hasEnded();
+    }
+
+    /**
+     * Whether an email can no longer be edited, moved or deleted: in a broadcast once it has gone out.
+     */
+    public function isEmailLocked(CampaignEmail $email): bool
+    {
+        return $this->type === CampaignType::Broadcast && ! is_null($email->dispatched_at);
+    }
+
+    /**
+     * Mark a running broadcast completed once its last email has gone out to everyone. A drip campaign keeps
+     * running (new subscribers may still join) until it is stopped.
+     *
+     * @return bool Whether the campaign got completed now.
+     */
+    public function completeIfFinished(): bool
+    {
+        $isFinished = $this->type === CampaignType::Broadcast
+            && $this->status === CampaignStatus::Active
+            && is_null($this->nextBroadcastEmail())
+            && $this->recipients()->where('status', CampaignRecipientStatus::Active)->doesntExist();
+
+        if ($isFinished) {
+            $this->update(['status' => CampaignStatus::Completed, 'completed_at' => now()]);
+        }
+
+        return $isFinished;
+    }
+
+    /**
+     * The first email of a broadcast that has not gone out yet.
+     */
+    public function nextBroadcastEmail(): ?CampaignEmail
+    {
+        return $this->emails()->whereNull('dispatched_at')->first();
+    }
+
+    /**
+     * When an email of the broadcast goes out: its place in the schedule counted from the start, pushed back by the
+     * pauses (the current one included). Null before the start.
+     */
+    public function broadcastTimeOf(CampaignEmail $email): ?CarbonInterface
+    {
+        if (is_null($this->started_at)) {
+            return null;
+        }
+
+        $offsetInMinutes = 0;
+
+        foreach ($this->emails()->get() as $sequenceEmail) {
+            $offsetInMinutes += $sequenceEmail->delayInMinutes();
+
+            if ($sequenceEmail->is($email)) {
+                break;
+            }
+        }
+
+        $pausedSeconds = $this->paused_seconds + (int) ($this->paused_at?->diffInSeconds(now()) ?? 0);
+
+        return $this->started_at->copy()->addMinutes($offsetInMinutes)->addSeconds($pausedSeconds);
+    }
+
+    /**
+     * Send the next email of the broadcast if its time has come: everyone on the lists right now gets it. An email is
+     * only let go once the one before it has gone out to everyone, so the emails always arrive in order.
+     *
+     * @return bool Whether an email was let go.
+     */
+    public function releaseDueBroadcastEmail(): bool
+    {
+        if ($this->type !== CampaignType::Broadcast || $this->status !== CampaignStatus::Active || $this->hasBroadcastInProgress()) {
+            return false;
+        }
+
+        $email = $this->nextBroadcastEmail();
+
+        if (is_null($email) || $this->broadcastTimeOf($email)->isFuture()) {
+            return false;
+        }
+
+        // The ones who joined since the last run get this email too.
+        $this->enrollNewSubscribers();
+
+        DB::transaction(function () use ($email): void {
+            $email->update(['dispatched_at' => now()]);
+
+            $this->recipients()
+                ->where('status', CampaignRecipientStatus::Active)
+                ->update(['next_campaign_email_id' => $email->id, 'next_send_at' => now()]);
+        });
+
+        return true;
+    }
+
+    /**
+     * Whether an email of the broadcast has gone out but has not reached every recipient yet.
+     */
+    public function hasBroadcastInProgress(): bool
+    {
+        return $this->recipients()
+            ->where('status', CampaignRecipientStatus::Active)
+            ->whereIn('next_campaign_email_id', $this->emails()->getQuery()->whereNotNull('dispatched_at')->select('id'))
+            ->exists();
+    }
+
+    /**
+     * Enroll the subscribed members of the campaign's lists who are not in it yet. Subscribers who were in the
+     * campaign before (even if they dropped out) are not enrolled again.
+     *
+     * In a drip campaign they start from the first email, whose wait starts now. In a broadcast they wait for the
+     * next email that has not gone out yet; the broadcast schedule decides when it does.
+     *
+     * @return int The number of subscribers enrolled.
+     */
+    public function enrollNewSubscribers(): int
+    {
+        $isBroadcast = $this->type === CampaignType::Broadcast;
+        $firstEmail = $isBroadcast ? $this->nextBroadcastEmail() : $this->emails()->first();
+
+        if (is_null($firstEmail)) {
+            return 0;
+        }
+
+        $now = now();
+        $enrolledCount = 0;
+
+        $this->eligibleSubscribers()
+            ->whereNotIn('id', $this->recipients()->select('subscriber_id'))
+            ->select('id')
+            ->chunkById(500, function (Collection $subscribers) use ($firstEmail, $isBroadcast, $now, &$enrolledCount): void {
+                $enrolledCount += CampaignRecipient::query()->insertOrIgnore($subscribers->map(fn (Subscriber $subscriber): array => [
+                    'campaign_id' => $this->id,
+                    'subscriber_id' => $subscriber->id,
+                    'status' => CampaignRecipientStatus::Active->value,
+                    'next_campaign_email_id' => $firstEmail->id,
+                    'next_send_at' => $isBroadcast ? null : $now->copy()->addMinutes($firstEmail->delayInMinutes()),
+                    'waiting_since' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all());
+            });
+
+        return $enrolledCount;
+    }
+
+    /**
+     * The subscribers the campaign is meant for: subscribed members of at least one of its lists.
+     *
+     * @return Builder<Subscriber>
+     */
+    public function eligibleSubscribers(): Builder
+    {
+        return Subscriber::query()
+            ->where('status', SubscriberStatus::Subscribed)
+            ->whereHas('mailingLists', fn (Builder $query) => $query->whereIn('mailing_lists.id', $this->mailingLists()->select('mailing_lists.id')));
+    }
+
+    /**
+     * Work out every waiting recipient's next email again, after the sequence changed (an email was added, edited,
+     * moved or deleted). Recipients whose email is being sent right now are left alone.
+     */
+    public function rescheduleRecipients(): void
+    {
+        $this->recipients()
+            ->where('status', CampaignRecipientStatus::Active)
+            ->when(
+                $this->type === CampaignType::Broadcast,
+                fn ($query) => $query->where(fn ($query) => $query
+                    ->whereNull('next_campaign_email_id')
+                    ->orWhereNotIn('next_campaign_email_id', $this->emails()->getQuery()->whereNotNull('dispatched_at')->select('id'))),
+                fn ($query) => $query->whereNotNull('next_send_at'),
+            )
+            ->chunkById(500, function (Collection $recipients): void {
+                foreach ($recipients as $recipient) {
+                    $recipient->setRelation('campaign', $this)->scheduleNextEmail();
+                }
+            });
     }
 
     /**

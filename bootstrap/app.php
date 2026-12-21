@@ -15,6 +15,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: [
             'sidebar_desktop_open',
         ]);
+
+        // Mail clients send the one-click unsubscribe POST without a CSRF token; the signed link protects it.
+        $middleware->preventRequestForgery(except: [
+            'unsubscribe/*',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
