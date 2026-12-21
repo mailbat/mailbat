@@ -1,11 +1,13 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/livewire-starter-kit",
+    "name": "mailbat/mailbat",
     "type": "project",
-    "description": "The official Laravel starter kit for Livewire.",
+    "description": "Self-hosted email marketing application: mailing lists, subscription forms and email campaigns.",
     "keywords": [
         "laravel",
-        "framework"
+        "livewire",
+        "newsletter",
+        "email-marketing"
     ],
     "license": "MIT",
     "require": {
