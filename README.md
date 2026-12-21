@@ -87,7 +87,21 @@ composer test         # all three
 
 The application needs three processes: the web server, a **queue worker** and a **scheduler**. Without the last two, campaigns are not sent.
 
-### First deploy
+### One-command install (VPS)
+
+On a fresh Ubuntu 22.04/24.04 or Debian 12/13 server, as root:
+
+```bash
+curl -fsSL https://mailbat.dev/install.sh | sudo bash
+```
+
+The script installs nginx, PHP-FPM, MariaDB, Supervisor (queue worker), the scheduler cron entry and, when you give it a domain, a Let's Encrypt certificate. Afterwards open `https://your-domain/setup`. To upgrade later: `sudo bash /var/www/mailbat/install.sh update`.
+
+Settings can be passed as environment variables to skip the questions: `MAILBAT_DOMAIN`, `MAILBAT_EMAIL`, `MAILBAT_REF` (branch or tag), `MAILBAT_DIR`.
+
+**Anonymous install counter.** The installer sends a short ping at the start and at the end: a random install id, the event (started, succeeded, failed and the step), the script version, the OS and the PHP version. It never sends the domain, an email address or a password. Disable it with `MAILBAT_TELEMETRY=off`.
+
+### First deploy (manual)
 
 ```bash
 composer install --no-dev --optimize-autoloader

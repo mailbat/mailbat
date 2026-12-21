@@ -1,0 +1,474 @@
+#!/usr/bin/env bash
+#
+# Mailbat installer for a fresh Ubuntu 22.04/24.04 or Debian 12/13 VPS.
+#
+#   curl -fsSL https://mailbat.dev/install.sh | sudo bash
+#
+# Installs nginx, PHP-FPM, MariaDB, Node.js (build only), Supervisor (queue
+# worker), a cron entry (scheduler) and, when a domain is given, a Let's Encrypt
+# certificate. Re-run with `update` to upgrade an existing installation:
+#
+#   sudo bash install.sh update
+#
+# Optional environment variables (they skip the matching question):
+#   MAILBAT_DOMAIN     public domain name, e.g. newsletter.example.com
+#   MAILBAT_EMAIL      email for Let's Encrypt expiry notices
+#   MAILBAT_REF        git branch or tag to install (default: main)
+#   MAILBAT_DIR        install directory (default: /var/www/mailbat)
+#   MAILBAT_TELEMETRY  set to "off" to disable the anonymous install ping
+#
+# Anonymous install ping: see send_ping() below. It sends a random install id,
+# the event name, the script version, the OS and the PHP version. It never
+# sends the domain, the email address or any password.
+
+set -Eeuo pipefail
+
+SCRIPT_VERSION="1"
+REPO_URL="https://github.com/mailbat/mailbat.git"
+
+# Endpoint that receives the anonymous install pings. Leave empty to send nothing.
+TELEMETRY_URL=""
+
+MAILBAT_REF="${MAILBAT_REF:-main}"
+MAILBAT_DIR="${MAILBAT_DIR:-/var/www/mailbat}"
+STATE_DIR="/etc/mailbat"
+WEB_USER="www-data"
+NODE_MAJOR="22"
+
+CURRENT_STEP="start"
+MODE="${1:-install}"
+
+export DEBIAN_FRONTEND=noninteractive
+export COMPOSER_ALLOW_SUPERUSER=1
+
+if [ -t 1 ]; then
+    BOLD=$'\033[1m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; RESET=$'\033[0m'
+else
+    BOLD=""; GREEN=""; YELLOW=""; RED=""; RESET=""
+fi
+
+info() { printf '%s==>%s %s\n' "$GREEN" "$RESET" "$*"; }
+warn() { printf '%sWarning:%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
+fail() { printf '%sError:%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
+
+step() {
+    CURRENT_STEP="$1"
+    info "$1"
+}
+
+# ---------------------------------------------------------------------------
+# Anonymous install counter
+# ---------------------------------------------------------------------------
+
+install_id() {
+    mkdir -p "$STATE_DIR"
+    if [ ! -s "$STATE_DIR/install_id" ]; then
+        cat /proc/sys/kernel/random/uuid > "$STATE_DIR/install_id"
+    fi
+    cat "$STATE_DIR/install_id"
+}
+
+send_ping() {
+    local event="$1" detail="${2:-}"
+
+    if [ "${MAILBAT_TELEMETRY:-on}" = "off" ] || [ -z "$TELEMETRY_URL" ]; then
+        return 0
+    fi
+
+    local os_name php_version payload
+    os_name="$(. /etc/os-release && echo "${ID}-${VERSION_ID}")"
+    php_version="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null || echo none)"
+    payload=$(printf '{"id":"%s","event":"%s","detail":"%s","script":"%s","ref":"%s","os":"%s","php":"%s"}' \
+        "$(install_id)" "$event" "$detail" "$SCRIPT_VERSION" "$MAILBAT_REF" "$os_name" "$php_version")
+
+    curl -fsS --max-time 5 -H 'Content-Type: application/json' -d "$payload" "$TELEMETRY_URL" >/dev/null 2>&1 || true
+}
+
+on_error() {
+    local exit_code=$?
+    trap - ERR
+    printf '%sThe installer failed during the step: %s (exit code %s).%s\n' "$RED" "$CURRENT_STEP" "$exit_code" "$RESET" >&2
+    send_ping "${MODE}_failed" "$(printf '%s' "$CURRENT_STEP" | tr -c 'A-Za-z0-9 _-' '_')"
+    exit "$exit_code"
+}
+trap on_error ERR
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+ask() {
+    # ask VARIABLE "Question" -> keeps a value that is already set in the environment.
+    local variable="$1" question="$2" answer=""
+
+    if [ -n "${!variable:-}" ]; then
+        return 0
+    fi
+
+    if [ -r /dev/tty ]; then
+        read -r -p "$question " answer < /dev/tty || true
+    fi
+
+    printf -v "$variable" '%s' "$answer"
+}
+
+random_string() {
+    head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$1"
+}
+
+set_env() {
+    # set_env KEY VALUE -> replaces the line (also a commented default) or appends it.
+    local key="$1" value="$2" file="$MAILBAT_DIR/.env"
+    sed -i -E "/^#? ?${key}=/d" "$file"
+    printf '%s="%s"\n' "$key" "$value" >> "$file"
+}
+
+artisan() {
+    runuser -u "$WEB_USER" -- php "$MAILBAT_DIR/artisan" "$@"
+}
+
+in_app_dir() {
+    (cd "$MAILBAT_DIR" && "$@")
+}
+
+# ---------------------------------------------------------------------------
+# Checks
+# ---------------------------------------------------------------------------
+
+check_system() {
+    step "Checking the system"
+
+    [ "$(id -u)" -eq 0 ] || fail "Run the installer as root (sudo)."
+    [ -r /etc/os-release ] || fail "Unsupported system: /etc/os-release is missing."
+
+    # shellcheck disable=SC1091
+    . /etc/os-release
+
+    case "${ID}-${VERSION_ID}" in
+        ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13) ;;
+        *) fail "Unsupported system ${PRETTY_NAME:-unknown}. Supported: Ubuntu 22.04/24.04, Debian 12/13." ;;
+    esac
+
+    case "$(uname -m)" in
+        x86_64|aarch64) ;;
+        *) fail "Unsupported architecture $(uname -m)." ;;
+    esac
+
+    if [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 900 ]; then
+        warn "Less than 1 GB of RAM: building the frontend may run out of memory. Add swap if it does."
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Install steps
+# ---------------------------------------------------------------------------
+
+install_packages() {
+    step "Installing system packages"
+
+    apt-get update -y
+    apt-get install -y ca-certificates curl gnupg git unzip lsb-release apt-transport-https \
+        nginx mariadb-server supervisor cron openssl
+
+    local php_version=""
+    for candidate in 8.4 8.3; do
+        if apt-cache show "php${candidate}-fpm" >/dev/null 2>&1; then
+            php_version="$candidate"
+            break
+        fi
+    done
+
+    if [ -z "$php_version" ]; then
+        step "Adding the PHP package repository"
+        # shellcheck disable=SC1091
+        . /etc/os-release
+        if [ "$ID" = "ubuntu" ]; then
+            apt-get install -y software-properties-common
+            add-apt-repository -y ppa:ondrej/php
+        else
+            curl -fsSL https://packages.sury.org/php/apt.gpg -o /etc/apt/trusted.gpg.d/sury-php.gpg
+            echo "deb https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/sury-php.list
+        fi
+        apt-get update -y
+        php_version="8.3"
+    fi
+
+    PHP_VERSION="$php_version"
+
+    step "Installing PHP ${PHP_VERSION}"
+    apt-get install -y "php${PHP_VERSION}-fpm" "php${PHP_VERSION}-cli" "php${PHP_VERSION}-mysql" \
+        "php${PHP_VERSION}-sqlite3" "php${PHP_VERSION}-mbstring" "php${PHP_VERSION}-xml" \
+        "php${PHP_VERSION}-curl" "php${PHP_VERSION}-zip" "php${PHP_VERSION}-intl" \
+        "php${PHP_VERSION}-gd" "php${PHP_VERSION}-bcmath"
+
+    update-alternatives --set php "/usr/bin/php${PHP_VERSION}" >/dev/null 2>&1 || true
+
+    cat > "/etc/php/${PHP_VERSION}/fpm/conf.d/99-mailbat.ini" <<'INI'
+upload_max_filesize = 20M
+post_max_size = 20M
+memory_limit = 256M
+INI
+    systemctl restart "php${PHP_VERSION}-fpm"
+}
+
+install_node() {
+    if command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]; then
+        return 0
+    fi
+
+    step "Installing Node.js ${NODE_MAJOR} (needed to build the frontend)"
+    mkdir -p /etc/apt/keyrings
+    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+    apt-get update -y
+    apt-get install -y nodejs
+}
+
+install_composer() {
+    if command -v composer >/dev/null 2>&1; then
+        return 0
+    fi
+
+    step "Installing Composer"
+    local expected actual
+    expected="$(curl -fsSL https://composer.github.io/installer.sig)"
+    curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
+    actual="$(php -r "echo hash_file('sha384', '/tmp/composer-setup.php');")"
+    [ "$expected" = "$actual" ] || fail "The Composer installer signature does not match."
+    php /tmp/composer-setup.php --quiet --install-dir=/usr/local/bin --filename=composer
+    rm -f /tmp/composer-setup.php
+}
+
+create_database() {
+    step "Creating the database"
+
+    DB_NAME="mailbat"
+    DB_USER="mailbat"
+    DB_PASSWORD="$(random_string 32)"
+
+    systemctl enable --now mariadb
+    mysql <<SQL
+CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASSWORD}';
+ALTER USER '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASSWORD}';
+GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+}
+
+fetch_code() {
+    step "Downloading Mailbat (${MAILBAT_REF})"
+
+    mkdir -p "$(dirname "$MAILBAT_DIR")"
+    git clone --depth 1 --branch "$MAILBAT_REF" "$REPO_URL" "$MAILBAT_DIR"
+}
+
+build_app() {
+    step "Installing PHP dependencies"
+    in_app_dir composer install --no-dev --optimize-autoloader --no-interaction
+
+    step "Building the frontend"
+    in_app_dir npm ci --no-audit --no-fund
+    in_app_dir npm run build
+}
+
+write_env() {
+    step "Writing the configuration"
+
+    cp "$MAILBAT_DIR/.env.example" "$MAILBAT_DIR/.env"
+
+    local scheme="http" host="${MAILBAT_DOMAIN:-$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')}"
+
+    set_env APP_ENV production
+    set_env APP_DEBUG false
+    set_env APP_URL "${scheme}://${host}"
+    set_env LOG_LEVEL warning
+    set_env DB_CONNECTION mysql
+    set_env DB_HOST 127.0.0.1
+    set_env DB_PORT 3306
+    set_env DB_DATABASE "$DB_NAME"
+    set_env DB_USERNAME "$DB_USER"
+    set_env DB_PASSWORD "$DB_PASSWORD"
+    set_env QUEUE_CONNECTION database
+    set_env SESSION_DRIVER database
+    set_env CACHE_STORE database
+
+    chown -R "$WEB_USER:$WEB_USER" "$MAILBAT_DIR"
+    chmod 640 "$MAILBAT_DIR/.env"
+
+    artisan key:generate --force
+}
+
+prepare_app() {
+    step "Running the migrations"
+    artisan migrate --force
+    artisan db:seed --class=PermissionSeeder --force
+    artisan storage:link --force
+    artisan optimize
+}
+
+configure_nginx() {
+    step "Configuring nginx"
+
+    local server_name="${MAILBAT_DOMAIN:-_}"
+
+    cat > /etc/nginx/sites-available/mailbat <<NGINX
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${server_name};
+    root ${MAILBAT_DIR}/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 20M;
+
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header X-Content-Type-Options "nosniff";
+
+    location / {
+        try_files \$uri \$uri/ /index.php?\$query_string;
+    }
+
+    location ~ \.php\$ {
+        fastcgi_pass unix:/run/php/php${PHP_VERSION}-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
+        include fastcgi_params;
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}
+NGINX
+
+    rm -f /etc/nginx/sites-enabled/default
+    ln -sf /etc/nginx/sites-available/mailbat /etc/nginx/sites-enabled/mailbat
+    nginx -t
+    systemctl enable --now nginx
+    systemctl reload nginx
+}
+
+configure_background_processes() {
+    step "Configuring the queue worker and the scheduler"
+
+    cat > /etc/supervisor/conf.d/mailbat-worker.conf <<SUPERVISOR
+[program:mailbat-worker]
+command=php ${MAILBAT_DIR}/artisan queue:work --max-time=3600
+user=${WEB_USER}
+autostart=true
+autorestart=true
+stopwaitsecs=3600
+redirect_stderr=true
+stdout_logfile=${MAILBAT_DIR}/storage/logs/worker.log
+SUPERVISOR
+
+    systemctl enable --now supervisor
+    supervisorctl reread >/dev/null
+    supervisorctl update >/dev/null
+
+    cat > /etc/cron.d/mailbat <<CRON
+* * * * * ${WEB_USER} cd ${MAILBAT_DIR} && php artisan schedule:run >> /dev/null 2>&1
+CRON
+    chmod 644 /etc/cron.d/mailbat
+}
+
+configure_ssl() {
+    APP_SCHEME="http"
+
+    if [ -z "${MAILBAT_DOMAIN:-}" ]; then
+        warn "No domain given, so no SSL certificate was requested. The site runs on plain HTTP."
+        return 0
+    fi
+
+    step "Requesting a Let's Encrypt certificate"
+    apt-get install -y certbot python3-certbot-nginx
+
+    local email_option="--register-unsafely-without-email"
+    if [ -n "${MAILBAT_EMAIL:-}" ]; then
+        email_option="--email ${MAILBAT_EMAIL}"
+    fi
+
+    # shellcheck disable=SC2086
+    if certbot --nginx --non-interactive --agree-tos --redirect $email_option -d "$MAILBAT_DOMAIN"; then
+        APP_SCHEME="https"
+        set_env APP_URL "https://${MAILBAT_DOMAIN}"
+        artisan optimize
+    else
+        warn "The certificate request failed. Check that the DNS A record of ${MAILBAT_DOMAIN} points to this server, then run: certbot --nginx -d ${MAILBAT_DOMAIN}"
+        warn "After that, set APP_URL to https://${MAILBAT_DOMAIN} in ${MAILBAT_DIR}/.env and run: php artisan optimize"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+run_install() {
+    check_system
+
+    if [ -e "$MAILBAT_DIR/.env" ]; then
+        fail "Mailbat is already installed in ${MAILBAT_DIR}. To upgrade it, run: bash install.sh update"
+    fi
+    [ ! -e "$MAILBAT_DIR" ] || [ -z "$(ls -A "$MAILBAT_DIR")" ] || fail "${MAILBAT_DIR} exists and is not empty."
+
+    ask MAILBAT_DOMAIN "Domain name pointing to this server (e.g. newsletter.example.com), empty to use the IP address:"
+    if [ -n "$MAILBAT_DOMAIN" ]; then
+        ask MAILBAT_EMAIL "Email address for Let's Encrypt notices (optional):"
+    fi
+
+    send_ping "install_started"
+
+    install_packages
+    install_node
+    install_composer
+    create_database
+    fetch_code
+    build_app
+    write_env
+    prepare_app
+    configure_nginx
+    configure_background_processes
+    configure_ssl
+
+    send_ping "install_succeeded"
+
+    local url
+    url="$(grep '^APP_URL=' "$MAILBAT_DIR/.env" | cut -d'"' -f2)"
+
+    printf '\n%sMailbat is installed.%s\n\n' "$BOLD" "$RESET"
+    printf '  Open %s%s/setup%s to create the first admin account.\n' "$BOLD" "$url" "$RESET"
+    printf '  Application: %s\n' "$MAILBAT_DIR"
+    printf '  Update later: sudo bash %s/install.sh update\n\n' "$MAILBAT_DIR"
+    printf 'Outgoing mail is configured in the interface (Settings), not in .env.\n'
+    printf 'Make sure the firewall allows ports 80 and 443.\n'
+}
+
+run_update() {
+    check_system
+    [ -e "$MAILBAT_DIR/.env" ] || fail "No Mailbat installation found in ${MAILBAT_DIR}."
+
+    send_ping "update_started"
+
+    step "Downloading the new version"
+    git -c safe.directory="$MAILBAT_DIR" -C "$MAILBAT_DIR" fetch --depth 1 origin "$MAILBAT_REF"
+    git -c safe.directory="$MAILBAT_DIR" -C "$MAILBAT_DIR" reset --hard FETCH_HEAD
+
+    artisan down --retry=60 || true
+    build_app
+    chown -R "$WEB_USER:$WEB_USER" "$MAILBAT_DIR"
+
+    step "Migrating"
+    artisan migrate --force
+    artisan optimize
+    artisan queue:restart
+    artisan up
+
+    send_ping "update_succeeded"
+    info "Mailbat is up to date."
+}
+
+case "$MODE" in
+    install) run_install ;;
+    update) run_update ;;
+    *) fail "Unknown command '${MODE}'. Use: install (default) or update." ;;
+esac
