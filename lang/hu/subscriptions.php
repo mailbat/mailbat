@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'privacy_policy' => 'Adatkezelési tájékoztató',
     'mail' => [
         'subject' => 'Erősítsd meg a feliratkozásod – :list',
         'heading' => 'Erősítsd meg a feliratkozásod',

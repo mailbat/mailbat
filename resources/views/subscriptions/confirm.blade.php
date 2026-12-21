@@ -40,5 +40,7 @@
                     <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{{ __("subscriptions.page.{$state}.body") }}</p>
                 </div>
         @endswitch
+
+        <x-privacy-policy-link />
     </div>
 </x-layouts::auth>

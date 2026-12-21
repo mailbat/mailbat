@@ -66,6 +66,20 @@
                         <input type="text" id="{{ \App\Http\Controllers\SubscriptionFormController::HONEYPOT_FIELD }}" name="{{ \App\Http\Controllers\SubscriptionFormController::HONEYPOT_FIELD }}" tabindex="-1" autocomplete="off" />
                     </div>
 
+                    @if ($privacyPolicyUrl = \App\Models\SubscriptionForm::privacyPolicyUrl())
+                        @php
+                            $privacyLink = '<a href="'.e($privacyPolicyUrl).'" target="_blank" rel="noopener noreferrer" class="underline" data-test="privacy-policy-link">'.e(__('subscription_forms.public.privacy_policy_link')).'</a>';
+                            $privacyLabel = new \Illuminate\Support\HtmlString(__('subscription_forms.public.privacy_consent', ['link' => $privacyLink]));
+                        @endphp
+
+                        <div class="space-y-2" data-test="privacy-consent">
+                            <x-checkbox id="privacy" name="privacy" value="1" required :checked="(bool) old('privacy')" :label="$privacyLabel" />
+                            @error('privacy')
+                                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endif
+
                     <x-button type="submit" variant="primary" class="w-full" data-test="subscribe-button">{{ $form->button_label }}</x-button>
                 </form>
         @endswitch

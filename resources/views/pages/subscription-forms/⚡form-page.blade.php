@@ -197,6 +197,19 @@ new class extends Component
         </x-card>
     @endif
 
+    @if (is_null(\App\Models\SubscriptionForm::privacyPolicyUrl()))
+        <div class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300" role="alert" data-test="privacy-policy-warning">
+            <x-icon.exclamation-triangle class="mt-0.5 size-5 shrink-0" />
+            <div class="space-y-1">
+                <p class="font-semibold">{{ __('subscription_forms.privacy_warning.heading') }}</p>
+                <p>{{ __('subscription_forms.privacy_warning.body') }}</p>
+                @can(\App\Enums\Permission::SettingsView->value)
+                    <a href="{{ route('system-settings.edit') }}" class="font-medium underline" wire:navigate>{{ __('subscription_forms.privacy_warning.link') }}</a>
+                @endcan
+            </div>
+        </div>
+    @endif
+
     <form wire:submit="save" class="flex flex-col gap-6">
         <x-card :heading="__('subscription_forms.form.details')">
             <div class="flex flex-col gap-5">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\SubscriptionForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -12,6 +13,8 @@ use Illuminate\View\View;
 /**
  * The public side of the subscription forms. Every form posts to store(), the hosted ones from their own page (show()),
  * the embedded ones from other websites.
+ *
+ * While a privacy policy address is set (see SubscriptionForm::privacyPolicyUrl()), the visitor has to accept it.
  *
  * Bots are kept off by a honeypot field, which people do not see and so leave empty, and by the "subscription-forms"
  * rate limit. A filled honeypot gets the usual success answer, so a bot cannot tell it was caught.
@@ -59,14 +62,19 @@ class SubscriptionFormController extends Controller
             $input['first_name'] = $input['last_name'] = null;
         }
 
+        $requiresPrivacyConsent = ! is_null(SubscriptionForm::privacyPolicyUrl());
+        $input['privacy'] = $request->boolean('privacy');
+
         $validator = Validator::make($input, [
             'email' => ['required', 'email', 'max:255'],
+            'privacy' => $requiresPrivacyConsent ? ['accepted'] : [],
             'first_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
         ], attributes: [
             'email' => __('subscription_forms.public.email'),
             'first_name' => __('subscription_forms.public.first_name'),
             'last_name' => __('subscription_forms.public.last_name'),
+            'privacy' => __('subscriptions.privacy_policy'),
         ]);
 
         // Always back to the form's own page: the page an embedded form was posted from cannot show the errors.
@@ -76,7 +84,7 @@ class SubscriptionFormController extends Controller
                 ->withInput($request->only('email', 'first_name', 'last_name'));
         }
 
-        $subscriptionForm->subscribe($validator->validated(), $request->ip());
+        $subscriptionForm->subscribe(Arr::except($validator->validated(), 'privacy'), $request->ip());
 
         return $this->succeeded($subscriptionForm);
     }

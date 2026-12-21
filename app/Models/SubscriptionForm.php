@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ConsentSource;
+use App\Enums\SettingField;
 use App\Enums\SubscriberStatus;
 use App\Enums\SubscriptionFormType;
 use Database\Factories\SubscriptionFormFactory;
@@ -83,6 +84,17 @@ class SubscriptionForm extends Model
     public function mailingList(): BelongsTo
     {
         return $this->belongsTo(MailingList::class);
+    }
+
+    /**
+     * The privacy policy address from the system settings. While it is set, the forms ask the visitor to accept the
+     * policy; without it they have no such checkbox.
+     */
+    public static function privacyPolicyUrl(): ?string
+    {
+        $url = Setting::getValue(SettingField::SitePrivacyPolicyUrl->value);
+
+        return filled($url) ? (string) $url : null;
     }
 
     /**

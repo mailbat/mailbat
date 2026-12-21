@@ -11,6 +11,7 @@ enum SettingField: string
     case SiteName = 'site.name';
     case SiteUrl = 'site.url';
     case SiteContactEmail = 'site.contact_email';
+    case SitePrivacyPolicyUrl = 'site.privacy_policy_url';
 
     case MailHost = 'mail.host';
     case MailPort = 'mail.port';
@@ -70,7 +71,7 @@ enum SettingField: string
     {
         return match ($this) {
             self::SiteContactEmail, self::MailFromAddress => 'email',
-            self::SiteUrl => 'url',
+            self::SiteUrl, self::SitePrivacyPolicyUrl => 'url',
             self::MailPort, self::SendingPerMinute, self::SendingPerHour => 'number',
             self::MailPassword => 'password',
             self::MailEncryption => 'select',
@@ -125,7 +126,7 @@ enum SettingField: string
     {
         return match ($this) {
             self::SiteName => ['required', 'string', 'max:255'],
-            self::SiteUrl => ['nullable', 'url', 'max:255'],
+            self::SiteUrl, self::SitePrivacyPolicyUrl => ['nullable', 'url', 'max:255'],
             self::SiteContactEmail, self::MailFromAddress => ['nullable', 'email', 'max:255'],
             self::MailPort => ['nullable', 'integer', 'between:1,65535'],
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],

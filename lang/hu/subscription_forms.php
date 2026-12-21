@@ -90,10 +90,17 @@ return [
         'updated' => 'Az űrlap mentve.',
         'deleted' => 'Az űrlap törölve.',
     ],
+    'privacy_warning' => [
+        'heading' => 'Nincs beállítva adatkezelési tájékoztató linkje',
+        'body' => 'Amíg a Rendszerbeállítások → Oldal fülén nem adod meg, az űrlapon nem jelenik meg az adatkezelési tájékoztató elfogadására szolgáló jelölőnégyzet.',
+        'link' => 'Beállítás megnyitása',
+    ],
     'public' => [
         'email' => 'E-mail-cím',
         'first_name' => 'Keresztnév',
         'last_name' => 'Vezetéknév',
+        'privacy_consent' => 'Megismertem és elfogadom az :link.',
+        'privacy_policy_link' => 'adatkezelési tájékoztatót',
         'honeypot' => 'Ezt a mezőt hagyd üresen',
         'success_heading' => 'Köszönjük a feliratkozást!',
         'success' => 'Sikeresen feliratkoztál, hamarosan érkeznek a leveleink.',

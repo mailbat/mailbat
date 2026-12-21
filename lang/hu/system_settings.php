@@ -33,6 +33,7 @@ return [
             'name' => ['label' => 'Oldal neve'],
             'url' => ['label' => 'Oldal címe (URL)'],
             'contact_email' => ['label' => 'Kapcsolattartási e-mail-cím'],
+            'privacy_policy_url' => ['label' => 'Adatkezelési tájékoztató linkje', 'help' => 'A feliratkozási, megerősítő és leiratkozási oldalakon, valamint a beágyazott űrlapokon jelenik meg. Üresen hagyva nincs link.'],
         ],
         'mail' => [
             'host' => ['label' => 'SMTP szerver', 'help' => 'pl. smtp.example.com'],
