@@ -1,0 +1,76 @@
+<?php
+
+return [
+    'heading' => 'Sender domain authentication',
+    'description' => 'Gmail, Yahoo and Outlook expect SPF, DKIM and DMARC records on the sender domain of bulk senders; without them emails end up in spam or are not delivered at all. Check the DNS records of the domain, and set up the missing ones at the domain\'s DNS provider.',
+    'no_sender' => 'Enter the sender email address above first: the check is run on the domain of that address.',
+    'dkim_selector' => 'DKIM selector (optional)',
+    'dkim_selector_placeholder' => 'If left empty, the common ones are tried, e.g. s1, k1, google',
+    'check' => 'Check :domain',
+    'checking' => 'Checking…',
+    'timed_out' => 'The check could not be completed: the DNS lookups responded too slowly. Try again later, or look at the record in your DNS provider\'s interface.',
+    'statuses' => [
+        'ok' => 'OK',
+        'warning' => 'Warning',
+        'missing' => 'Missing',
+    ],
+    'checks' => [
+        'spf' => [
+            'ok' => 'An SPF record exists. Make sure your sending provider is listed in it (include).',
+            'missing' => 'There is no SPF record: receiving servers cannot tell which servers may send on behalf of the domain.',
+            'multiple' => 'There are several SPF records. There can be only one, otherwise none of them is valid: merge them into one.',
+            'allows_everyone' => 'The “+all” ending of the SPF record allows anyone to send. Use a “~all” or “-all” ending.',
+        ],
+        'dkim' => [
+            'ok' => 'A DKIM key exists for the selector “:selector”.',
+            'cname' => 'The DKIM record of the selector “:selector” points to your provider\'s key (CNAME).',
+            'revoked' => 'The key of the selector “:selector” is empty, which means it has been revoked.',
+            'missing' => 'There is no DKIM key for the selector “:selector”.',
+            'not_found_common' => 'No DKIM key was found with the common selectors. Enter the selector your sending provider gave you (the record name has the form “selector._domainkey”).',
+        ],
+        'dmarc' => [
+            'ok' => 'A DMARC record exists, with the policy “:policy”.',
+            'monitoring' => 'A DMARC record exists in monitoring mode (p=none). This meets the minimum; once the reports show that all your emails are authenticated, tighten it to “quarantine”, then “reject”.',
+            'missing' => 'There is no DMARC record on the _dmarc subdomain.',
+            'multiple' => 'There are several DMARC records. There can be only one, otherwise none of them is valid.',
+            'no_policy' => 'The DMARC record has no valid policy (p=none, quarantine or reject).',
+        ],
+    ],
+    'guide' => [
+        'type' => 'Type',
+        'name' => 'Name',
+        'value' => 'Value',
+        'dns_delay' => 'DNS changes can take effect within a few minutes, but may take up to 24–48 hours. If your provider gives you its own Return-Path / MAIL FROM subdomain (e.g. bounce.domain), set up the records it asks for as well.',
+        'spf' => [
+            'heading' => 'SPF – which servers may send on behalf of the domain',
+            'what' => 'A TXT record on the domain that lists the servers allowed to send. If you already have an SPF record (e.g. for company email), do not add a new one: extend the existing one with your provider\'s include.',
+            'type' => 'TXT',
+            'name' => ':domain (or @)',
+            'value' => 'v=spf1 include:<provider> ~all',
+            'includes' => [
+                'Amazon SES' => 'include:amazonses.com',
+                'Postmark' => 'include:spf.mtasv.net',
+                'Mailgun' => 'include:mailgun.org',
+                'SendGrid' => 'include:sendgrid.net',
+                'Google Workspace' => 'include:_spf.google.com',
+            ],
+            'notes' => 'A record can have at most 10 DNS lookups (includes). “~all” marks senders that are not allowed as suspicious, “-all” as to be rejected.',
+        ],
+        'dkim' => [
+            'heading' => 'DKIM – the digital signature of the emails',
+            'what' => 'The sending provider signs the emails, and the public key is in the domain\'s DNS. Your provider gives you the record (or records) when you authenticate the domain; copy exactly those.',
+            'type' => 'TXT or CNAME (depending on the provider)',
+            'name' => '<selector>._domainkey.:domain',
+            'value' => 'v=DKIM1; k=rsa; p=<public key> – or a CNAME to the provider\'s key',
+            'notes' => 'Amazon SES: three CNAMEs (Easy DKIM); Postmark: one TXT (“…pm._domainkey”); Mailgun: one TXT (e.g. “k1._domainkey”); SendGrid: two CNAMEs (“s1” and “s2”).',
+        ],
+        'dmarc' => [
+            'heading' => 'DMARC – what happens to unauthenticated emails',
+            'what' => 'Tells receiving servers what to do with emails sent on behalf of the domain that fail the SPF and DKIM checks, and where to send reports about them.',
+            'type' => 'TXT',
+            'name' => '_dmarc.:domain',
+            'value' => 'v=DMARC1; p=none; rua=mailto:dmarc@:domain',
+            'notes' => 'Start with “p=none”, watch the reports for a few weeks, then tighten to “p=quarantine” and finally “p=reject”. DMARC passes if the domain of SPF or DKIM matches the sender\'s domain.',
+        ],
+    ],
+];

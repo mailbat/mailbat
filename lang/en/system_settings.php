@@ -1,0 +1,89 @@
+<?php
+
+return [
+    'meta' => [
+        'title' => 'System settings',
+    ],
+    'heading' => 'System settings',
+    'subheading' => 'Settings that apply to the application as a whole.',
+    'groups' => [
+        'site' => [
+            'label' => 'Site',
+            'description' => 'The basic details of the site.',
+        ],
+        'mail' => [
+            'label' => 'Mail',
+            'description' => 'The details of the SMTP server used to send emails.',
+        ],
+        'footer' => [
+            'label' => 'Footer',
+            'description' => 'The sender\'s company details and postal address, shown at the bottom of every campaign email next to the unsubscribe link. For commercial email, the law (GDPR, CAN-SPAM) requires the sender to be identified and a postal address to be given. If left empty, nothing is shown.',
+        ],
+        'sending' => [
+            'label' => 'Sending',
+            'description' => 'An upper limit on the sending speed of campaign emails, so that your mail provider does not block you on a large send. If left empty, there is no limit. Emails over the limit are not lost: they go out in the following minutes, the longest overdue first.',
+        ],
+        'bounces' => [
+            'label' => 'Bounces',
+            'description' => 'Mailgun and SendGrid sign their notifications; if you enter their key, only signed notifications are accepted. Without it, the secret token of the webhook address protects it.',
+        ],
+    ],
+    'fields' => [
+        'site' => [
+            'name' => ['label' => 'Site name'],
+            'url' => ['label' => 'Site address (URL)'],
+            'contact_email' => ['label' => 'Contact email address'],
+            'privacy_policy_url' => ['label' => 'Privacy policy link', 'help' => 'Shown on the subscription, confirmation and unsubscribe pages, and on embedded forms. If left empty, there is no link.'],
+        ],
+        'mail' => [
+            'host' => ['label' => 'SMTP server', 'help' => 'e.g. smtp.example.com'],
+            'port' => ['label' => 'Port'],
+            'encryption' => ['label' => 'Encryption'],
+            'username' => ['label' => 'Username'],
+            'password' => ['label' => 'Password'],
+            'from_address' => ['label' => 'Sender email address'],
+            'from_name' => ['label' => 'Sender name'],
+        ],
+        'footer' => [
+            'company_name' => ['label' => 'Company name', 'help' => 'e.g. Example Ltd.'],
+            'address' => ['label' => 'Postal address', 'help' => 'You can use several lines, e.g. postal code and city, then street and number.'],
+            'details' => ['label' => 'Further company details', 'help' => 'e.g. registration number, tax number, registered office. Shown line by line.'],
+        ],
+        'sending' => [
+            'per_minute' => ['label' => 'At most this many emails per minute', 'help' => 'e.g. 60'],
+            'per_hour' => ['label' => 'At most this many emails per hour', 'help' => 'Based on your provider\'s hourly or daily limit, e.g. 1000'],
+        ],
+        'bounces' => [
+            'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
+            'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (the public key).'],
+        ],
+    ],
+    'options' => [
+        'none' => 'None',
+    ],
+    'secret' => [
+        'placeholder_set' => 'Set – leave empty to keep it unchanged',
+        'placeholder_unset' => 'Not set',
+        'clear' => 'Delete',
+        'cleared' => 'Deleted on save',
+        'undo' => 'Cancel',
+    ],
+    'test_mail' => [
+        'heading' => 'Test email',
+        'description' => 'Send a test email to check the mail settings. The email goes out with the saved settings, so save your changes first.',
+        'recipient' => 'Recipient',
+        'send' => 'Send test email',
+        'sending' => 'Sending…',
+        'sent' => 'The test email was sent to :email',
+        'failed' => 'The email could not be sent: :error',
+        'mail' => [
+            'subject' => 'Test email – :site',
+            'heading' => 'Sending email works!',
+            'body' => 'This email was sent from the system settings of :site to check the mail settings. If you received it, everything is fine.',
+            'details' => 'Sent by: :user, :time',
+        ],
+    ],
+    'save' => 'Save',
+    'saved' => 'The settings were saved.',
+    'read_only' => 'You can only view the settings; you do not have permission to change them.',
+];

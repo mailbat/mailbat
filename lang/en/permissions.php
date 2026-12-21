@@ -1,0 +1,21 @@
+<?php
+
+return [
+    'groups' => [
+        'subscribers' => 'Subscribers',
+        'lists' => 'Lists',
+        'forms' => 'Subscription forms',
+        'campaigns' => 'Campaigns',
+        'users' => 'Users',
+        'roles' => 'Roles',
+        'settings' => 'System settings',
+    ],
+    'actions' => [
+        'view' => 'View',
+        'create' => 'Create',
+        'update' => 'Edit',
+        'delete' => 'Delete',
+        'send' => 'Start and pause',
+        'export' => 'Export',
+    ],
+];
