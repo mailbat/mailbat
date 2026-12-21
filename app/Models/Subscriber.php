@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\BounceType;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\SubscriberStatus;
+use App\Observers\SubscriberObserver;
 use Database\Factories\SubscriberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -40,6 +42,7 @@ use Illuminate\Support\Facades\URL;
  * @property-read Collection<int, BounceEvent> $bounceEvents
  */
 #[Fillable(['first_name', 'last_name', 'email', 'status', 'attributes'])]
+#[ObservedBy(SubscriberObserver::class)]
 class Subscriber extends Model
 {
     /** @use HasFactory<SubscriberFactory> */

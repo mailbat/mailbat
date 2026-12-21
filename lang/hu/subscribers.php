@@ -59,11 +59,17 @@ return [
         'no_attributes' => 'Még nincs egyéb adat.',
         'save' => 'Mentés',
     ],
+    'data_export' => [
+        'heading' => 'Személyes adatok',
+        'description' => 'A feliratkozó kérésére letölthető minden róla tárolt adat (adatok, listák, hozzájárulás, kapott levelek, nyitások, kattintások, visszapattanások) JSON fájlban. Az adatok végleges törlése a Feliratkozó törlése gombbal kérhető.',
+        'button' => 'Adatok letöltése',
+        'file_name' => 'Feliratkozó adatai',
+    ],
     'delete' => [
         'button' => 'Törlés',
         'form_button' => 'Feliratkozó törlése',
         'heading' => 'Feliratkozó törlése',
-        'message' => 'Biztosan törlöd a(z) :email feliratkozót? A törlés nem vonható vissza.',
+        'message' => 'Biztosan törlöd a(z) :email feliratkozót? A törlés nem vonható vissza: a listatagságai, a hozzájárulás naplója, a kampányokban kapott levelei, a nyitás- és kattintáskövetési adatai, valamint a címre érkezett visszapattanások is törlődnek.',
         'confirm' => 'Törlés',
     ],
     'messages' => [

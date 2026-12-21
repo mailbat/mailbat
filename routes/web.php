@@ -5,6 +5,7 @@ use App\Http\Controllers\BounceWebhookController;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
 use App\Http\Controllers\InvitationController;
+use App\Http\Controllers\SubscriberDataExportController;
 use App\Http\Controllers\SubscriberExportController;
 use App\Http\Controllers\SubscriptionConfirmationController;
 use App\Http\Controllers\SubscriptionFormController;
@@ -63,6 +64,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/subscribers', 'pages::subscribers.index-page')->name('subscribers.index')
         ->can(Permission::SubscribersView->value);
     Route::get('/subscribers/export', [SubscriberExportController::class, 'subscribers'])->name('subscribers.export')
+        ->can(Permission::SubscribersExport->value);
+    Route::get('/subscribers/{subscriber:uuid}/data', SubscriberDataExportController::class)->name('subscribers.data-export')
         ->can(Permission::SubscribersExport->value);
     Route::livewire('/subscribers/import', 'pages::subscribers.import-page')->name('subscribers.import')
         ->can(Permission::SubscribersCreate->value);

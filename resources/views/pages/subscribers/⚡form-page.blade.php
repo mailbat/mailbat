@@ -404,6 +404,14 @@ new class extends Component
         </x-card>
     @endif
 
+    @if ($subscriber && auth()->user()->can(\App\Enums\Permission::SubscribersExport->value))
+        <x-card icon="arrow-down-tray" :heading="__('subscribers.data_export.heading')" :description="__('subscribers.data_export.description')" data-test="data-export-card">
+            <x-button :href="route('subscribers.data-export', $subscriber)" icon="arrow-down-tray" data-test="data-export-button">
+                {{ __('subscribers.data_export.button') }}
+            </x-button>
+        </x-card>
+    @endif
+
     @if ($subscriber && auth()->user()->can(\App\Enums\Permission::SubscribersDelete->value))
         <x-modal.confirm
             name="delete-subscriber"
