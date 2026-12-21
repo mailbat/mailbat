@@ -57,6 +57,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::CampaignsCreate->value);
     Route::livewire('/campaigns/{campaign:uuid}', 'pages::campaigns.sequence-page')->name('campaigns.show')
         ->can(Permission::CampaignsView->value);
+    Route::livewire('/campaigns/{campaign:uuid}/emails/{email}', 'pages::campaigns.email-editor-page')->name('campaigns.emails.edit')
+        ->whereNumber('email')
+        ->can(Permission::CampaignsView->value);
     Route::livewire('/campaigns/{campaign:uuid}/stats', 'pages::campaigns.stats-page')->name('campaigns.stats')
         ->can(Permission::CampaignsView->value);
     Route::livewire('/campaigns/{campaign:uuid}/edit', 'pages::campaigns.form-page')->name('campaigns.edit')

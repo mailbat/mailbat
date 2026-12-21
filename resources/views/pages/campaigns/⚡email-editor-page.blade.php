@@ -1,0 +1,619 @@
+<?php
+
+use App\Enums\EmailBlockType;
+use App\Enums\EmailFormat;
+use App\Enums\Permission;
+use App\Mail\CampaignMail;
+use App\Mail\EmailContent;
+use App\Models\Campaign;
+use App\Models\CampaignEmail;
+use Flux\Flux;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Laravel\Head\Facades\Head;
+use Livewire\Attributes\Computed;
+use Livewire\Component;
+
+new class extends Component
+{
+    /**
+     * The prefix of the palette items: dropping one into the canvas adds a block of its kind.
+     */
+    public const string NEW_BLOCK_PREFIX = 'new:';
+
+    public Campaign $campaign;
+
+    public CampaignEmail $email;
+
+    public string $subject = '';
+
+    public string $format = EmailFormat::Markdown->value;
+
+    /**
+     * The written content (Markdown, HTML or plain text). Kept while the blocks are edited, and the other way round.
+     */
+    public string $body = '';
+
+    /**
+     * The blocks of the drag and drop editor, each with an id of its own besides its type and settings.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public array $blocks = [];
+
+    public function mount(Campaign $campaign, CampaignEmail $email): void
+    {
+        abort_unless($email->campaign_id === $campaign->id, 404);
+
+        $this->campaign = $campaign;
+        $this->email = $email;
+        $this->fillFromEmail();
+
+        Head::title($email->subject.' – '.$campaign->name);
+    }
+
+    /**
+     * Whether the current user may change the email, and the campaign still lets it be changed.
+     */
+    #[Computed]
+    public function isEditable(): bool
+    {
+        return (bool) auth()->user()?->can(Permission::CampaignsUpdate->value)
+            && $this->campaign->hasEditableSequence()
+            && ! $this->campaign->isEmailLocked($this->email);
+    }
+
+    /**
+     * Why the email cannot be changed, if it cannot be.
+     */
+    #[Computed]
+    public function lockReason(): ?string
+    {
+        return match (true) {
+            ! auth()->user()?->can(Permission::CampaignsUpdate->value) => __('campaigns.editor.read_only'),
+            ! $this->campaign->hasEditableSequence() => __('campaigns.messages.sequence_locked'),
+            $this->campaign->isEmailLocked($this->email) => __('campaigns.editor.sent_locked'),
+            default => null,
+        };
+    }
+
+    /**
+     * Whether the editor holds changes that are not saved yet.
+     */
+    #[Computed]
+    public function isDirty(): bool
+    {
+        return $this->subject !== $this->email->subject
+            || $this->format !== $this->email->format->value
+            || $this->body !== $this->email->body
+            || $this->blocks !== $this->storedBlocks();
+    }
+
+    /**
+     * The email as it would be sent now, rendered without tracking: HTML for the preview frame.
+     */
+    #[Computed]
+    public function previewDocument(): string
+    {
+        $draft = $this->draftEmail();
+
+        try {
+            $rendered = CampaignMail::preview($draft)->render();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return '<p style="font-family: sans-serif; color: #b91c1c;">'.e(__('campaigns.editor.preview_failed')).'</p>';
+        }
+
+        if ($draft->format === EmailFormat::Text) {
+            return '<pre style="margin: 0; padding: 24px; white-space: pre-wrap; font: 14px/1.6 ui-monospace, Menlo, monospace; color: #18181b;">'.e($rendered).'</pre>';
+        }
+
+        return $rendered;
+    }
+
+    public function setFormat(string $format): void
+    {
+        if (! $this->isEditable || is_null($newFormat = EmailFormat::tryFrom($format))) {
+            return;
+        }
+
+        $oldFormat = EmailFormat::from($this->format);
+
+        // Start the new editor from what was written in the old one, if the new one is still empty.
+        if ($newFormat === EmailFormat::Blocks && $this->blocks === [] && in_array($oldFormat, [EmailFormat::Markdown, EmailFormat::Text], true) && trim($this->body) !== '') {
+            $this->blocks = [$this->newBlock(EmailBlockType::Text, ['text' => trim($this->body)])];
+        } elseif ($newFormat === EmailFormat::Html && trim($this->body) === '' && $oldFormat === EmailFormat::Blocks && $this->blocks !== []) {
+            $this->body = (new EmailContent($this->draftEmail()))->html();
+        }
+
+        $this->format = $newFormat->value;
+        $this->resetValidation();
+    }
+
+    /**
+     * Add a block of the given kind, at the given zero-based place or at the end.
+     */
+    public function addBlock(string $type, ?int $position = null): void
+    {
+        $blockType = EmailBlockType::tryFrom($type);
+
+        if (! $this->isEditable || is_null($blockType)) {
+            return;
+        }
+
+        $position = is_null($position) ? count($this->blocks) : max(0, min($position, count($this->blocks)));
+
+        array_splice($this->blocks, $position, 0, [$this->newBlock($blockType)]);
+    }
+
+    /**
+     * Handle a drop in the canvas (wire:sort): a palette item adds a new block there, a block is moved there.
+     */
+    public function sortBlock(string $id, int $position): void
+    {
+        if (str_starts_with($id, self::NEW_BLOCK_PREFIX)) {
+            $this->addBlock(Str::after($id, self::NEW_BLOCK_PREFIX), $position);
+
+            return;
+        }
+
+        $index = $this->blockIndex($id);
+
+        if (! $this->isEditable || is_null($index)) {
+            return;
+        }
+
+        $block = $this->blocks[$index];
+        array_splice($this->blocks, $index, 1);
+        array_splice($this->blocks, max(0, min($position, count($this->blocks))), 0, [$block]);
+    }
+
+    /**
+     * A drop in the palette changes nothing; the render puts its items back.
+     */
+    public function dropInPalette(): void {}
+
+    /**
+     * Move a block one place up (-1) or down (1), for those who do not drag.
+     */
+    public function moveBlock(string $id, int $direction): void
+    {
+        $index = $this->blockIndex($id);
+
+        if (! is_null($index)) {
+            $this->sortBlock($id, $index + ($direction < 0 ? -1 : 1));
+        }
+    }
+
+    public function duplicateBlock(string $id): void
+    {
+        $index = $this->blockIndex($id);
+
+        if (! $this->isEditable || is_null($index)) {
+            return;
+        }
+
+        array_splice($this->blocks, $index + 1, 0, [[...$this->blocks[$index], 'id' => $this->newBlockId()]]);
+    }
+
+    public function removeBlock(string $id): void
+    {
+        $index = $this->blockIndex($id);
+
+        if (! $this->isEditable || is_null($index)) {
+            return;
+        }
+
+        array_splice($this->blocks, $index, 1);
+        $this->resetValidation();
+    }
+
+    public function save(): void
+    {
+        $this->authorize(Permission::CampaignsUpdate->value);
+
+        if (! $this->isEditable) {
+            Flux::toast(variant: 'danger', text: $this->lockReason);
+
+            return;
+        }
+
+        $this->subject = trim($this->subject);
+        $format = EmailFormat::tryFrom($this->format) ?? EmailFormat::Markdown;
+
+        $rules = [
+            'subject' => ['required', 'string', 'max:255'],
+            'format' => ['required', Rule::enum(EmailFormat::class)],
+        ];
+        $attributes = [
+            'subject' => __('campaigns.email.subject'),
+            'body' => __('campaigns.email.body'),
+            'blocks' => __('campaigns.editor.blocks'),
+        ];
+
+        if ($format->isWritten()) {
+            $rules['body'] = ['required', 'string', 'max:200000'];
+        } else {
+            $rules['blocks'] = ['required', 'array', 'max:100'];
+
+            foreach ($this->blocks as $index => $block) {
+                $rules["blocks.$index.type"] = ['required', Rule::enum(EmailBlockType::class)];
+
+                foreach (EmailBlockType::tryFrom((string) ($block['type'] ?? ''))?->rules() ?? [] as $setting => $settingRules) {
+                    $rules["blocks.$index.$setting"] = $settingRules;
+                    $attributes["blocks.$index.$setting"] = __('campaigns.blocks.fields.'.$setting);
+                }
+            }
+        }
+
+        $this->validate($rules, attributes: $attributes);
+
+        $this->email->update([
+            'subject' => $this->subject,
+            'format' => $format,
+            'body' => $this->body,
+            'blocks' => $this->blocks === [] ? null : $this->normalizedBlocks(),
+        ]);
+
+        $this->fillFromEmail();
+
+        Flux::toast(variant: 'success', text: __('campaigns.messages.email_updated'));
+    }
+
+    private function fillFromEmail(): void
+    {
+        $this->subject = $this->email->subject;
+        $this->format = $this->email->format->value;
+        $this->body = $this->email->body;
+        $this->blocks = $this->storedBlocks();
+
+        unset($this->isDirty);
+    }
+
+    /**
+     * The saved blocks, each with an id for the editor.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function storedBlocks(): array
+    {
+        return array_values(array_map(
+            fn (array $block, int $index): array => ['id' => $block['id'] ?? 'b'.$index, ...$block],
+            $this->email->blocks ?? [],
+            array_keys($this->email->blocks ?? []),
+        ));
+    }
+
+    /**
+     * The blocks as validation let them through, with only their own settings, numbers as numbers and text trimmed.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function normalizedBlocks(): array
+    {
+        return array_map(function (array $block): array {
+            $type = EmailBlockType::from($block['type']);
+            $block = array_intersect_key($block, array_flip(['id', 'type', ...array_keys($type->defaults())]));
+
+            foreach (['level', 'height'] as $number) {
+                if (array_key_exists($number, $block)) {
+                    $block[$number] = (int) $block[$number];
+                }
+            }
+
+            return array_map(fn (mixed $value): mixed => is_string($value) ? trim($value) : $value, $block);
+        }, $this->blocks);
+    }
+
+    /**
+     * An unsaved copy of the email with the editor's content, to render.
+     */
+    private function draftEmail(): CampaignEmail
+    {
+        $draft = $this->email->replicate();
+        $draft->id = $this->email->id;
+        $draft->subject = $this->subject;
+        $draft->format = EmailFormat::tryFrom($this->format) ?? EmailFormat::Markdown;
+        $draft->body = $this->body;
+        $draft->blocks = $this->blocks;
+
+        return $draft;
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private function newBlock(EmailBlockType $type, array $settings = []): array
+    {
+        return ['id' => $this->newBlockId(), 'type' => $type->value, ...$type->defaults(), ...$settings];
+    }
+
+    private function newBlockId(): string
+    {
+        return 'b'.Str::lower(Str::random(10));
+    }
+
+    private function blockIndex(string $id): ?int
+    {
+        foreach ($this->blocks as $index => $block) {
+            if (($block['id'] ?? null) === $id) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+};
+?>
+
+@php
+    $textareaClasses = 'block w-full rounded-lg border border-neutral-200 bg-transparent px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-100 dark:placeholder:text-neutral-600';
+    $fieldClasses = 'block w-full rounded-lg border border-neutral-200 bg-transparent px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-100 dark:placeholder:text-neutral-600';
+    $labelClasses = 'mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400';
+    $currentFormat = \App\Enums\EmailFormat::tryFrom($format) ?? \App\Enums\EmailFormat::Markdown;
+    $editable = $this->isEditable;
+@endphp
+
+<div class="flex flex-col gap-6">
+    <div>
+        <a href="{{ route('campaigns.show', $campaign) }}" wire:navigate class="inline-flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100">
+            <x-icon.arrow-left class="size-4" />
+            {{ __('campaigns.stats.back') }}
+        </a>
+
+        <div class="mt-4 flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0">
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $campaign->name }}</p>
+                <h1 class="truncate text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ __('campaigns.editor.heading') }}</h1>
+            </div>
+
+            @if ($editable)
+                <div class="flex items-center gap-3">
+                    @if ($this->isDirty)
+                        <span class="text-sm text-amber-600 dark:text-amber-400" data-test="unsaved-changes">{{ __('campaigns.editor.unsaved') }}</span>
+                    @endif
+                    <x-button variant="primary" icon="check" wire:click="save" wire:loading.attr="disabled" wire:target="save">
+                        {{ __('campaigns.email.save') }}
+                    </x-button>
+                </div>
+            @endif
+        </div>
+
+        @if ($this->lockReason)
+            <div class="mt-4 flex items-start gap-3 rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300" data-test="editor-locked">
+                <x-icon.lock-closed class="mt-0.5 size-4 shrink-0" />
+                <p>{{ $this->lockReason }}</p>
+            </div>
+        @endif
+    </div>
+
+    <div class="grid items-start gap-6 xl:grid-cols-2">
+        {{-- Editor --}}
+        <div class="flex min-w-0 flex-col gap-6">
+            <x-card>
+                <div class="flex flex-col gap-5">
+                    <div class="space-y-2">
+                        <x-input name="subject" wire:model.live.debounce.500ms="subject" :label="__('campaigns.email.subject')" :placeholder="__('campaigns.email.subject_placeholder')" :disabled="! $editable" required />
+                        @error('subject')
+                            <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <p class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.editor.format') }}</p>
+                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="{{ __('campaigns.editor.format') }}">
+                            @foreach (\App\Enums\EmailFormat::cases() as $formatOption)
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked="{{ $currentFormat === $formatOption ? 'true' : 'false' }}"
+                                    wire:key="format-{{ $formatOption->value }}"
+                                    wire:click="setFormat('{{ $formatOption->value }}')"
+                                    @disabled(! $editable)
+                                    @class([
+                                        'cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed',
+                                        'border-accent bg-accent/10 text-accent-content' => $currentFormat === $formatOption,
+                                        'border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800' => $currentFormat !== $formatOption,
+                                    ])
+                                >
+                                    {{ $formatOption->label() }}
+                                </button>
+                            @endforeach
+                        </div>
+                        <p class="mt-2 text-xs text-neutral-500 dark:text-neutral-400">{{ $currentFormat->description() }}</p>
+                    </div>
+                </div>
+            </x-card>
+
+            @if ($currentFormat->isWritten())
+                <x-card>
+                    <label for="body" class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.email.body') }}</label>
+                    <textarea
+                        id="body"
+                        name="body"
+                        rows="22"
+                        spellcheck="{{ $currentFormat === \App\Enums\EmailFormat::Html ? 'false' : 'true' }}"
+                        wire:model.live.debounce.600ms="body"
+                        placeholder="{{ __('campaigns.editor.placeholders.'.$currentFormat->value) }}"
+                        @disabled(! $editable)
+                        @class([$textareaClasses, 'font-mono' => $currentFormat !== \App\Enums\EmailFormat::Text])
+                    ></textarea>
+                    @error('body')
+                        <p class="mt-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </x-card>
+            @else
+                {{-- Palette: drag an item into the canvas, or click it to add it at the end --}}
+                @if ($editable)
+                    <x-card :heading="__('campaigns.blocks.palette')" :description="__('campaigns.blocks.palette_help')">
+                        <div class="flex flex-wrap gap-2" wire:sort="dropInPalette" wire:sort:group="email-blocks" data-test="block-palette">
+                            @foreach (\App\Enums\EmailBlockType::cases() as $blockType)
+                                <div wire:key="palette-{{ $blockType->value }}" wire:sort:item="{{ $this::NEW_BLOCK_PREFIX.$blockType->value }}">
+                                    <button
+                                        type="button"
+                                        wire:sort:handle
+                                        wire:click="addBlock('{{ $blockType->value }}')"
+                                        class="inline-flex cursor-grab items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-700 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent-content active:cursor-grabbing dark:border-neutral-700 dark:text-neutral-300"
+                                    >
+                                        <x-icon :name="$blockType->icon()" class="size-4" />
+                                        {{ $blockType->label() }}
+                                    </button>
+                                </div>
+                            @endforeach
+                        </div>
+                    </x-card>
+                @endif
+
+                {{-- Canvas --}}
+                <div
+                    class="flex min-h-40 flex-col gap-3 rounded-xl border-2 border-dashed border-neutral-200 p-3 dark:border-neutral-800"
+                    @if ($editable) wire:sort="sortBlock" wire:sort:group="email-blocks" @endif
+                    data-test="block-canvas"
+                >
+                    @forelse ($blocks as $index => $block)
+                        @php
+                            $blockType = \App\Enums\EmailBlockType::tryFrom($block['type'] ?? '') ?? \App\Enums\EmailBlockType::Text;
+                            $field = "blocks.$index";
+                        @endphp
+                        <div wire:key="block-{{ $block['id'] }}" wire:sort:item="{{ $block['id'] }}" class="rounded-lg border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
+                            <div class="flex items-center gap-2 border-b border-neutral-100 px-3 py-2 dark:border-neutral-800">
+                                @if ($editable)
+                                    <span wire:sort:handle class="cursor-grab p-1 text-neutral-400 active:cursor-grabbing" title="{{ __('campaigns.blocks.drag') }}">
+                                        <x-icon.bars-2 class="size-4" />
+                                    </span>
+                                @endif
+                                <x-icon :name="$blockType->icon()" class="size-4 text-neutral-500" />
+                                <span class="flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $blockType->label() }}</span>
+
+                                @if ($editable)
+                                    <div class="flex items-center gap-0.5" wire:sort:ignore>
+                                        <x-button size="sm" variant="ghost" icon="chevron-up" wire:click="moveBlock('{{ $block['id'] }}', -1)" :disabled="$loop->first" :aria-label="__('campaigns.timeline.move_up')" :title="__('campaigns.timeline.move_up')" />
+                                        <x-button size="sm" variant="ghost" icon="chevron-down" wire:click="moveBlock('{{ $block['id'] }}', 1)" :disabled="$loop->last" :aria-label="__('campaigns.timeline.move_down')" :title="__('campaigns.timeline.move_down')" />
+                                        <x-button size="sm" variant="ghost" icon="document-duplicate" wire:click="duplicateBlock('{{ $block['id'] }}')" :aria-label="__('campaigns.blocks.duplicate')" :title="__('campaigns.blocks.duplicate')" />
+                                        <x-button size="sm" variant="ghost" icon="trash" class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!" wire:click="removeBlock('{{ $block['id'] }}')" :aria-label="__('campaigns.blocks.remove')" :title="__('campaigns.blocks.remove')" />
+                                    </div>
+                                @endif
+                            </div>
+
+                            @if ($blockType !== \App\Enums\EmailBlockType::Divider)
+                                <div class="grid gap-3 p-3 sm:grid-cols-6" wire:sort:ignore>
+                                    @switch ($blockType)
+                                        @case (\App\Enums\EmailBlockType::Heading)
+                                            <div class="sm:col-span-6">
+                                                <label for="{{ $field }}.text" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.text') }}</label>
+                                                <input id="{{ $field }}.text" type="text" wire:model.live.debounce.500ms="{{ $field }}.text" class="{{ $fieldClasses }}" @disabled(! $editable)>
+                                            </div>
+                                            <div class="sm:col-span-3">
+                                                <label for="{{ $field }}.level" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.level') }}</label>
+                                                <select id="{{ $field }}.level" wire:model.live="{{ $field }}.level" class="{{ $fieldClasses }}" @disabled(! $editable)>
+                                                    <option value="1">{{ __('campaigns.blocks.levels.1') }}</option>
+                                                    <option value="2">{{ __('campaigns.blocks.levels.2') }}</option>
+                                                </select>
+                                            </div>
+                                            @break
+                                        @case (\App\Enums\EmailBlockType::Text)
+                                            <div class="sm:col-span-6">
+                                                <label for="{{ $field }}.text" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.text') }}</label>
+                                                <textarea id="{{ $field }}.text" rows="4" wire:model.live.debounce.600ms="{{ $field }}.text" class="{{ $fieldClasses }}" @disabled(! $editable)></textarea>
+                                                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.blocks.text_help') }}</p>
+                                            </div>
+                                            @break
+                                        @case (\App\Enums\EmailBlockType::Button)
+                                            <div class="sm:col-span-3">
+                                                <label for="{{ $field }}.label" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.label') }}</label>
+                                                <input id="{{ $field }}.label" type="text" wire:model.live.debounce.500ms="{{ $field }}.label" class="{{ $fieldClasses }}" @disabled(! $editable)>
+                                            </div>
+                                            <div class="sm:col-span-3">
+                                                <label for="{{ $field }}.url" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.url') }}</label>
+                                                <input id="{{ $field }}.url" type="url" wire:model.live.debounce.500ms="{{ $field }}.url" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
+                                            </div>
+                                            @break
+                                        @case (\App\Enums\EmailBlockType::Image)
+                                            <div class="sm:col-span-6">
+                                                <label for="{{ $field }}.src" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.src') }}</label>
+                                                <input id="{{ $field }}.src" type="url" wire:model.live.debounce.500ms="{{ $field }}.src" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
+                                            </div>
+                                            <div class="sm:col-span-3">
+                                                <label for="{{ $field }}.alt" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.alt') }}</label>
+                                                <input id="{{ $field }}.alt" type="text" wire:model.live.debounce.500ms="{{ $field }}.alt" class="{{ $fieldClasses }}" @disabled(! $editable)>
+                                            </div>
+                                            <div class="sm:col-span-3">
+                                                <label for="{{ $field }}.url" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.image_url') }}</label>
+                                                <input id="{{ $field }}.url" type="url" wire:model.live.debounce.500ms="{{ $field }}.url" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
+                                            </div>
+                                            @break
+                                        @case (\App\Enums\EmailBlockType::Spacer)
+                                            <div class="sm:col-span-3">
+                                                <label for="{{ $field }}.height" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.height') }}</label>
+                                                <input id="{{ $field }}.height" type="number" min="8" max="120" step="4" wire:model.live.debounce.500ms="{{ $field }}.height" class="{{ $fieldClasses }}" @disabled(! $editable)>
+                                            </div>
+                                            @break
+                                    @endswitch
+
+                                    @if (array_key_exists('align', $block))
+                                        <div class="sm:col-span-3">
+                                            <label for="{{ $field }}.align" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.align') }}</label>
+                                            <select id="{{ $field }}.align" wire:model.live="{{ $field }}.align" class="{{ $fieldClasses }}" @disabled(! $editable)>
+                                                @foreach (\App\Enums\EmailBlockType::ALIGNMENTS as $alignment)
+                                                    <option value="{{ $alignment }}">{{ __('campaigns.blocks.alignments.'.$alignment) }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    @endif
+
+                                    @foreach (array_keys($blockType->rules()) as $setting)
+                                        @error("$field.$setting")
+                                            <p class="text-sm text-red-600 sm:col-span-6 dark:text-red-400">{{ $message }}</p>
+                                        @enderror
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="flex flex-1 flex-col items-center justify-center gap-1 py-10 text-center" wire:key="canvas-empty">
+                            <x-icon.squares-plus class="size-6 text-neutral-400" />
+                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.blocks.empty') }}</p>
+                        </div>
+                    @endforelse
+                </div>
+
+                @error('blocks')
+                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            @endif
+        </div>
+
+        {{-- Preview --}}
+        <div class="min-w-0 xl:sticky xl:top-6" x-data="{ mobile: false }">
+            <x-card icon="eye" :heading="__('campaigns.editor.preview')" flush>
+                <x-slot:actions>
+                    <div class="flex items-center gap-1">
+                        <x-button size="sm" variant="ghost" icon="computer-desktop" x-on:click="mobile = false" x-bind:class="! mobile && 'bg-neutral-100 dark:bg-neutral-800'" :aria-label="__('campaigns.editor.desktop')" :title="__('campaigns.editor.desktop')" />
+                        <x-button size="sm" variant="ghost" icon="device-phone-mobile" x-on:click="mobile = true" x-bind:class="mobile && 'bg-neutral-100 dark:bg-neutral-800'" :aria-label="__('campaigns.editor.mobile')" :title="__('campaigns.editor.mobile')" />
+                    </div>
+                </x-slot:actions>
+
+                <div class="border-b border-neutral-200 px-5 py-3 text-sm dark:border-neutral-800">
+                    <span class="text-neutral-500 dark:text-neutral-400">{{ __('campaigns.email.subject') }}:</span>
+                    <span class="font-medium text-neutral-900 dark:text-neutral-100" data-test="preview-subject">{{ $subject !== '' ? $subject : '–' }}</span>
+                </div>
+
+                <div class="flex justify-center bg-neutral-100 p-4 dark:bg-neutral-950">
+                    <iframe
+                        title="{{ __('campaigns.editor.preview') }}"
+                        sandbox=""
+                        srcdoc="{{ $this->previewDocument }}"
+                        class="h-[70vh] w-full rounded-md bg-white shadow-sm transition-[max-width]"
+                        x-bind:style="mobile ? 'max-width: 375px' : 'max-width: 100%'"
+                    ></iframe>
+                </div>
+
+                @if ($currentFormat === \App\Enums\EmailFormat::Text)
+                    <p class="px-5 py-3 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.editor.text_tracking_note') }}</p>
+                @endif
+            </x-card>
+        </div>
+    </div>
+</div>

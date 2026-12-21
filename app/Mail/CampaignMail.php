@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Enums\EmailFormat;
 use App\Models\CampaignEmail;
 use App\Models\CampaignRecipient;
 use App\Models\Subscriber;
@@ -19,8 +20,12 @@ use Illuminate\Support\HtmlString;
  * One email of a campaign. Sent from the SendCampaignEmail job, so it is not queued itself.
  *
  * Every email carries an unsubscribe link in its footer and in the List-Unsubscribe headers, so mail clients can offer
- * their own (one-click) unsubscribe button, and an invisible tracking image that tells when it was opened. Its web
- * links (except the unsubscribe link) lead through the click tracking route, which records the click and redirects.
+ * their own (one-click) unsubscribe button. The HTML ones also carry an invisible tracking image that tells when they
+ * were opened, and their web links (except the unsubscribe link) lead through the click tracking route, which records
+ * the click and redirects. A plain text email has neither.
+ *
+ * The content is put into the mail theme, except for an HTML email written as a whole document, which gets only the
+ * unsubscribe footer. A preview (see preview()) is rendered without a recipient: it tracks nothing.
  */
 class CampaignMail extends Mailable
 {
@@ -28,9 +33,22 @@ class CampaignMail extends Mailable
 
     public Subscriber $subscriber;
 
-    public function __construct(public CampaignEmail $campaignEmail, public CampaignRecipient $recipient)
+    public function __construct(public CampaignEmail $campaignEmail, public ?CampaignRecipient $recipient)
     {
-        $this->subscriber = $recipient->subscriber;
+        $this->subscriber = $recipient->subscriber ?? new Subscriber;
+    }
+
+    /**
+     * The email as the editor previews it: nothing is tracked and the unsubscribe link leads nowhere.
+     */
+    public static function preview(CampaignEmail $email): self
+    {
+        return new self($email, null);
+    }
+
+    public function isPreview(): bool
+    {
+        return is_null($this->recipient);
     }
 
     public function envelope(): Envelope
@@ -42,19 +60,35 @@ class CampaignMail extends Mailable
 
     public function content(): Content
     {
+        $emailContent = new EmailContent($this->campaignEmail);
+
+        $data = [
+            'contentText' => $emailContent->text(),
+            'unsubscribeUrl' => $this->unsubscribeUrl(),
+            'openTrackingUrl' => $this->isPreview() ? null : URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
+        ];
+
+        if ($this->campaignEmail->format === EmailFormat::Text) {
+            return new Content(text: 'mail.campaign-text', with: $data);
+        }
+
+        if ($emailContent->isHtmlDocument()) {
+            return new Content(
+                text: 'mail.campaign-text',
+                with: $data,
+                htmlString: $this->trackLinks($this->withFooter($emailContent->html(), $data)),
+            );
+        }
+
         return new Content(
             markdown: 'mail.campaign',
-            with: [
-                'body' => $this->campaignEmail->body,
-                'unsubscribeUrl' => $this->subscriber->unsubscribeUrl(),
-                'openTrackingUrl' => URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
-            ],
+            with: [...$data, 'contentHtml' => $this->forMarkdownTemplate($emailContent->html())],
         );
     }
 
     /**
-     * The HTML is rendered from the body (written in Markdown or HTML) first, so every kind of link has become an
-     * <a href> by the time the links are rewritten.
+     * The HTML is rendered from the template first, so every kind of link has become an <a href> by the time the
+     * links are rewritten.
      *
      * @param  array<string, mixed>  $viewData
      */
@@ -66,12 +100,26 @@ class CampaignMail extends Mailable
     }
 
     /**
+     * The text part is the plain text of the content with the unsubscribe link, not the Markdown template.
+     *
+     * @param  array<string, mixed>  $viewData
+     */
+    protected function buildMarkdownText($viewData): Closure
+    {
+        return fn (array $data): HtmlString => new HtmlString(view('mail.campaign-text', [...$data, ...$viewData])->render());
+    }
+
+    /**
      * Point the web links of the HTML at the click tracking route. The unsubscribe link is left as it is, so
-     * unsubscribing does not count as a click.
+     * unsubscribing does not count as a click; a preview is left as it is too.
      */
     public function trackLinks(string $html): string
     {
-        $unsubscribeUrl = $this->subscriber->unsubscribeUrl();
+        if ($this->isPreview()) {
+            return $html;
+        }
+
+        $unsubscribeUrl = $this->unsubscribeUrl();
 
         return (string) preg_replace_callback(
             '~(<a\s[^>]*?\bhref\s*=\s*)(["\'])(.*?)\2~is',
@@ -90,21 +138,56 @@ class CampaignMail extends Mailable
         );
     }
 
-    /**
-     * @return array{recipient: int, email: int}
-     */
-    private function trackingParameters(): array
-    {
-        return ['recipient' => $this->recipient->id, 'email' => $this->campaignEmail->id];
-    }
-
     public function headers(): Headers
     {
+        if ($this->isPreview()) {
+            return new Headers;
+        }
+
         return new Headers(
             text: [
-                'List-Unsubscribe' => '<'.$this->subscriber->unsubscribeUrl().'>',
+                'List-Unsubscribe' => '<'.$this->unsubscribeUrl().'>',
                 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
             ],
         );
+    }
+
+    private function unsubscribeUrl(): string
+    {
+        return $this->isPreview() ? '#' : $this->subscriber->unsubscribeUrl();
+    }
+
+    /**
+     * HTML put into the Markdown template has to stay one HTML block for the Markdown parser, which ends a block at an
+     * empty line (and would treat the rest as Markdown).
+     */
+    private function forMarkdownTemplate(string $html): HtmlString
+    {
+        $html = preg_replace('/\R[ \t]*(?=\R)/', '', trim($html)) ?? $html;
+
+        return new HtmlString("<div>\n".$html."\n</div>");
+    }
+
+    /**
+     * Put the unsubscribe footer (and the tracking image) at the end of a whole HTML document.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function withFooter(string $document, array $data): string
+    {
+        $footer = view('mail.campaign-footer', $data)->render();
+        $bodyEnd = strripos($document, '</body>');
+
+        return $bodyEnd === false
+            ? $document.$footer
+            : substr($document, 0, $bodyEnd).$footer.substr($document, $bodyEnd);
+    }
+
+    /**
+     * @return array{recipient: int|null, email: int}
+     */
+    private function trackingParameters(): array
+    {
+        return ['recipient' => $this->recipient?->id, 'email' => $this->campaignEmail->id];
     }
 }

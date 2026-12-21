@@ -5,6 +5,7 @@ use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
 use App\Enums\DelayUnit;
+use App\Enums\EmailFormat;
 use App\Enums\Permission;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
@@ -30,7 +31,10 @@ new class extends Component
 
     public string $subject = '';
 
-    public string $body = '';
+    /**
+     * The format a new email is written in; its content is written in the editor after it is added.
+     */
+    public string $newEmailFormat = EmailFormat::Markdown->value;
 
     /**
      * The amount of the wait, kept as a string: an emptied number field sends "" which an int property cannot hold.
@@ -269,7 +273,7 @@ new class extends Component
         $this->resetValidation();
 
         if ($emailId === null) {
-            $this->reset('editedEmailId', 'subject', 'body', 'delayValue', 'delayUnit');
+            $this->reset('editedEmailId', 'subject', 'newEmailFormat', 'delayValue', 'delayUnit');
 
             // The first email usually welcomes the subscriber right away.
             if ($this->timeline === []) {
@@ -281,7 +285,6 @@ new class extends Component
 
             $this->editedEmailId = $email->id;
             $this->subject = $email->subject;
-            $this->body = $email->body;
             $this->delayValue = (string) $email->delay_value;
             $this->delayUnit = $email->delay_unit->value;
         }
@@ -302,39 +305,45 @@ new class extends Component
         }
 
         $this->subject = trim($this->subject);
-        $this->body = trim($this->body);
 
         $this->validate([
             'subject' => ['required', 'string', 'max:255'],
-            'body' => ['required', 'string', 'max:100000'],
+            'newEmailFormat' => ['required', Rule::enum(EmailFormat::class)],
             'delayValue' => ['required', 'integer', 'min:0', 'max:'.self::MAX_DELAY_VALUE],
             'delayUnit' => ['required', Rule::enum(DelayUnit::class)],
         ], attributes: [
             'subject' => __('campaigns.email.subject'),
-            'body' => __('campaigns.email.body'),
+            'newEmailFormat' => __('campaigns.email.format'),
             'delayValue' => __('campaigns.email.delay_value'),
             'delayUnit' => __('campaigns.email.delay_unit'),
         ]);
 
         $attributes = [
             'subject' => $this->subject,
-            'body' => $this->body,
             'delay_value' => (int) $this->delayValue,
             'delay_unit' => $this->delayUnit,
         ];
 
         if ($this->editedEmailId === null) {
-            $this->campaign->emails()->create([
+            $email = $this->campaign->emails()->create([
                 ...$attributes,
+                'format' => $this->newEmailFormat,
                 'position' => (int) $this->campaign->emails()->max('position') + 1,
             ]);
-        } else {
-            $this->findEmail($this->editedEmailId)->update($attributes);
+
+            Flux::toast(variant: 'success', text: __('campaigns.messages.email_added'));
+
+            $this->sequenceChanged();
+            $this->redirectRoute('campaigns.emails.edit', ['campaign' => $this->campaign, 'email' => $email], navigate: true);
+
+            return;
         }
 
-        Flux::toast(variant: 'success', text: $this->editedEmailId === null ? __('campaigns.messages.email_added') : __('campaigns.messages.email_updated'));
+        $this->findEmail($this->editedEmailId)->update($attributes);
 
-        $this->reset('editedEmailId', 'subject', 'body', 'delayValue', 'delayUnit');
+        Flux::toast(variant: 'success', text: __('campaigns.messages.email_updated'));
+
+        $this->reset('editedEmailId', 'subject', 'newEmailFormat', 'delayValue', 'delayUnit');
         $this->sequenceChanged();
 
         $this->dispatch('close-modal', name: 'campaign-email');
@@ -685,10 +694,18 @@ new class extends Component
 
                                     <h3 class="mt-1 flex items-center gap-2 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                                         <x-icon.envelope class="size-4 shrink-0 text-neutral-400 dark:text-neutral-500" />
-                                        <span class="truncate">{{ $email->subject }}</span>
+                                        <a href="{{ route('campaigns.emails.edit', [$campaign, $email]) }}" wire:navigate class="truncate hover:text-accent-content hover:underline" wire:sort:ignore>{{ $email->subject }}</a>
+                                        <x-badge color="neutral" class="shrink-0">{{ $email->format->label() }}</x-badge>
                                     </h3>
 
-                                    <p class="mt-1.5 line-clamp-2 text-sm text-neutral-500 dark:text-neutral-400">{{ \Illuminate\Support\Str::limit(strip_tags($email->body), 240) }}</p>
+                                    @if ($email->hasContent())
+                                        <p class="mt-1.5 line-clamp-2 text-sm text-neutral-500 dark:text-neutral-400">{{ $email->excerpt() }}</p>
+                                    @else
+                                        <p class="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400" data-test="email-without-content">
+                                            <x-icon.exclamation-triangle class="size-4" />
+                                            {{ __('campaigns.email.no_content') }}
+                                        </p>
+                                    @endif
 
                                     @if ($campaign->status !== \App\Enums\CampaignStatus::Draft)
                                         @php
@@ -715,10 +732,13 @@ new class extends Component
                                 </div>
 
                                 @if ($this->canEditSequence && $isLocked)
-                                    <span class="mt-0.5 shrink-0 p-1 text-neutral-400 dark:text-neutral-500" title="{{ __('campaigns.timeline.locked') }}">
-                                        <x-icon.lock-closed class="size-4" />
-                                        <span class="sr-only">{{ __('campaigns.timeline.locked') }}</span>
-                                    </span>
+                                    <div class="flex shrink-0 items-center gap-0.5" wire:sort:ignore>
+                                        <x-button size="sm" variant="ghost" icon="eye" :href="route('campaigns.emails.edit', [$campaign, $email])" wire:navigate :aria-label="__('campaigns.email.view_content')" :title="__('campaigns.email.view_content')" />
+                                        <span class="p-1 text-neutral-400 dark:text-neutral-500" title="{{ __('campaigns.timeline.locked') }}">
+                                            <x-icon.lock-closed class="size-4" />
+                                            <span class="sr-only">{{ __('campaigns.timeline.locked') }}</span>
+                                        </span>
+                                    </div>
                                 @elseif ($this->canEditSequence)
                                     <div class="flex shrink-0 items-center gap-0.5" wire:sort:ignore>
                                         <x-button
@@ -743,9 +763,18 @@ new class extends Component
                                             size="sm"
                                             variant="ghost"
                                             icon="pencil-square"
+                                            :href="route('campaigns.emails.edit', [$campaign, $email])"
+                                            wire:navigate
+                                            :aria-label="__('campaigns.email.content')"
+                                            :title="__('campaigns.email.content')"
+                                        />
+                                        <x-button
+                                            size="sm"
+                                            variant="ghost"
+                                            icon="cog-6-tooth"
                                             wire:click="openEmailDialog({{ $email->id }})"
-                                            :aria-label="__('campaigns.email.edit')"
-                                            :title="__('campaigns.email.edit')"
+                                            :aria-label="__('campaigns.email.settings')"
+                                            :title="__('campaigns.email.settings')"
                                         />
                                         <x-button
                                             size="sm"
@@ -829,23 +858,21 @@ new class extends Component
                     @enderror
                 </div>
 
-                <div class="space-y-2">
-                    <label for="body" class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                        {{ __('campaigns.email.body') }}
-                    </label>
-                    <textarea
-                        id="body"
-                        name="body"
-                        rows="8"
-                        wire:model="body"
-                        placeholder="{{ __('campaigns.email.body_placeholder') }}"
-                        class="block w-full rounded-lg border border-neutral-200 bg-transparent px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-hidden dark:border-neutral-700 dark:text-neutral-100 dark:placeholder:text-neutral-600"
-                    ></textarea>
+                @if ($editedEmailId === null)
+                    <div class="space-y-2">
+                        <x-select
+                            name="newEmailFormat"
+                            wire:model="newEmailFormat"
+                            :label="__('campaigns.email.format')"
+                            :options="\App\Enums\EmailFormat::options()"
+                        />
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.email.format_help') }}</p>
 
-                    @error('body')
-                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                    @enderror
-                </div>
+                        @error('newEmailFormat')
+                            <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                @endif
 
                 <fieldset class="space-y-2">
                     <legend class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.email.delay') }}</legend>

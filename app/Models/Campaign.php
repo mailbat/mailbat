@@ -132,12 +132,13 @@ class Campaign extends Model
     }
 
     /**
-     * Whether the campaign has what it needs to be started: an email to send and a list to send it to.
+     * Whether the campaign has what it needs to be started: emails to send, each with content, and a list to send them to.
      */
     public function canBeStarted(): bool
     {
         return $this->status === CampaignStatus::Draft
             && $this->emails()->exists()
+            && $this->emails()->get()->every(fn (CampaignEmail $email): bool => $email->hasContent())
             && $this->mailingLists()->exists();
     }
 

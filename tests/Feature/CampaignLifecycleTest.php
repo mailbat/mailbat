@@ -71,14 +71,16 @@ test('starting enrolls the subscribed members of the lists and schedules their f
     });
 });
 
-test('a campaign cannot be started without an email or a list', function () {
+test('a campaign cannot be started without an email, a list, or with an email without content', function () {
     $this->actingAs(superAdmin());
     $withoutEmails = Campaign::factory()->create();
     $withoutEmails->mailingLists()->attach(MailingList::factory()->create());
     $withoutLists = Campaign::factory()->create();
     CampaignEmail::factory()->for($withoutLists)->create(['position' => 1]);
+    [$withEmptyEmail] = draftCampaign();
+    CampaignEmail::factory()->for($withEmptyEmail)->create(['format' => 'blocks', 'blocks' => null]);
 
-    foreach ([$withoutEmails, $withoutLists] as $campaign) {
+    foreach ([$withoutEmails, $withoutLists, $withEmptyEmail] as $campaign) {
         Livewire::test('pages::campaigns.sequence-page', ['campaign' => $campaign])
             ->assertSee(__('campaigns.lifecycle.start_requirements'))
             ->call('startCampaign');
@@ -178,7 +180,6 @@ test('no email can be added once the campaign is started, but the existing ones 
         ->call('openEmailDialog')
         ->assertNotDispatched('open-modal')
         ->set('subject', 'Sneaked in')
-        ->set('body', 'Hello')
         ->call('saveEmail');
 
     expect($campaign->emails()->count())->toBe(2);
@@ -199,8 +200,7 @@ test('a page opened before the start cannot add an email afterwards', function (
 
     $component = Livewire::test('pages::campaigns.sequence-page', ['campaign' => $campaign])
         ->call('openEmailDialog')
-        ->set('subject', 'Late addition')
-        ->set('body', 'Hello');
+        ->set('subject', 'Late addition');
 
     $campaign->start();
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\DelayUnit;
+use App\Enums\EmailFormat;
 use App\Enums\Permission;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
@@ -65,7 +66,7 @@ test('the emails are shown in order with their waits and the time passed since t
         ->assertDontSee(__('campaigns.email.add'));
 });
 
-test('an email can be added to the end of the sequence', function () {
+test('an email can be added to the end of the sequence, and its content is written in the editor', function () {
     $this->actingAs(superAdmin());
     $campaign = campaignWithEmails('First');
 
@@ -73,17 +74,18 @@ test('an email can be added to the end of the sequence', function () {
         ->call('openEmailDialog')
         ->assertDispatched('open-modal', name: 'campaign-email')
         ->set('subject', ' Second ')
-        ->set('body', 'Hello again')
+        ->set('newEmailFormat', EmailFormat::Blocks->value)
         ->set('delayValue', 6)
         ->set('delayUnit', DelayUnit::Hours->value)
         ->call('saveEmail')
         ->assertHasNoErrors()
-        ->assertDispatched('close-modal', name: 'campaign-email')
-        ->assertSee('Second');
+        ->assertRedirect(route('campaigns.emails.edit', [$campaign, $campaign->emails()->get()->last()]));
 
     $email = $campaign->emails()->get()->last();
 
     expect(emailSubjects($campaign))->toBe(['First', 'Second'])
+        ->and($email->format)->toBe(EmailFormat::Blocks)
+        ->and($email->hasContent())->toBeFalse()
         ->and($email->position)->toBe(2)
         ->and($email->delay_value)->toBe(6)
         ->and($email->delay_unit)->toBe(DelayUnit::Hours)
@@ -107,11 +109,11 @@ test('the email fields are validated', function () {
     Livewire::test('pages::campaigns.sequence-page', ['campaign' => $campaign])
         ->call('openEmailDialog')
         ->set('subject', '  ')
-        ->set('body', '')
+        ->set('newEmailFormat', 'pdf')
         ->set('delayValue', -1)
         ->set('delayUnit', 'weeks')
         ->call('saveEmail')
-        ->assertHasErrors(['subject' => 'required', 'body' => 'required', 'delayValue' => 'min', 'delayUnit'])
+        ->assertHasErrors(['subject' => 'required', 'newEmailFormat', 'delayValue' => 'min', 'delayUnit'])
         ->set('delayValue', '')
         ->call('saveEmail')
         ->assertHasErrors(['delayValue' => 'required'])
