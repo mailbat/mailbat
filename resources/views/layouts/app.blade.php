@@ -85,12 +85,18 @@
                         <x-sidebar.item icon="paper-airplane" :href="route('campaigns.index')" :current="request()->routeIs('campaigns.*')" wire:navigate>
                             {{ __('Campaigns') }}
                         </x-sidebar.item>
+                    @endcan
+                </x-sidebar.group>
 
+                @can(\App\Enums\Permission::CampaignsView->value)
+                    <x-sidebar.group :heading="__('Content')">
                         <x-sidebar.item icon="photo" :href="route('images.index')" :current="request()->routeIs('images.*')" wire:navigate>
                             {{ __('Image library') }}
                         </x-sidebar.item>
-                    @endcan
+                    </x-sidebar.group>
+                @endcan
 
+                <x-sidebar.group :heading="__('Settings')">
                     @canany([\App\Enums\Permission::UsersView->value, \App\Enums\Permission::RolesView->value])
                         <x-sidebar.submenu icon="users" :heading="__('Users')" :current="request()->routeIs('users.*', 'roles.*')">
                             @can(\App\Enums\Permission::UsersView->value)
@@ -105,9 +111,7 @@
                             @endcan
                         </x-sidebar.submenu>
                     @endcanany
-                </x-sidebar.group>
 
-                <x-sidebar.group :heading="__('Settings')">
                     @can(\App\Enums\Permission::SettingsView->value)
                         <x-sidebar.item icon="cog-6-tooth" :href="route('system-settings.edit')" :current="request()->routeIs('system-settings.*')" wire:navigate>
                             {{ __('System settings') }}
