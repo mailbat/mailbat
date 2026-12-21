@@ -74,6 +74,35 @@ Settings can be passed as environment variables to skip the questions: `MAILBAT_
 
 **Anonymous install counter.** The installer sends a short ping at the start and at the end: a random install id, the event (started, succeeded, failed and the step), the script version, the OS and the PHP version. It never sends the domain, an email address or a password. Disable it with `MAILBAT_TELEMETRY=off`.
 
+### Installing with Docker
+
+The repository contains a `Dockerfile` and a `docker-compose.yml`. One image runs the web server (FrankenPHP with automatic HTTPS), the queue worker and the scheduler; MariaDB runs in its own container. You only need Docker with the Compose plugin on the server. Do not combine it with the installer script: both would use ports 80 and 443.
+
+```bash
+git clone <repository url> mailbat
+cd mailbat
+cp .env.docker.example .env.production
+```
+
+Edit `.env.production`: set `APP_URL` (the exact public `https://` address), `SERVER_NAME` (the domain, which gets a Let's Encrypt certificate on its own; its DNS record must already point to the server, and ports 80 and 443 must be open) and the database passwords (`DB_PASSWORD` and `MARIADB_PASSWORD` must be the same). Then:
+
+```bash
+docker compose up -d --build
+```
+
+On start the web container runs the migrations, seeds the permissions and links the storage. Open `https://your-domain/setup` to create the first admin. Leave `APP_KEY` empty to have one generated on the first start and kept in the `storage` volume; it must never change afterwards.
+
+Behind your own reverse proxy, set `SERVER_NAME=:80` and proxy to port 80 of the `app` container.
+
+To update:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Data lives in named volumes: `db-data` (database), `storage` (uploaded images and the generated key) and `caddy-data` (certificates). Back up `db-data` and `storage` together.
+
 ### Installing with Vito Deploy
 
 If you manage your servers with [Vito Deploy](https://vitodeploy.com), you do not need the installer script. Vito sets up the server (nginx, PHP, database, Supervisor, cron), and Mailbat is a regular PHP site on it. Do not use the installer script on a Vito-managed server: both would configure nginx and PHP.

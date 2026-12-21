@@ -1,0 +1,29 @@
+{
+	{$CADDY_GLOBAL_OPTIONS}
+	frankenphp
+}
+
+# The public site. SERVER_NAME is a domain name (Caddy then gets a Let's Encrypt
+# certificate on its own), or ":80" to serve plain HTTP behind another proxy.
+{$SERVER_NAME::80} {
+	root * /var/www/html/public
+	encode zstd gzip
+
+	request_body {
+		max_size 20MB
+	}
+
+	header {
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+	}
+
+	php_server
+}
+
+# Internal listener for the container health check only.
+:8080 {
+	bind 127.0.0.1
+	root * /var/www/html/public
+	php_server
+}

@@ -1,0 +1,65 @@
+# Mailbat production deployment.
+#
+#   cp .env.docker.example .env.production   # then edit it
+#   docker compose up -d --build
+#
+# See the "Installing with Docker" section of the README.
+
+x-mailbat: &mailbat
+    build: .
+    image: mailbat:latest
+    env_file: .env.production
+    restart: unless-stopped
+    volumes:
+        - storage:/var/www/html/storage
+
+services:
+    app:
+        <<: *mailbat
+        environment:
+            RUN_MIGRATIONS: "true"
+        ports:
+            - "80:80"
+            - "443:443"
+            - "443:443/udp"
+        volumes:
+            - storage:/var/www/html/storage
+            - caddy-data:/data/caddy
+            - caddy-config:/config/caddy
+        depends_on:
+            db:
+                condition: service_healthy
+
+    worker:
+        <<: *mailbat
+        command: ["php", "artisan", "queue:work", "--max-time=3600", "--sleep=3"]
+        stop_grace_period: 2m
+        depends_on:
+            app:
+                condition: service_healthy
+
+    scheduler:
+        <<: *mailbat
+        command: ["php", "artisan", "schedule:work"]
+        depends_on:
+            app:
+                condition: service_healthy
+
+    db:
+        image: mariadb:11
+        env_file: .env.production
+        restart: unless-stopped
+        volumes:
+            - db-data:/var/lib/mysql
+        healthcheck:
+            test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+            interval: 10s
+            timeout: 5s
+            retries: 10
+            start_period: 30s
+
+volumes:
+    storage:
+    db-data:
+    caddy-data:
+    caddy-config:
