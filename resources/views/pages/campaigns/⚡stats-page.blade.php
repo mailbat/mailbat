@@ -262,20 +262,7 @@ new class extends Component
                 ['label' => __('campaigns.stats.clicked'), 'value' => $deliveries['clicked'], 'icon' => 'cursor-arrow-rays', 'note' => __('campaigns.stats.click_rate', ['rate' => $this->percentage($deliveries['clicked'], $deliveries['sent'])])],
                 ['label' => __('campaigns.stats.completed'), 'value' => $recipients['completed'], 'icon' => 'flag', 'note' => __('campaigns.stats.completion_rate', ['rate' => $this->percentage($recipients['completed'], $recipients['total'])])],
             ] as $figure)
-                <x-card wire:key="figure-{{ $loop->index }}">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
-                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $figure['label'] }}</p>
-                            <p class="mt-1 text-2xl font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($figure['value'], 0, ',', ' ') }}</p>
-                            @if ($figure['note'])
-                                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ $figure['note'] }}</p>
-                            @endif
-                        </div>
-                        <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent-content">
-                            <x-icon :name="$figure['icon']" class="size-5" />
-                        </span>
-                    </div>
-                </x-card>
+                <x-stat-card wire:key="figure-{{ $loop->index }}" :label="$figure['label']" :value="$figure['value']" :icon="$figure['icon']" :note="$figure['note']" />
             @endforeach
         </div>
 
