@@ -151,8 +151,10 @@ class SubscriptionForm extends Model
     /**
      * Put the address on the form's list and count the submission.
      *
-     * A new address is created waiting for confirmation on a double opt-in list (it gets the confirmation mail when it
-     * is put on the list, see MailingListSubscriptionObserver) and subscribed otherwise. An existing subscriber keeps
+     * A new address is created waiting for confirmation on a double opt-in list and subscribed otherwise. On a double
+     * opt-in list the membership waits for confirmation whoever the address belongs to, so the list's mail only goes to
+     * it once it is confirmed (the confirmation mail goes out when it is put on the list, see
+     * MailingListSubscriptionObserver). An existing subscriber keeps
      * the name stored, the form only fills in what is missing. One who unsubscribed signs up again the same way as
      * a new address; a bounced address stays bounced. An address already on the list is left as it is, and the visitor
      * sees the same answer, so the form does not tell who is on the list.

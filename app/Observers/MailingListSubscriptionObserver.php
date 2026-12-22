@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Actions\DispatchWebhooks;
+use App\Enums\ConsentSource;
 use App\Enums\SubscriberStatus;
 use App\Enums\WebhookEvent;
 use App\Http\Resources\V1\MailingListResource;
@@ -36,8 +37,23 @@ class MailingListSubscriptionObserver
     }
 
     /**
-     * Handle the MailingListSubscription "created" event: a subscriber waiting for confirmation who is put on
-     * a double opt-in list gets the confirmation mail.
+     * Handle the MailingListSubscription "creating" event: decide whether the membership of a double opt-in list waits
+     * for the subscriber's confirmation. It does when the subscriber asked for it themselves (on a form or through the
+     * API), as anyone can type in an address there, and when they are still waiting to confirm their address. A user
+     * of the application who puts a subscribed address on the list (by hand or with an import) vouches for the
+     * consent instead.
+     */
+    public function creating(MailingListSubscription $subscription): void
+    {
+        $subscription->requires_confirmation = is_null($subscription->confirmed_at)
+            && (bool) $subscription->mailingList?->requires_double_opt_in
+            && (in_array($subscription->source, [ConsentSource::Form, ConsentSource::Api], true)
+                || $subscription->subscriber?->status === SubscriberStatus::Unconfirmed);
+    }
+
+    /**
+     * Handle the MailingListSubscription "created" event: a membership waiting for confirmation gets the confirmation
+     * mail, unless the subscriber gets no mail at all (unsubscribed or bounced).
      */
     public function created(MailingListSubscription $subscription): void
     {
@@ -46,7 +62,7 @@ class MailingListSubscriptionObserver
         $mailingList = $subscription->mailingList;
         $subscriber = $subscription->subscriber;
 
-        if (! $mailingList?->requires_double_opt_in || $subscriber?->status !== SubscriberStatus::Unconfirmed) {
+        if (! $subscription->requires_confirmation || is_null($mailingList) || ! in_array($subscriber?->status, [SubscriberStatus::Unconfirmed, SubscriberStatus::Subscribed], true)) {
             return;
         }
 

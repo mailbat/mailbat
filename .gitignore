@@ -40,3 +40,4 @@ yarn-error.log
 /opencode.jsonc
 /docs/tasks
 /docs/roadmap
+.DS_Store

@@ -156,12 +156,13 @@ class CampaignRecipient extends Model
     }
 
     /**
-     * Whether the subscriber may still get the campaign: subscribed, and on at least one of its lists.
+     * Whether the subscriber may still get the campaign: subscribed, and on at least one of its lists, with the membership
+     * confirmed on a double opt-in list.
      */
     public function isEligible(): bool
     {
         return $this->subscriber->status === SubscriberStatus::Subscribed
-            && $this->subscriber->mailingLists()
+            && $this->subscriber->confirmedMailingLists()
                 ->whereIn('mailing_lists.id', $this->campaign->mailingLists()->select('mailing_lists.id'))
                 ->exists();
     }

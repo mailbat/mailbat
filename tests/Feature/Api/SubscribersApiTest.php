@@ -213,3 +213,21 @@ test('a subscriber can be deleted with the delete ability', function () {
 test('an unknown subscriber is a 404 in JSON', function () {
     $this->withToken(apiToken())->getJson('/api/v1/subscribers/'.fake()->uuid())->assertNotFound()->assertJsonStructure(['message']);
 });
+
+test('a subscribed address put on a double opt-in list through the API gets the confirmation email and waits for it', function () {
+    Mail::fake();
+    $list = MailingList::factory()->doubleOptIn()->create();
+    $subscriber = Subscriber::factory()->create(['email' => 'anna@example.com']);
+
+    $this->withToken(apiToken())->putJson(route('api.v1.subscribers.lists.add', [$subscriber, $list]))
+        ->assertOk()
+        ->assertJsonPath('data.status', 'subscribed');
+
+    $this->assertDatabaseHas('mailing_list_subscriber', [
+        'mailing_list_id' => $list->id,
+        'subscriber_id' => $subscriber->id,
+        'requires_confirmation' => true,
+        'confirmed_at' => null,
+    ]);
+    Mail::assertQueued(SubscriptionConfirmationMail::class, fn (SubscriptionConfirmationMail $mail): bool => $mail->hasTo('anna@example.com'));
+});

@@ -212,3 +212,21 @@ test('the embed code posts to the form and carries the honeypot', function () {
         ->not->toContain('name="first_name"')
         ->not->toContain('_token');
 });
+
+test('a subscribed address signing up on a double opt-in form gets the confirmation mail and waits for it on that list', function () {
+    $mailingList = MailingList::factory()->doubleOptIn()->create();
+    $form = SubscriptionForm::factory()->for($mailingList)->create();
+    $subscriber = Subscriber::factory()->create(['email' => 'anna@example.com']);
+
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com'])->assertRedirect();
+
+    expect($subscriber->fresh()->status)->toBe(SubscriberStatus::Subscribed);
+    $this->assertDatabaseHas('mailing_list_subscriber', [
+        'mailing_list_id' => $mailingList->id,
+        'subscriber_id' => $subscriber->id,
+        'requires_confirmation' => true,
+        'confirmed_at' => null,
+    ]);
+    Mail::assertQueued(SubscriptionConfirmationMail::class, fn (SubscriptionConfirmationMail $mail): bool => $mail->hasTo('anna@example.com')
+        && $mail->mailingList->is($mailingList));
+});

@@ -430,7 +430,7 @@ new class extends Component
                                     {{ $consent->confirmed_at->format('Y. m. d. H:i') }}
                                     <span class="block font-mono text-xs">{{ $consent->confirmed_ip_address ?? '–' }}</span>
                                 @else
-                                    {{ $mailingList->requires_double_opt_in ? __('consent.not_confirmed') : __('consent.no_confirmation_needed') }}
+                                    {{ $consent->requires_confirmation ? __('consent.not_confirmed') : __('consent.no_confirmation_needed') }}
                                 @endif
                             </td>
                         </tr>

@@ -98,6 +98,19 @@ class Subscriber extends Model
     }
 
     /**
+     * The lists the subscriber gets mail from: the memberships that need no confirmation, and the confirmed ones of the
+     * double opt-in lists (see MailingListSubscriptionObserver::creating()).
+     *
+     * @return BelongsToMany<MailingList, $this, MailingListSubscription>
+     */
+    public function confirmedMailingLists(): BelongsToMany
+    {
+        return $this->mailingLists()->where(fn (Builder $query) => $query
+            ->where('mailing_list_subscriber.requires_confirmation', false)
+            ->orWhereNotNull('mailing_list_subscriber.confirmed_at'));
+    }
+
+    /**
      * The subscriber's places in the campaigns they were enrolled in.
      *
      * @return HasMany<CampaignRecipient, $this>

@@ -4,6 +4,7 @@ use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
+use App\Enums\ConsentSource;
 use App\Enums\DelayUnit;
 use App\Enums\SubscriberStatus;
 use App\Jobs\SendCampaignEmail;
@@ -279,4 +280,35 @@ test('the next broadcast email waits until the previous one reached everyone', f
 
     Queue::assertPushedTimes(SendCampaignEmail::class, 1);
     expect($campaign->emails()->whereNotNull('dispatched_at')->count())->toBe(1);
+});
+
+test('a double opt-in list sends its campaign only to the memberships that are confirmed or need no confirmation', function () {
+    $mailingList = MailingList::factory()->doubleOptIn()->create();
+    $mailingList->subscribers()->attach(Subscriber::factory()->create(['email' => 'waiting@example.com']), ConsentSource::Form->membership('Footer form'));
+    $mailingList->subscribers()->attach(Subscriber::factory()->create(['email' => 'confirmed@example.com']), ConsentSource::Form->membership('Footer form'));
+    $mailingList->subscribers()->updateExistingPivot(Subscriber::where('email', 'confirmed@example.com')->value('id'), ['confirmed_at' => now()]);
+    $mailingList->subscribers()->attach(Subscriber::factory()->create(['email' => 'vouched@example.com']), ConsentSource::Admin->membership('Admin'));
+    $campaign = Campaign::factory()->create();
+    $campaign->mailingLists()->attach($mailingList);
+    CampaignEmail::factory()->for($campaign)->after(0, DelayUnit::Minutes)->create(['position' => 1]);
+    $campaign->start();
+
+    $this->artisan('campaigns:send-due');
+
+    Mail::assertSentCount(2);
+    Mail::assertSent(CampaignMail::class, fn (CampaignMail $mail): bool => $mail->hasTo('confirmed@example.com'));
+    Mail::assertSent(CampaignMail::class, fn (CampaignMail $mail): bool => $mail->hasTo('vouched@example.com'));
+});
+
+test('a recipient left only with an unconfirmed double opt-in list drops out', function () {
+    [$campaign, $mailingList, $subscriber] = runningCampaign();
+    $doubleOptInList = MailingList::factory()->doubleOptIn()->create();
+    $campaign->mailingLists()->attach($doubleOptInList);
+    $doubleOptInList->subscribers()->attach($subscriber, ConsentSource::Form->membership('Footer form'));
+
+    $mailingList->subscribers()->detach($subscriber);
+    $this->artisan('campaigns:send-due');
+
+    Mail::assertNothingSent();
+    expect($campaign->recipients()->sole()->status)->toBe(CampaignRecipientStatus::Cancelled);
 });

@@ -573,8 +573,8 @@ class Campaign extends Model
     }
 
     /**
-     * The subscribers the campaign is meant for: subscribed members of at least one of its lists, who also belong to
-     * the segment when the campaign has one.
+     * The subscribers the campaign is meant for: subscribed members of at least one of its lists (whose membership is
+     * confirmed, on a double opt-in list), who also belong to the segment when the campaign has one.
      *
      * @return Builder<Subscriber>
      */
@@ -582,7 +582,7 @@ class Campaign extends Model
     {
         return Subscriber::query()
             ->where('status', SubscriberStatus::Subscribed)
-            ->whereHas('mailingLists', fn (Builder $query) => $query->whereIn('mailing_lists.id', $this->mailingLists()->select('mailing_lists.id')))
+            ->whereHas('confirmedMailingLists', fn (Builder $query) => $query->whereIn('mailing_lists.id', $this->mailingLists()->select('mailing_lists.id')))
             ->when($this->segment, fn (Builder $query, Segment $segment) => $segment->constrain($query));
     }
 

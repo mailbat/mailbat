@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property ConsentSource|null $source where the consent came from; null for memberships from before it was recorded
  * @property string|null $source_name the form, file or user the consent came through
  * @property string|null $ip_address the address the subscription was made from
+ * @property bool $requires_confirmation whether the list's mail waits for the subscriber's confirmation (double opt-in)
  * @property Carbon|null $confirmed_at when the subscriber confirmed the address (double opt-in)
  * @property string|null $confirmed_ip_address the address the confirmation was made from
  * @property Carbon|null $created_at
@@ -36,7 +37,7 @@ class MailingListSubscription extends Pivot
      *
      * @var list<string>
      */
-    public const array CONSENT_COLUMNS = ['id', 'source', 'source_name', 'ip_address', 'confirmed_at', 'confirmed_ip_address'];
+    public const array CONSENT_COLUMNS = ['id', 'source', 'source_name', 'ip_address', 'requires_confirmation', 'confirmed_at', 'confirmed_ip_address'];
 
     /**
      * @return array<string, string>
@@ -45,6 +46,7 @@ class MailingListSubscription extends Pivot
     {
         return [
             'source' => ConsentSource::class,
+            'requires_confirmation' => 'boolean',
             'confirmed_at' => 'datetime',
         ];
     }

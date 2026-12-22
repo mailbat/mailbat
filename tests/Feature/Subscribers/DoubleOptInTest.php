@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConsentSource;
 use App\Enums\SubscriberStatus;
 use App\Mail\SubscriptionConfirmationMail;
 use App\Models\MailingList;
@@ -145,4 +146,38 @@ test('the confirmation link expires after a week', function () {
     $this->travel(1)->minute();
 
     $this->post($url)->assertSee(__('subscriptions.page.invalid.heading'));
+});
+
+test('a subscribed subscriber confirms a double opt-in list they signed up for', function () {
+    $this->freezeSecond();
+    $mailingList = MailingList::factory()->doubleOptIn()->create();
+    $subscriber = Subscriber::factory()->create();
+    $mailingList->subscribers()->attach($subscriber, ConsentSource::Form->membership('Footer form', '203.0.113.5'));
+    $url = SubscriptionConfirmationMail::confirmationUrl($subscriber, $mailingList);
+
+    $this->get($url)->assertOk()->assertSee(__('subscriptions.page.pending.button'));
+
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->post($url)
+        ->assertOk()
+        ->assertSee(__('subscriptions.page.confirmed.heading'));
+
+    $this->assertDatabaseHas('mailing_list_subscriber', [
+        'mailing_list_id' => $mailingList->id,
+        'subscriber_id' => $subscriber->id,
+        'confirmed_at' => now(),
+        'confirmed_ip_address' => '198.51.100.7',
+    ]);
+    expect($subscriber->fresh()->status)->toBe(SubscriberStatus::Subscribed);
+});
+
+test('a subscribed address a user puts on a double opt-in list needs no confirmation', function () {
+    $mailingList = MailingList::factory()->doubleOptIn()->create();
+    $subscriber = Subscriber::factory()->create();
+
+    $mailingList->subscribers()->attach($subscriber, ConsentSource::Admin->membership('Admin', '203.0.113.5'));
+
+    $this->get(SubscriptionConfirmationMail::confirmationUrl($subscriber, $mailingList))
+        ->assertOk()
+        ->assertSee(__('subscriptions.page.already_confirmed.heading'));
+    $this->assertDatabaseHas('mailing_list_subscriber', ['subscriber_id' => $subscriber->id, 'requires_confirmation' => false]);
 });
