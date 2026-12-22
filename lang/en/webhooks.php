@@ -65,6 +65,7 @@ return [
     'errors' => [
         'switched_off' => 'The webhook is switched off.',
         'url_not_allowed' => 'The address is not allowed: it has to be an https address that is reachable from the internet (not localhost or a private network).',
+        'unresolvable' => 'The address of the webhook could not be looked up (DNS).',
         'bad_status' => 'The receiver answered with HTTP :status.',
     ],
 ];

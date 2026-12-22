@@ -50,4 +50,30 @@ class LookUpDnsRecords
 
         return null;
     }
+
+    /**
+     * The IPv4 and IPv6 addresses the host points to (its A and AAAA records).
+     *
+     * @return list<string>
+     */
+    public function addresses(string $host): array
+    {
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+
+        $addresses = [];
+
+        foreach (is_array($records) ? $records : [] as $record) {
+            $address = match ($record['type'] ?? null) {
+                'A' => $record['ip'] ?? null,
+                'AAAA' => $record['ipv6'] ?? null,
+                default => null,
+            };
+
+            if (is_string($address) && $address !== '') {
+                $addresses[] = $address;
+            }
+        }
+
+        return array_values(array_unique($addresses));
+    }
 }

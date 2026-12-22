@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\LookUpDnsRecords;
 use App\Enums\WebhookEvent;
 use Database\Factories\WebhookFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -92,7 +93,39 @@ class Webhook extends Model
             return false;
         }
 
-        return ! filter_var($host, FILTER_VALIDATE_IP) || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        return ! filter_var($host, FILTER_VALIDATE_IP) || self::isPublicAddress($host);
+    }
+
+    /**
+     * Whether the IP address is reachable from the internet: not a loopback, private, link-local, shared (CGNAT) or
+     * other reserved address, an IPv4 address written as IPv6 included.
+     */
+    public static function isPublicAddress(string $address): bool
+    {
+        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
+    }
+
+    /**
+     * The address the call to the webhook goes to, looked up when it is made: the host of a hostname is checked by
+     * what it points to, as anyone can point a name at the server's own network. Null when the host does not resolve,
+     * false when it points (even with one of its addresses) into a private network.
+     */
+    public static function resolveAddress(string $url): string|false|null
+    {
+        $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST), '[]'));
+        $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : app(LookUpDnsRecords::class)->addresses($host);
+
+        if ($addresses === []) {
+            return null;
+        }
+
+        foreach ($addresses as $address) {
+            if (! self::isPublicAddress($address)) {
+                return false;
+            }
+        }
+
+        return $addresses[0];
     }
 
     /**

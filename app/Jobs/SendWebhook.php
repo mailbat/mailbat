@@ -16,6 +16,9 @@ use Throwable;
  * Calls the webhook of a recorded delivery. A call that fails (a connection error, or an answer that is not 2xx) is tried
  * again after a growing wait, up to MAX_ATTEMPTS times; then it stays failed. The failures are kept in the delivery,
  * not thrown: a receiver that is down is not a fault of the application, and must not alert the admins.
+ *
+ * Outside a local environment only addresses reachable from the internet are called: a hostname is looked up before
+ * each call, and the call goes to the address that was checked (see Webhook::resolveAddress()).
  */
 #[Tries(self::MAX_ATTEMPTS)]
 #[DeleteWhenMissingModels]
@@ -65,8 +68,31 @@ class SendWebhook implements ShouldQueue
             return;
         }
 
+        $options = [];
+
+        // The host is looked up here, and the call goes to the address checked, so a name that points somewhere else by
+        // the time of the call (DNS rebinding) cannot lead it into the server's own network.
+        if (! app()->isLocal()) {
+            $address = Webhook::resolveAddress($webhook->url);
+
+            if ($address === false) {
+                $this->markFailed($delivery, null, __('webhooks.errors.url_not_allowed'));
+
+                return;
+            }
+
+            if (is_null($address)) {
+                $this->failedAttempt($delivery, null, __('webhooks.errors.unresolvable'));
+
+                return;
+            }
+
+            $options['curl'] = [CURLOPT_RESOLVE => [$this->pinnedResolveEntry($webhook->url, $address)]];
+        }
+
         try {
             $response = Http::timeout(self::TIMEOUT_SECONDS)
+                ->withOptions($options)
                 ->withoutRedirecting()
                 ->withHeaders($delivery->headers())
                 ->withBody($delivery->body(), 'application/json')
@@ -107,6 +133,17 @@ class SendWebhook implements ShouldQueue
         $delivery->update(['response_status' => $responseStatus, 'error' => $error]);
 
         $this->release(self::BACKOFF[min($delivery->attempts, count(self::BACKOFF)) - 1]);
+    }
+
+    /**
+     * The entry that makes curl connect to the checked address for the host of the URL ("host:port:address").
+     */
+    private function pinnedResolveEntry(string $url, string $address): string
+    {
+        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+        $port = parse_url($url, PHP_URL_PORT) ?? (strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https' ? 443 : 80);
+
+        return $host.':'.$port.':'.(str_contains($address, ':') ? '['.$address.']' : $address);
     }
 
     private function markFailed(WebhookDelivery $delivery, ?int $responseStatus, string $error): void

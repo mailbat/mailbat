@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\DispatchWebhooks;
+use App\Actions\LookUpDnsRecords;
 use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
 use App\Enums\ConsentSource;
@@ -18,6 +19,32 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
+
+/**
+ * Answer the DNS lookups of the webhook hosts from the given addresses instead of the network; a host not listed
+ * points to a public address.
+ *
+ * @param  array<string, list<string>>  $addressesByHost
+ */
+function fakeWebhookHostAddresses(array $addressesByHost = []): void
+{
+    app()->instance(LookUpDnsRecords::class, new class($addressesByHost) extends LookUpDnsRecords
+    {
+        /**
+         * @param  array<string, list<string>>  $addressesByHost
+         */
+        public function __construct(private array $addressesByHost) {}
+
+        public function addresses(string $host): array
+        {
+            return $this->addressesByHost[$host] ?? ['93.184.215.14'];
+        }
+    });
+}
+
+beforeEach(function () {
+    fakeWebhookHostAddresses();
+});
 
 test('an event is queued for the active webhooks that subscribed to it only', function () {
     Queue::fake();
@@ -87,6 +114,63 @@ test('an address inside the server network is never called', function (string $u
     Http::assertNothingSent();
     expect($delivery->status)->toBe(WebhookDeliveryStatus::Failed);
 })->with(['http://hooks.example.com/in', 'https://localhost/in', 'https://127.0.0.1/in', 'https://10.0.0.5/in', 'https://169.254.169.254/latest', 'https://[::1]/in', 'ftp://example.com/in']);
+
+test('a host that points into the server network is never called', function (array $addresses) {
+    Http::fake();
+    fakeWebhookHostAddresses(['hooks.example.com' => $addresses]);
+    $webhook = Webhook::factory()->create(['url' => 'https://hooks.example.com/in']);
+
+    $delivery = app(DispatchWebhooks::class)->queueFor($webhook, WebhookEvent::Ping, [])->refresh();
+
+    Http::assertNothingSent();
+    expect($delivery)
+        ->status->toBe(WebhookDeliveryStatus::Failed)
+        ->error->toBe(__('webhooks.errors.url_not_allowed'));
+})->with([
+    'loopback' => [['127.0.0.1']],
+    'private network' => [['10.0.0.5']],
+    'cloud metadata' => [['169.254.169.254']],
+    'shared address space' => [['100.64.0.1']],
+    'IPv6 loopback' => [['::1']],
+    'IPv6 unique local' => [['fd00::1']],
+    'IPv4-mapped IPv6 loopback' => [['::ffff:127.0.0.1']],
+    'one public and one private address' => [['93.184.215.14', '10.0.0.5']],
+]);
+
+test('the call goes to the address that was checked', function (string $url, array $addresses, string $expectedEntry) {
+    $sentOptions = null;
+    Http::fake(function ($request, array $options) use (&$sentOptions) {
+        $sentOptions = $options;
+
+        return Http::response('ok');
+    });
+    fakeWebhookHostAddresses(['hooks.example.com' => $addresses]);
+    $webhook = Webhook::factory()->create(['url' => $url]);
+
+    $delivery = app(DispatchWebhooks::class)->queueFor($webhook, WebhookEvent::Ping, [])->refresh();
+
+    expect($delivery->status)->toBe(WebhookDeliveryStatus::Succeeded)
+        ->and($sentOptions['curl'][CURLOPT_RESOLVE])->toBe([$expectedEntry]);
+})->with([
+    'IPv4, default port' => ['https://hooks.example.com/in', ['93.184.215.14'], 'hooks.example.com:443:93.184.215.14'],
+    'IPv6, own port' => ['https://hooks.example.com:8443/in', ['2606:2800:21f:cb07:6820:80da:af6b:8b2c'], 'hooks.example.com:8443:[2606:2800:21f:cb07:6820:80da:af6b:8b2c]'],
+]);
+
+test('a host that cannot be looked up is tried again later', function () {
+    Http::fake();
+    fakeWebhookHostAddresses(['hooks.example.com' => []]);
+    $webhook = Webhook::factory()->create(['url' => 'https://hooks.example.com/in']);
+    $delivery = WebhookDelivery::factory()->create(['webhook_id' => $webhook->id]);
+
+    $job = (new SendWebhook($delivery))->withFakeQueueInteractions();
+    $job->handle();
+
+    $job->assertReleased(30);
+    Http::assertNothingSent();
+    expect($delivery->refresh())
+        ->status->toBe(WebhookDeliveryStatus::Pending)
+        ->error->toBe(__('webhooks.errors.unresolvable'));
+});
 
 test('a webhook that was switched off after the call was queued is not called', function () {
     Http::fake();

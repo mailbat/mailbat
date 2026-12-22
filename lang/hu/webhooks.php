@@ -65,6 +65,7 @@ return [
     'errors' => [
         'switched_off' => 'A webhook ki van kapcsolva.',
         'url_not_allowed' => 'A cím nem engedélyezett: https címnek kell lennie, amely az internetről elérhető (nem localhost vagy belső hálózat).',
+        'unresolvable' => 'A webhook címét nem sikerült feloldani (DNS).',
         'bad_status' => 'A fogadó HTTP :status választ adott.',
     ],
 ];
