@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Enums\SubscriptionFormType;
+use App\Models\CustomField;
 use App\Models\MailingList;
 use App\Models\SubscriptionForm;
 use Flux\Flux;
@@ -41,6 +42,13 @@ new class extends Component
 
     public bool $isActive = true;
 
+    /**
+     * The uuids of the custom fields the form asks for.
+     *
+     * @var list<string>
+     */
+    public array $customFieldUuids = [];
+
     public function mount(?SubscriptionForm $subscriptionForm = null): void
     {
         $this->subscriptionForm = $subscriptionForm?->exists ? $subscriptionForm : null;
@@ -57,6 +65,7 @@ new class extends Component
             $this->successMessage = (string) $form->success_message;
             $this->redirectUrl = (string) $form->redirect_url;
             $this->isActive = $form->is_active;
+            $this->customFieldUuids = $form->customFields->pluck('uuid')->all();
         }
 
         Head::title($this->subscriptionForm ? __('subscription_forms.form.edit_title') : __('subscription_forms.form.create_title'));
@@ -78,6 +87,17 @@ new class extends Component
             ->get();
     }
 
+    /**
+     * The custom fields the form can ask for.
+     *
+     * @return Collection<int, CustomField>
+     */
+    #[Computed]
+    public function availableFields(): Collection
+    {
+        return CustomField::query()->orderBy('label')->get();
+    }
+
     public function save(): void
     {
         $this->authorize($this->subscriptionForm ? Permission::FormsUpdate->value : Permission::FormsCreate->value);
@@ -97,6 +117,8 @@ new class extends Component
             'successMessage' => ['nullable', 'string', 'max:2000'],
             'redirectUrl' => ['nullable', 'url:http,https', 'max:2048'],
             'isActive' => ['boolean'],
+            'customFieldUuids' => ['array'],
+            'customFieldUuids.*' => [Rule::in($this->availableFields->pluck('uuid')->all())],
         ], attributes: [
             'name' => __('subscription_forms.form.name'),
             'mailingList' => __('subscription_forms.form.list'),
@@ -126,6 +148,7 @@ new class extends Component
             'is_active' => $this->isActive,
         ]);
         $form->save();
+        $form->customFields()->sync($this->availableFields->whereIn('uuid', $this->customFieldUuids)->pluck('id')->all());
 
         Flux::toast(variant: 'success', text: $isNewForm ? __('subscription_forms.messages.created') : __('subscription_forms.messages.updated'));
 
@@ -289,6 +312,25 @@ new class extends Component
                     <x-checkbox id="collects-names" name="collectsNames" wire:model="collectsNames" :label="__('subscription_forms.form.collects_names')" />
                     <p class="ps-8 text-sm text-neutral-500 dark:text-neutral-400">{{ __('subscription_forms.form.collects_names_help') }}</p>
                 </div>
+
+                @if ($this->availableFields->isNotEmpty())
+                    <fieldset class="space-y-3" data-test="custom-field-choice">
+                        <legend class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('subscription_forms.form.custom_fields') }}</legend>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('subscription_forms.form.custom_fields_help') }}</p>
+
+                        @foreach ($this->availableFields as $field)
+                            <div wire:key="custom-field-{{ $field->uuid }}">
+                                <x-checkbox
+                                    id="custom-field-{{ $field->uuid }}"
+                                    name="customFieldUuids[]"
+                                    value="{{ $field->uuid }}"
+                                    wire:model="customFieldUuids"
+                                    :label="$field->label.' ('.$field->type->label().')'"
+                                />
+                            </div>
+                        @endforeach
+                    </fieldset>
+                @endif
 
                 <div class="space-y-2">
                     <x-input name="buttonLabel" wire:model="buttonLabel" :label="__('subscription_forms.form.button_label')" required />

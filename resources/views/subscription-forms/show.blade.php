@@ -60,6 +60,22 @@
                         </div>
                     @endif
 
+                    @foreach ($form->customFields as $field)
+                        <div class="space-y-2">
+                            <x-input
+                                :type="$field->type->inputType()"
+                                :step="$field->type === \App\Enums\CustomFieldType::Number ? 'any' : null"
+                                name="fields[{{ $field->key }}]"
+                                id="field-{{ $field->key }}"
+                                :label="$field->label"
+                                :value="old('fields.'.$field->key)"
+                            />
+                            @error('fields.'.$field->key)
+                                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endforeach
+
                     {{-- Honeypot: hidden from people, so only bots fill it in. --}}
                     <div class="absolute -start-[9999px] size-px overflow-hidden" aria-hidden="true">
                         <label for="{{ \App\Http\Controllers\SubscriptionFormController::HONEYPOT_FIELD }}">{{ __('subscription_forms.public.honeypot') }}</label>

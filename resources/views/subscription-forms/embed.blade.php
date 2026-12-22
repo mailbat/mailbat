@@ -26,6 +26,11 @@
     <input type="text" name="first_name" autocomplete="given-name" style="{{ $fieldStyle }}">
   </label>
 <?php endif; ?>
+<?php foreach ($form->customFields as $field): ?>
+  <label>{{ $field->label }}
+    <input type="{{ $field->type->inputType() }}"<?php if ($field->type === \App\Enums\CustomFieldType::Number): ?> step="any"<?php endif; ?> name="fields[{{ $field->key }}]" style="{{ $fieldStyle }}">
+  </label>
+<?php endforeach; ?>
   <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
     <label>{{ __('subscription_forms.public.honeypot') }} <input type="text" name="{{ $honeypotField }}" tabindex="-1" autocomplete="off"></label>
   </div>

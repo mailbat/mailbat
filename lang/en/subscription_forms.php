@@ -57,6 +57,8 @@ return [
         'description_placeholder' => 'What are the emails about, and how often do they arrive?',
         'collects_names' => 'Ask for the name',
         'collects_names_help' => 'The last name and first name fields are shown too (filling them in is optional).',
+        'custom_fields' => 'Ask for custom fields',
+        'custom_fields_help' => 'The fields ticked here are shown on the form too (filling them in is optional). Fields are created under Custom fields.',
         'button_label' => 'Button label',
         'button_label_default' => 'Subscribe',
         'after_submit' => 'After submission',

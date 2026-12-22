@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CustomFieldType;
 use App\Models\SubscriptionForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,6 +63,16 @@ class SubscriptionFormController extends Controller
             $input['first_name'] = $input['last_name'] = null;
         }
 
+        $fieldRules = [];
+        $fieldNames = [];
+        $subscriptionForm->loadMissing('customFields');
+
+        foreach ($subscriptionForm->customFields as $field) {
+            $input['fields'][$field->key] = trim((string) data_get($request->input('fields'), $field->key)) ?: null;
+            $fieldRules["fields.{$field->key}"] = ['nullable', ...$field->type->valueRules()];
+            $fieldNames["fields.{$field->key}"] = $field->label;
+        }
+
         $requiresPrivacyConsent = ! is_null(SubscriptionForm::privacyPolicyUrl());
         $input['privacy'] = $request->boolean('privacy');
 
@@ -70,7 +81,9 @@ class SubscriptionFormController extends Controller
             'privacy' => $requiresPrivacyConsent ? ['accepted'] : [],
             'first_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
+            ...$fieldRules,
         ], attributes: [
+            ...$fieldNames,
             'email' => __('subscription_forms.public.email'),
             'first_name' => __('subscription_forms.public.first_name'),
             'last_name' => __('subscription_forms.public.last_name'),
@@ -81,12 +94,36 @@ class SubscriptionFormController extends Controller
         if ($validator->fails()) {
             return redirect()->route('subscription-forms.show', $subscriptionForm)
                 ->withErrors($validator)
-                ->withInput($request->only('email', 'first_name', 'last_name'));
+                ->withInput($request->only('email', 'first_name', 'last_name', 'fields'));
         }
 
-        $subscriptionForm->subscribe(Arr::except($validator->validated(), 'privacy'), $request->ip());
+        $details = Arr::except($validator->validated(), ['privacy', 'fields']);
+        $details['attributes'] = $this->attributesOf($subscriptionForm, $validator->validated()['fields'] ?? []);
+
+        $subscriptionForm->subscribe($details, $request->ip());
 
         return $this->succeeded($subscriptionForm);
+    }
+
+    /**
+     * The filled-in custom fields as subscriber attributes; a number is stored as a number.
+     *
+     * @param  array<string, string|null>  $values
+     * @return array<string, int|float|string>
+     */
+    private function attributesOf(SubscriptionForm $subscriptionForm, array $values): array
+    {
+        $attributes = [];
+
+        foreach ($subscriptionForm->customFields as $field) {
+            $value = $values[$field->key] ?? null;
+
+            if (filled($value)) {
+                $attributes[$field->key] = $field->type === CustomFieldType::Number ? $value + 0 : $value;
+            }
+        }
+
+        return $attributes;
     }
 
     /**

@@ -8,10 +8,12 @@ use App\Enums\SubscriberStatus;
 use App\Enums\SubscriptionFormType;
 use Database\Factories\SubscriptionFormFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -35,6 +37,7 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read MailingList $mailingList
+ * @property-read Collection<int, CustomField> $customFields
  */
 #[Fillable(['mailing_list_id', 'name', 'type', 'heading', 'description', 'button_label', 'success_message', 'collects_names', 'redirect_url', 'is_active'])]
 class SubscriptionForm extends Model
@@ -84,6 +87,16 @@ class SubscriptionForm extends Model
     public function mailingList(): BelongsTo
     {
         return $this->belongsTo(MailingList::class);
+    }
+
+    /**
+     * The custom fields the form asks for, besides the email address and the name.
+     *
+     * @return BelongsToMany<CustomField, $this>
+     */
+    public function customFields(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomField::class)->orderBy('custom_fields.label');
     }
 
     /**
@@ -146,7 +159,10 @@ class SubscriptionForm extends Model
      *
      * The membership records where the consent came from: this form and the visitor's IP address.
      *
-     * @param  array{email: string, first_name?: string|null, last_name?: string|null}  $details
+     * The custom field values the visitor gave are stored the same way: they only fill in what the subscriber has not
+     * got yet.
+     *
+     * @param  array{email: string, first_name?: string|null, last_name?: string|null, attributes?: array<string, mixed>}  $details
      */
     public function subscribe(array $details, ?string $ipAddress = null): Subscriber
     {
@@ -166,6 +182,8 @@ class SubscriptionForm extends Model
             if (! $subscriber->exists || in_array($subscriber->status, [SubscriberStatus::Unconfirmed, SubscriberStatus::Unsubscribed], true)) {
                 $subscriber->status = $mailingList->requires_double_opt_in ? SubscriberStatus::Unconfirmed : SubscriberStatus::Subscribed;
             }
+
+            $subscriber->setAttribute('attributes', [...($details['attributes'] ?? []), ...($subscriber->getAttribute('attributes') ?? [])] ?: null);
 
             $subscriber->save();
             $mailingList->subscribers()->attach($subscriber, ConsentSource::Form->membership($this->name, $ipAddress));

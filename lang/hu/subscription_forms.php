@@ -57,6 +57,8 @@ return [
         'description_placeholder' => 'Miről szólnak a levelek, milyen gyakran érkeznek?',
         'collects_names' => 'Név bekérése',
         'collects_names_help' => 'A vezeték- és keresztnév mező is megjelenik (nem kötelező kitölteni).',
+        'custom_fields' => 'Egyedi mezők bekérése',
+        'custom_fields_help' => 'Az itt kijelölt mezők is megjelennek az űrlapon (nem kötelező kitölteni). A mezőket az Egyedi mezők menüpontban lehet felvenni.',
         'button_label' => 'Gomb felirata',
         'button_label_default' => 'Feliratkozom',
         'after_submit' => 'Beküldés után',
