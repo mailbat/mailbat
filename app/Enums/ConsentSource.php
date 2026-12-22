@@ -22,6 +22,11 @@ enum ConsentSource: string
      */
     case Admin = 'admin';
 
+    /**
+     * An external system put the subscriber on the list through the API.
+     */
+    case Api = 'api';
+
     public function label(): string
     {
         return __('consent.sources.'.$this->value);

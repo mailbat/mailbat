@@ -2,6 +2,10 @@
 
 namespace App\Observers;
 
+use App\Actions\DispatchWebhooks;
+use App\Enums\SubscriberStatus;
+use App\Enums\WebhookEvent;
+use App\Http\Resources\V1\SubscriberResource;
 use App\Models\BounceEvent;
 use App\Models\Subscriber;
 
@@ -13,6 +17,56 @@ use App\Models\Subscriber;
  */
 class SubscriberObserver
 {
+    public function __construct(private readonly DispatchWebhooks $dispatchWebhooks) {}
+
+    /**
+     * Handle the Subscriber "created" event: the webhooks hear about the new subscriber, and about them being
+     * subscribed when they are from the start.
+     */
+    public function created(Subscriber $subscriber): void
+    {
+        $this->announce(WebhookEvent::SubscriberCreated, $subscriber);
+
+        if ($subscriber->status === SubscriberStatus::Subscribed) {
+            $this->announce(WebhookEvent::SubscriberSubscribed, $subscriber);
+        }
+    }
+
+    /**
+     * Handle the Subscriber "updated" event: the webhooks hear when the status changes to subscribed, unsubscribed or
+     * bounced.
+     */
+    public function updated(Subscriber $subscriber): void
+    {
+        if (! $subscriber->wasChanged('status')) {
+            return;
+        }
+
+        $event = match ($subscriber->status) {
+            SubscriberStatus::Subscribed => WebhookEvent::SubscriberSubscribed,
+            SubscriberStatus::Unsubscribed => WebhookEvent::SubscriberUnsubscribed,
+            SubscriberStatus::Bounced => WebhookEvent::SubscriberBounced,
+            SubscriberStatus::Unconfirmed => null,
+        };
+
+        if ($event) {
+            $this->announce($event, $subscriber);
+        }
+    }
+
+    /**
+     * Handle the Subscriber "deleted" event. Only the identifiers are sent: the data of the subscriber is erased.
+     */
+    public function deleted(Subscriber $subscriber): void
+    {
+        ($this->dispatchWebhooks)(WebhookEvent::SubscriberDeleted, ['subscriber' => ['id' => $subscriber->uuid, 'email' => $subscriber->email]]);
+    }
+
+    private function announce(WebhookEvent $event, Subscriber $subscriber): void
+    {
+        ($this->dispatchWebhooks)($event, ['subscriber' => SubscriberResource::make($subscriber)->resolve()]);
+    }
+
     /**
      * Handle the Subscriber "deleting" event, before the foreign keys let go of the bounce events.
      */

@@ -13,6 +13,7 @@ return [
         'form' => 'Subscription form',
         'import' => 'Import',
         'admin' => 'Added by a user',
+        'api' => 'API (external system)',
     ],
     'unknown_source' => 'Unknown',
     'not_confirmed' => 'Not confirmed yet',

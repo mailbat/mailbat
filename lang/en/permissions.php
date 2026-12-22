@@ -8,6 +8,8 @@ return [
         'segments' => 'Segments',
         'forms' => 'Subscription forms',
         'campaigns' => 'Campaigns',
+        'api_tokens' => 'API tokens',
+        'webhooks' => 'Webhooks',
         'users' => 'Users',
         'roles' => 'Roles',
         'settings' => 'System settings',

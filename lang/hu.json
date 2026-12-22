@@ -34,5 +34,8 @@
     "Lists": "Listák",
     "Campaigns": "Kampányok",
     "Image library": "Képtár",
-    "Subscription forms": "Űrlapok"
+    "Subscription forms": "Űrlapok",
+    "Integrations": "Integrációk",
+    "API tokens": "API tokenek",
+    "Webhooks": "Webhookok"
 }

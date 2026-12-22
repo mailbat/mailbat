@@ -132,6 +132,9 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureRateLimiting(): void
     {
+        // A token has its own allowance; a request with a missing or wrong token is counted by address.
+        RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(120)->by($request->bearerToken() ? 'token|'.hash('sha256', $request->bearerToken()) : 'ip|'.$request->ip()));
+
         RateLimiter::for('subscription-forms', fn (Request $request): array => [
             // The limiter runs before route model binding, so the route parameter is still the form's uuid.
             Limit::perMinute(5)->by('minute|'.$request->ip().'|'.$request->route()?->originalParameter('subscriptionForm')),

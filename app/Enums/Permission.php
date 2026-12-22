@@ -50,6 +50,15 @@ enum Permission: string
     case CampaignsSend = 'campaigns.send';
     case CampaignsDelete = 'campaigns.delete';
 
+    case ApiTokensView = 'api_tokens.view';
+    case ApiTokensCreate = 'api_tokens.create';
+    case ApiTokensDelete = 'api_tokens.delete';
+
+    case WebhooksView = 'webhooks.view';
+    case WebhooksCreate = 'webhooks.create';
+    case WebhooksUpdate = 'webhooks.update';
+    case WebhooksDelete = 'webhooks.delete';
+
     case SettingsView = 'settings.view';
     case SettingsUpdate = 'settings.update';
 

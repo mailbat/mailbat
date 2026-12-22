@@ -13,6 +13,7 @@ return [
         'form' => 'Feliratkozási űrlap',
         'import' => 'Importálás',
         'admin' => 'Felhasználó vette fel',
+        'api' => 'API (külső rendszer)',
     ],
     'unknown_source' => 'Ismeretlen',
     'not_confirmed' => 'Még nem erősítette meg',

@@ -85,6 +85,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/fields/{customField:uuid}/edit', 'pages::custom-fields.form-page')->name('fields.edit')
         ->can(Permission::FieldsUpdate->value);
 
+    Route::livewire('/api-tokens', 'pages::api-tokens.index-page')->name('api-tokens.index')
+        ->can(Permission::ApiTokensView->value);
+
+    Route::livewire('/webhooks', 'pages::webhooks.index-page')->name('webhooks.index')
+        ->can(Permission::WebhooksView->value);
+    Route::livewire('/webhooks/create', 'pages::webhooks.form-page')->name('webhooks.create')
+        ->can(Permission::WebhooksCreate->value);
+    Route::livewire('/webhooks/{webhook:uuid}/edit', 'pages::webhooks.form-page')->name('webhooks.edit')
+        ->can(Permission::WebhooksUpdate->value);
+
     Route::livewire('/lists', 'pages::mailing-lists.index-page')->name('lists.index')
         ->can(Permission::ListsView->value);
     Route::livewire('/lists/{mailingList:uuid}/subscribers', 'pages::mailing-lists.subscribers-page')->name('lists.subscribers')

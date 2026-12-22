@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Actions\DispatchWebhooks;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
 use App\Enums\SubscriberStatus;
+use App\Enums\WebhookEvent;
 use Carbon\CarbonInterface;
 use Database\Factories\CampaignFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -212,7 +214,10 @@ class Campaign extends Model
     {
         $this->update(['status' => CampaignStatus::Active, 'started_at' => now(), 'paused_at' => null, 'scheduled_at' => null]);
 
-        return $this->enrollNewSubscribers();
+        $enrolledCount = $this->enrollNewSubscribers();
+        $this->announce(WebhookEvent::CampaignStarted, ['subscribers' => $enrolledCount]);
+
+        return $enrolledCount;
     }
 
     /**
@@ -221,6 +226,22 @@ class Campaign extends Model
     public function tracksOpensNow(): bool
     {
         return $this->tracks_opens && Setting::tracksOpens();
+    }
+
+    /**
+     * Tell the webhooks about something that happened to the campaign.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    private function announce(WebhookEvent $event, array $extra = []): void
+    {
+        app(DispatchWebhooks::class)($event, ['campaign' => [
+            'id' => $this->uuid,
+            'name' => $this->name,
+            'type' => $this->type->value,
+            'status' => $this->status->value,
+            ...$extra,
+        ]]);
     }
 
     /**
@@ -387,6 +408,7 @@ class Campaign extends Model
 
         if ($isFinished) {
             $this->update(['status' => CampaignStatus::Completed, 'completed_at' => now()]);
+            $this->announce(WebhookEvent::CampaignCompleted);
         }
 
         return $isFinished;

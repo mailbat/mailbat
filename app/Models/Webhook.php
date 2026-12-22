@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\WebhookEvent;
+use Database\Factories\WebhookFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * An address Mailbat calls (POST, JSON) when one of the chosen events happens. Each call is signed with the secret
+ * of the webhook, see WebhookDelivery::headers().
+ *
+ * @property int $id
+ * @property string $uuid
+ * @property string $name
+ * @property string $url
+ * @property string $secret the key the calls are signed with (stored encrypted)
+ * @property list<string> $events WebhookEvent values
+ * @property bool $is_active
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Collection<int, WebhookDelivery> $deliveries
+ */
+#[Fillable(['name', 'url', 'secret', 'events', 'is_active'])]
+#[Hidden(['secret'])]
+class Webhook extends Model
+{
+    /** @use HasFactory<WebhookFactory> */
+    use HasFactory, HasUuids;
+
+    /**
+     * The default values of the attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'secret' => 'encrypted',
+            'events' => 'array',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    /**
+     * A new random secret for signing.
+     */
+    public static function generateSecret(): string
+    {
+        return 'whsec_'.Str::random(40);
+    }
+
+    /**
+     * Whether Mailbat may call the address: a http(s) address, and, outside a local environment, not one that points
+     * into the server's own network (localhost, private and reserved IP addresses).
+     */
+    public static function isUrlAllowed(string $url): bool
+    {
+        $parts = parse_url($url);
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
+
+        if ($host === '' || ! in_array($scheme, ['http', 'https'], true)) {
+            return false;
+        }
+
+        if (app()->isLocal()) {
+            return true;
+        }
+
+        if ($scheme !== 'https') {
+            return false;
+        }
+
+        if ($host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return false;
+        }
+
+        return ! filter_var($host, FILTER_VALIDATE_IP) || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    }
+
+    /**
+     * @return HasMany<WebhookDelivery, $this>
+     */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(WebhookDelivery::class);
+    }
+
+    /**
+     * The active webhooks that subscribed to the event.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeListeningTo(Builder $query, WebhookEvent $event): Builder
+    {
+        return $query->where('is_active', true)->whereJsonContains('events', $event->value);
+    }
+
+    /**
+     * The uuid is the public identifier; the primary key stays an auto-incrementing id.
+     *
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['uuid'];
+    }
+}

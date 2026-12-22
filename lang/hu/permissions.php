@@ -8,6 +8,8 @@ return [
         'segments' => 'Szegmensek',
         'forms' => 'Feliratkozási űrlapok',
         'campaigns' => 'Kampányok',
+        'api_tokens' => 'API tokenek',
+        'webhooks' => 'Webhookok',
         'users' => 'Felhasználók',
         'roles' => 'Szerepkörök',
         'settings' => 'Rendszerbeállítások',

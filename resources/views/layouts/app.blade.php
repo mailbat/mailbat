@@ -126,6 +126,21 @@
                         </x-sidebar.submenu>
                     @endcanany
 
+                    @canany([\App\Enums\Permission::ApiTokensView->value, \App\Enums\Permission::WebhooksView->value])
+                        <x-sidebar.submenu icon="key" :heading="__('Integrations')" :current="request()->routeIs('api-tokens.*', 'webhooks.*')">
+                            @can(\App\Enums\Permission::ApiTokensView->value)
+                                <x-sidebar.item :href="route('api-tokens.index')" :current="request()->routeIs('api-tokens.*')" wire:navigate>
+                                    {{ __('API tokens') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::WebhooksView->value)
+                                <x-sidebar.item :href="route('webhooks.index')" :current="request()->routeIs('webhooks.*')" wire:navigate>
+                                    {{ __('Webhooks') }}
+                                </x-sidebar.item>
+                            @endcan
+                        </x-sidebar.submenu>
+                    @endcanany
+
                     @can(\App\Enums\Permission::SettingsView->value)
                         <x-sidebar.item icon="cog-6-tooth" :href="route('system-settings.edit')" :current="request()->routeIs('system-settings.*')" wire:navigate>
                             {{ __('System settings') }}
