@@ -19,6 +19,8 @@ composer setup
 
 `composer setup` installs the dependencies, creates `.env` from `.env.example`, generates the `APP_KEY`, runs the migrations and builds the frontend.
 
+`.env.example` comes with the safe production values (`APP_ENV=production`, `APP_DEBUG=false`, `LOG_LEVEL=warning`). For development set `APP_ENV=local`, `APP_DEBUG=true` and `LOG_LEVEL=debug` in `.env`. Never run a public installation with `APP_ENV=local`: it also switches off the address checks of the webhooks and the strong password rules.
+
 The default database is MySQL, so create the database and a user first, then run `cp .env.example .env` and enter them (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`) **before** `composer setup`, which runs the migrations (it keeps an existing `.env`). To use SQLite instead, set `DB_CONNECTION=sqlite` and create the file: `touch database/database.sqlite`.
 
 ### The first user
