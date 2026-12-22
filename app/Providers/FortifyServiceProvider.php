@@ -71,6 +71,8 @@ class FortifyServiceProvider extends ServiceProvider
 
     /**
      * Build a Fortify view callback that sets the page title before rendering the view.
+     *
+     * @param  view-string  $view
      */
     private function authView(string $view, string $titleKey): Closure
     {

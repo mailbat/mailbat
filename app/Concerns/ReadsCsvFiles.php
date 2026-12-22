@@ -27,9 +27,19 @@ trait ReadsCsvFiles
         $file = new SplFileObject($path);
         $firstLine = (string) $file->fgets();
 
-        $counts = array_map(fn (string $delimiter): int => substr_count($firstLine, $delimiter), self::$csvDelimiters);
+        // On a tie (e.g. an empty file) the earlier one of the list wins.
+        $bestDelimiter = self::$csvDelimiters[0];
+        $bestCount = -1;
 
-        return self::$csvDelimiters[array_search(max($counts), $counts, true)];
+        foreach (self::$csvDelimiters as $delimiter) {
+            $count = substr_count($firstLine, $delimiter);
+
+            if ($count > $bestCount) {
+                [$bestDelimiter, $bestCount] = [$delimiter, $count];
+            }
+        }
+
+        return $bestDelimiter;
     }
 
     /**
@@ -63,7 +73,7 @@ trait ReadsCsvFiles
                 continue;
             }
 
-            $cells = array_map(function (?string $cell) use ($isUtf8): string {
+            $cells = array_values(array_map(function (?string $cell) use ($isUtf8): string {
                 $cell = (string) $cell;
 
                 if (! $isUtf8) {
@@ -71,7 +81,7 @@ trait ReadsCsvFiles
                 }
 
                 return trim($cell);
-            }, $cells);
+            }, $cells));
 
             if ($index === 0) {
                 $cells[0] = (string) preg_replace('/^\x{FEFF}/u', '', $cells[0]);

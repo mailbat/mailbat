@@ -473,7 +473,7 @@ class DemoDataSeeder extends Seeder
             array_fill(0, 5, CampaignStatus::Stopped),
             array_fill(0, self::CAMPAIGN_COUNT - 41, CampaignStatus::Draft),
         );
-        $statuses = $this->faker->shuffle($statuses);
+        $statuses = $this->faker->shuffleArray($statuses);
 
         $names = $this->campaignNames();
 
@@ -548,6 +548,7 @@ class DemoDataSeeder extends Seeder
             'updated_at' => $pausedAt ?? $stoppedAt ?? $startedAt ?? $createdAt,
         ]);
 
+        /** @var list<array{model: MailingList, weight: float}> $campaignLists */
         $campaignLists = $this->faker->randomElements($activeLists, $this->faker->numberBetween(1, 2));
         $campaign->mailingLists()->attach(array_map(fn (array $list): int => $list['model']->id, $campaignLists));
 
@@ -595,7 +596,7 @@ class DemoDataSeeder extends Seeder
                 'position' => $position,
                 'subject' => $this->emailSubject(),
                 'format' => $isBlocks ? EmailFormat::Blocks : EmailFormat::Markdown,
-                'body' => $isBlocks ? '' : '# '.$this->faker->sentence(4)."\n\n".$this->faker->paragraphs(3, true),
+                'body' => $isBlocks ? '' : '# '.$this->faker->sentence(4)."\n\n".implode("\n\n", array_map(fn (): string => $this->faker->paragraph(), range(1, 3))),
                 'blocks' => $isBlocks ? $this->blocks() : null,
                 'email_layout_id' => $this->faker->boolean(80) ? $this->faker->randomElement($layouts)->id : null,
                 'delay_value' => $delayValue,

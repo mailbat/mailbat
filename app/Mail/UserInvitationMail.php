@@ -57,7 +57,7 @@ class UserInvitationMail extends Mailable implements ShouldQueue
         return URL::temporarySignedRoute(
             'invitations.show',
             ($user->invited_at ?? now())->copy()->addDays(self::LINK_LIFETIME_IN_DAYS),
-            ['user' => $user->id, 'sent' => $user->invited_at?->timestamp ?? 0],
+            ['user' => $user->id, 'sent' => $user->invited_at->timestamp ?? 0],
         );
     }
 }

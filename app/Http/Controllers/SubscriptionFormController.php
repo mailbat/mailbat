@@ -6,7 +6,6 @@ use App\Enums\CustomFieldType;
 use App\Models\SubscriptionForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -97,10 +96,13 @@ class SubscriptionFormController extends Controller
                 ->withInput($request->only('email', 'first_name', 'last_name', 'fields'));
         }
 
-        $details = Arr::except($validator->validated(), ['privacy', 'fields']);
-        $details['attributes'] = $this->attributesOf($subscriptionForm, $validator->validated()['fields'] ?? []);
-
-        $subscriptionForm->subscribe($details, $request->ip());
+        // The validator checked these very values.
+        $subscriptionForm->subscribe([
+            'email' => $input['email'],
+            'first_name' => $input['first_name'],
+            'last_name' => $input['last_name'],
+            'attributes' => $this->attributesOf($subscriptionForm, $input['fields'] ?? []),
+        ], $request->ip());
 
         return $this->succeeded($subscriptionForm);
     }
@@ -119,11 +121,19 @@ class SubscriptionFormController extends Controller
             $value = $values[$field->key] ?? null;
 
             if (filled($value)) {
-                $attributes[$field->key] = $field->type === CustomFieldType::Number ? $value + 0 : $value;
+                $attributes[$field->key] = $field->type === CustomFieldType::Number ? $this->numberOf($value) : $value;
             }
         }
 
         return $attributes;
+    }
+
+    /**
+     * The validated (numeric) answer as a number: a whole number as an int, any other as a float.
+     */
+    private function numberOf(string $value): int|float
+    {
+        return is_numeric($value) ? $value + 0 : 0;
     }
 
     /**

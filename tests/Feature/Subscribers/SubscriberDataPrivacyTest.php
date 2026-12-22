@@ -91,3 +91,13 @@ test('the edit page offers the data download only to those who may export', func
     $this->actingAs(userWithPermissions(Permission::SubscribersUpdate, Permission::SubscribersExport));
     $this->get(route('subscribers.edit', $subscriber))->assertSeeHtml('href="'.route('subscribers.data-export', $subscriber).'"', false);
 });
+
+test('a stored value that is not valid UTF-8 does not empty the data download', function () {
+    $this->actingAs(userWithPermissions(Permission::SubscribersExport));
+    $subscriber = Subscriber::factory()->create(['email' => 'anna@example.com', 'first_name' => "Ann\xE1"]);
+
+    $response = $this->get(route('subscribers.data-export', $subscriber))->assertOk();
+
+    expect(json_decode($response->getContent(), true)['subscriber'])
+        ->toMatchArray(['email' => 'anna@example.com', 'first_name' => "Ann\u{FFFD}"]);
+});

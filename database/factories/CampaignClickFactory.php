@@ -20,7 +20,7 @@ class CampaignClickFactory extends Factory
     {
         return [
             'campaign_delivery_id' => CampaignDelivery::factory(),
-            'campaign_id' => fn (array $attributes): int => CampaignDelivery::findOrFail($attributes['campaign_delivery_id'])->campaign_id,
+            'campaign_id' => fn (array $attributes): int => CampaignDelivery::query()->whereKey($attributes['campaign_delivery_id'])->firstOrFail()->campaign_id,
             'url' => fake()->url(),
             'clicked_at' => now(),
         ];

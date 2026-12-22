@@ -22,9 +22,9 @@ class CampaignDeliveryFactory extends Factory
     {
         return [
             'campaign_email_id' => CampaignEmail::factory(),
-            'campaign_id' => fn (array $attributes): int => CampaignEmail::findOrFail($attributes['campaign_email_id'])->campaign_id,
+            'campaign_id' => fn (array $attributes): int => CampaignEmail::query()->whereKey($attributes['campaign_email_id'])->firstOrFail()->campaign_id,
             'campaign_recipient_id' => fn (array $attributes): int => CampaignRecipient::factory()->create(['campaign_id' => $attributes['campaign_id']])->id,
-            'subject' => fn (array $attributes): string => CampaignEmail::findOrFail($attributes['campaign_email_id'])->subject,
+            'subject' => fn (array $attributes): string => CampaignEmail::query()->whereKey($attributes['campaign_email_id'])->firstOrFail()->subject,
             'status' => CampaignDeliveryStatus::Sent,
             'sent_at' => now(),
         ];

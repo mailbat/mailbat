@@ -25,7 +25,7 @@ class BounceEventFactory extends Factory
             'provider' => BounceProvider::Ses,
             'provider_event_id' => fake()->uuid(),
             'type' => BounceType::Hard,
-            'email' => fn (array $attributes): string => Subscriber::query()->find($attributes['subscriber_id'])?->email ?? fake()->safeEmail(),
+            'email' => fn (array $attributes): string => Subscriber::query()->whereKey($attributes['subscriber_id'])->value('email') ?? fake()->safeEmail(),
             'reason' => 'smtp; 550 5.1.1 user unknown',
             'occurred_at' => now(),
         ];

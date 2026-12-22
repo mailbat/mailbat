@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Enums\SubscriberStatus;
 use App\Models\MailingList;
+use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -58,7 +60,7 @@ class SubscriberExportController extends Controller
     /**
      * Stream the subscribers of the query as CSV.
      *
-     * @param  Builder<Subscriber>|BelongsToMany<Subscriber, MailingList>  $query
+     * @param  Builder<Subscriber>|BelongsToMany<Subscriber, MailingList, MailingListSubscription>  $query
      * @param  callable(Subscriber): list<string>  $extraCells  the cells of the extra columns of a subscriber
      * @param  list<string>  $extraHeaders
      * @param  (callable(Builder<Subscriber>): mixed)|null  $prepareRows  e.g. eager loading for the rows
@@ -71,6 +73,10 @@ class SubscriberExportController extends Controller
         return response()->streamDownload(function () use ($query, $extraCells, $extraHeaders, $prepareRows, $isExcel, $delimiter): void {
             $attributeKeys = $this->attributeKeysOf(clone $query);
             $output = fopen('php://output', 'w');
+
+            if ($output === false) {
+                throw new RuntimeException('The output stream of the export could not be opened.');
+            }
 
             if ($isExcel) {
                 fwrite($output, "\u{FEFF}");
@@ -113,7 +119,7 @@ class SubscriberExportController extends Controller
     /**
      * The keys of the custom attributes the subscribers of the query have, sorted.
      *
-     * @param  Builder<Subscriber>|BelongsToMany<Subscriber, MailingList>  $query
+     * @param  Builder<Subscriber>|BelongsToMany<Subscriber, MailingList, MailingListSubscription>  $query
      * @return list<string>
      */
     private function attributeKeysOf(Builder|BelongsToMany $query): array

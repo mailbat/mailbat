@@ -8,8 +8,9 @@ use App\Enums\SegmentMatch;
 use App\Enums\SegmentOperator;
 use App\Models\Segment;
 use App\Models\Subscriber;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\Expression;
+use Illuminate\Database\Grammar;
 
 /**
  * Narrows a query of subscribers down to the members of a segment.
@@ -165,12 +166,19 @@ class ApplySegment
      */
     private function whereLike(Builder $query, string $column, string $pattern, bool $negate = false): Builder
     {
-        $wrappedColumn = $query->getQuery()->getGrammar()->wrap($column);
+        // Only the column, wrapped by the query's own grammar, and constants are put into the SQL; the pattern is a
+        // binding. The escape character is set explicitly, as the databases differ in their default.
+        $condition = new class($column, $negate, self::LIKE_ESCAPE) implements Expression
+        {
+            public function __construct(private string $column, private bool $negate, private string $escape) {}
 
-        // Only the grammar-wrapped column and constants are put into the SQL; the pattern is a binding.
-        $sql = new Expression($wrappedColumn.($negate ? ' not' : '').' like ? escape \''.self::LIKE_ESCAPE.'\'');
+            public function getValue(Grammar $grammar): string
+            {
+                return $grammar->wrap($this->column).($this->negate ? ' not' : '')." like ? escape '{$this->escape}'";
+            }
+        };
 
-        return $query->whereRaw($sql, [$pattern]);
+        return $query->whereRaw($condition, [$pattern]);
     }
 
     private function escapeLike(string $value): string

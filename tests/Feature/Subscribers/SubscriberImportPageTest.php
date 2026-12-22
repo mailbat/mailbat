@@ -58,6 +58,19 @@ test('a file that is not a CSV, or has no rows under its header, is refused', fu
     'only a header' => [fn () => csvUpload("email,first_name\n")],
 ]);
 
+test('an empty file is refused as having no rows', function (string $content) {
+    $this->actingAs(userWithPermissions(Permission::SubscribersCreate));
+
+    $component = Livewire::test('pages::subscribers.import-page')->set('file', csvUpload($content));
+
+    $component->assertHasErrors(['file' => __('subscriber_imports.file.empty')])->assertSet('file', null)->assertSet('columns', []);
+})->with([
+    'no bytes at all' => [''],
+    'only empty lines' => ["\n\n  \n"],
+    'only a byte order mark' => ["\xEF\xBB\xBF"],
+    'only separators' => [",,,\n"],
+]);
+
 test('starting stores the file and queues the import with the chosen options', function () {
     $user = userWithPermissions(Permission::SubscribersCreate, Permission::SubscribersUpdate);
     $this->actingAs($user);

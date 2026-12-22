@@ -81,6 +81,20 @@ test('a visitor\'s answers are saved as attributes of the subscriber', function 
     expect(Subscriber::sole()->attributes)->toEqual(['city' => 'Pécs', 'age' => 42]);
 });
 
+test('a number answer is stored as a number, not as text', function (string $answer, int|float $stored) {
+    $form = SubscriptionForm::factory()->create();
+    $form->customFields()->attach(CustomField::factory()->ofType(CustomFieldType::Number)->create(['key' => 'age']));
+
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com', 'fields' => ['age' => $answer]])
+        ->assertRedirect(route('subscription-forms.show', $form));
+
+    expect(Subscriber::sole()->attributes['age'])->toBe($stored);
+})->with([
+    'a whole number' => ['42', 42],
+    'a negative whole number' => ['-3', -3],
+    'a decimal' => ['4.5', 4.5],
+]);
+
 test('the answers are validated by the type of the field', function () {
     $form = SubscriptionForm::factory()->create();
     $form->customFields()->attach(CustomField::factory()->ofType(CustomFieldType::Number)->create(['key' => 'age']));

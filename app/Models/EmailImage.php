@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * An image of the image library, uploaded for the campaign emails. The file lives on a public disk, as the email
@@ -88,6 +89,10 @@ class EmailImage extends Model
     public static function storeUpload(UploadedFile $file, ?User $uploader = null): self
     {
         $path = $file->store(self::DIRECTORY, self::DISK);
+
+        if ($path === false) {
+            throw new RuntimeException("The image [{$file->getClientOriginalName()}] could not be stored.");
+        }
         $dimensions = @getimagesize($file->getRealPath()) ?: null;
 
         return self::create([

@@ -9,5 +9,7 @@ parameters:
         - config/
         - database/
         - routes/
+        # Uses the traits of the Livewire pages, which PHPStan cannot find in the Blade components.
+        - tests/PHPStan/
 
     level: 7

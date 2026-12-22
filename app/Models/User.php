@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
@@ -115,9 +116,9 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function deletionBlockedReasonFor(User $deleter): ?string
     {
         return match (true) {
-            $this->is($deleter) => __('users.delete.blocked.self'),
-            $this->isLastSuperAdmin() => __('users.delete.blocked.last_super_admin'),
-            $this->hasRole(SystemRole::SuperAdmin->value) && ! $deleter->hasRole(SystemRole::SuperAdmin->value) => __('users.delete.blocked.super_admin_only'),
+            $this->is($deleter) => Lang::string('users.delete.blocked.self'),
+            $this->isLastSuperAdmin() => Lang::string('users.delete.blocked.last_super_admin'),
+            $this->hasRole(SystemRole::SuperAdmin->value) && ! $deleter->hasRole(SystemRole::SuperAdmin->value) => Lang::string('users.delete.blocked.super_admin_only'),
             default => null,
         };
     }

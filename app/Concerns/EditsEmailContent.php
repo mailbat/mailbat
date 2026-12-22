@@ -218,9 +218,10 @@ trait EditsEmailContent
     }
 
     /**
-     * The validation rules of the given blocks keyed by "index.setting", and the names of their fields.
+     * The validation rules of the given blocks keyed by "index.setting", and the names of their fields. The blocks
+     * come from the page's state, so their keys are renumbered.
      *
-     * @param  list<array<string, mixed>>  $blocks
+     * @param  array<array-key, array<string, mixed>>  $blocks
      * @return array{0: array<string, mixed>, 1: array<string, string>}
      */
     private function blockRules(array $blocks): array
@@ -488,22 +489,23 @@ trait EditsEmailContent
     /**
      * Saved blocks, each with an id for the editor.
      *
-     * @param  list<array<string, mixed>>|null  $blocks
+     * @param  array<array-key, array<string, mixed>>|null  $blocks
      * @return list<array<string, mixed>>
      */
     protected function blocksWithIds(?array $blocks): array
     {
-        return array_values(array_map(
-            fn (array $block, int $index): array => ['id' => $block['id'] ?? 'b'.$index, ...$block],
+        // With two arrays, array_map() numbers the result from 0.
+        return array_map(
+            fn (array $block, int|string $index): array => ['id' => $block['id'] ?? 'b'.$index, ...$block],
             $blocks ?? [],
             array_keys($blocks ?? []),
-        ));
+        );
     }
 
     /**
      * Blocks with only their own settings, numbers as numbers and text trimmed.
      *
-     * @param  list<array<string, mixed>>  $blocks
+     * @param  array<array-key, array<string, mixed>>  $blocks
      * @return list<array<string, mixed>>
      */
     protected function normalized(array $blocks): array

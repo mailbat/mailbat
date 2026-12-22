@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\CampaignDelivery;
+use App\Models\MailingList;
+use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
@@ -35,16 +37,21 @@ class SubscriberDataExportController extends Controller
                 'attributes' => $subscriber->attributes ?? (object) [],
                 'created_at' => $subscriber->created_at?->toIso8601String(),
             ],
-            'lists' => $subscriber->mailingLists->map(fn ($mailingList): array => [
-                'name' => $mailingList->name,
-                'subscribed_at' => $mailingList->pivot->created_at?->toIso8601String(),
-                'source' => $mailingList->pivot->source?->value,
-                'source_name' => $mailingList->pivot->source_name,
-                'ip_address' => $mailingList->pivot->ip_address,
-                'confirmed_at' => $mailingList->pivot->confirmed_at?->toIso8601String(),
-                'confirmed_ip_address' => $mailingList->pivot->confirmed_ip_address,
-                'unsubscribed_at' => $mailingList->pivot->unsubscribed_at?->toIso8601String(),
-            ])->values()->all(),
+            'lists' => $subscriber->mailingLists->map(function (MailingList $mailingList): array {
+                /** @var MailingListSubscription $membership the pivot the relation loaded with the list */
+                $membership = $mailingList->getRelation('pivot');
+
+                return [
+                    'name' => $mailingList->name,
+                    'subscribed_at' => $membership->created_at?->toIso8601String(),
+                    'source' => $membership->source?->value,
+                    'source_name' => $membership->source_name,
+                    'ip_address' => $membership->ip_address,
+                    'confirmed_at' => $membership->confirmed_at?->toIso8601String(),
+                    'confirmed_ip_address' => $membership->confirmed_ip_address,
+                    'unsubscribed_at' => $membership->unsubscribed_at?->toIso8601String(),
+                ];
+            })->values()->all(),
             'campaigns' => $subscriber->campaignRecipients->map(fn ($recipient): array => [
                 'name' => $recipient->campaign->name,
                 'status' => $recipient->status->value,
@@ -70,7 +77,11 @@ class SubscriberDataExportController extends Controller
 
         $fileName = Str::slug(__('subscribers.data_export.file_name')).'-'.Str::slug($subscriber->email).'-'.now()->format('Y-m-d').'.json';
 
-        return response(json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 200, [
+        // A stored value that is not valid UTF-8 (e.g. on SQLite) gets the replacement character instead of emptying
+        // the whole file; any other encoding error fails loudly rather than downloading an empty file.
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+
+        return response($json, 200, [
             'Content-Type' => 'application/json; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
         ]);
