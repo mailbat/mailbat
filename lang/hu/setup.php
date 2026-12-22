@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'locked' => [
+        'title' => 'A beállítás zárolva van',
+        'heading' => 'A beállításhoz a titkos cím kell',
+        'body' => 'Hogy egy új telepítést senki más ne vehessen át, a beállító varázsló csak a szerveren kiírt címről nyílik meg.',
+        'server' => 'A szerveren az alkalmazás mappájában futtasd ezt, és kiírja a címet:',
+        'docker' => 'Dockernél a cím az app konténer kimenetében is ott van (docker compose logs app), vagy írasd ki ezzel:',
+    ],
     'meta' => [
         'title' => 'Első beállítás',
     ],

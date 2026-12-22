@@ -11,12 +11,16 @@ use App\Http\Controllers\SubscriptionConfirmationController;
 use App\Http\Controllers\SubscriptionFormController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\BlockCompletedSetup;
+use App\Http\Middleware\RequireSetupToken;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
 
 // The first-run setup wizard: it creates the super admin and the settings, and is gone once the setup is completed.
-Route::livewire('/setup', 'pages::setup.wizard-page')->middleware(BlockCompletedSetup::class)->name('setup');
+// It only opens from the address with the setup token, which `php artisan mailbat:setup-url` prints.
+Route::livewire('/setup', 'pages::setup.wizard-page')
+    ->middleware([BlockCompletedSetup::class, 'throttle:20,1', RequireSetupToken::class])
+    ->name('setup');
 
 // Public: the double opt-in mail links here. The signature is checked in the controller to show a friendly page.
 // Bindings are not scoped, so a subscriber no longer on the list gets the "invalid link" page instead of a 404.

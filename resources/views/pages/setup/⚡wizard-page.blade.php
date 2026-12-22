@@ -2,6 +2,7 @@
 
 use App\Actions\CheckSetupStatus;
 use App\Actions\CompleteSetup;
+use App\Actions\SetupToken;
 use App\Concerns\PasswordValidationRules;
 use App\Enums\SettingField;
 use App\Models\User;
@@ -58,11 +59,13 @@ new #[Layout('layouts::auth', ['width' => 'max-w-2xl'])] class extends Component
     }
 
     /**
-     * The wizard disappears once the setup is done, also for a page that was open at the time.
+     * The wizard disappears once the setup is done, also for a page that was open at the time. Its requests need the
+     * session the setup token unlocked, like the page itself (see RequireSetupToken).
      */
     public function boot(): void
     {
         abort_if(app(CheckSetupStatus::class)(), 404);
+        abort_unless(app(SetupToken::class)->isUnlocked(), 403);
     }
 
     public function next(): void

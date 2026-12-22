@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'locked' => [
+        'title' => 'Setup locked',
+        'heading' => 'The setup needs its secret address',
+        'body' => 'So that nobody else can take over a new installation, the setup wizard only opens from the address printed on the server.',
+        'server' => 'On the server, run this in the application folder to print the address:',
+        'docker' => 'With Docker the address is also in the output of the app container (docker compose logs app), or print it with:',
+    ],
     'meta' => [
         'title' => 'First-time setup',
     ],

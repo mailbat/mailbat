@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\CheckSetupStatus;
+use App\Actions\CompleteSetup;
+use App\Actions\SetupToken;
 use App\Enums\Permission;
 use App\Enums\SystemRole;
 use App\Models\Role;
@@ -8,12 +10,16 @@ use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 beforeEach(function () {
-    // These tests are about an installation that has not been set up yet.
+    // These tests are about an installation that has not been set up yet, in a browser that opened the wizard with
+    // the setup token; the token tests start from a locked session.
     Cache::forget(CheckSetupStatus::CACHE_KEY);
+    Storage::fake('local');
+    session([SetupToken::SESSION_KEY => true]);
 });
 
 /**
@@ -154,4 +160,50 @@ test('a wizard left open cannot finish after the setup was completed', function 
     $component->call('finish')->assertNotFound();
 
     expect(User::count())->toBe(1);
+});
+
+test('the wizard stays locked without the setup token', function (?string $token) {
+    $this->flushSession();
+    app(SetupToken::class)->current();
+
+    $this->get(route('setup', array_filter(['token' => $token])))
+        ->assertForbidden()
+        ->assertSee(__('setup.locked.heading'))
+        ->assertDontSee(__('setup.account.heading'));
+})->with([
+    'no token' => [null],
+    'a wrong token' => ['wrong-token'],
+]);
+
+test('the address with the token unlocks the wizard for the session and leaves the token out of the address', function () {
+    $this->flushSession();
+    $token = app(SetupToken::class)->current();
+
+    $this->get(route('setup', ['token' => $token]))->assertRedirect(route('setup'));
+
+    $this->get(route('setup'))->assertOk()->assertSee(__('setup.account.heading'));
+});
+
+test('the requests of the wizard need the unlocked session too', function () {
+    $this->flushSession();
+
+    Livewire::test('pages::setup.wizard-page')->assertForbidden();
+});
+
+test('completing the setup deletes the setup token', function () {
+    $token = app(SetupToken::class)->current();
+
+    wizardAtSummary()->call('finish')->assertRedirect(route('dashboard'));
+
+    expect(app(SetupToken::class)->matches($token))->toBeFalse();
+    Storage::disk('local')->assertMissing(SetupToken::FILE);
+});
+
+test('the setup cannot be completed while another request is completing it', function () {
+    Cache::lock(CompleteSetup::LOCK_KEY, 30)->get();
+
+    expect(fn () => app(CompleteSetup::class)(['name' => 'Kiss Anna', 'email' => 'anna@example.com', 'password' => 'a-strong-password'], []))
+        ->toThrow(LogicException::class);
+
+    expect(User::count())->toBe(0);
 });

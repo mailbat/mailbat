@@ -16,6 +16,9 @@
 #   MAILBAT_REF        git branch or tag to install (default: main)
 #   MAILBAT_DIR        install directory (default: /var/www/mailbat)
 #   MAILBAT_TELEMETRY  set to "off" to disable the anonymous install ping
+#   MAILBAT_ADMIN_EMAIL     email of the first admin; empty to create it in the browser
+#   MAILBAT_ADMIN_NAME      name of the first admin (default: Admin)
+#   MAILBAT_ADMIN_PASSWORD  password of the first admin (asked for when left out)
 #
 # Anonymous install ping: see send_ping() below. It sends a random install id,
 # the event name, the script version, the OS and the PHP version. It never
@@ -399,6 +402,33 @@ configure_ssl() {
     fi
 }
 
+create_admin() {
+    ADMIN_CREATED="false"
+
+    if [ -z "${MAILBAT_ADMIN_EMAIL:-}" ]; then
+        return 0
+    fi
+
+    step "Creating the first admin"
+
+    local options=(--initial "--name=${MAILBAT_ADMIN_NAME:-Admin}" "--email=${MAILBAT_ADMIN_EMAIL}")
+
+    if [ -n "${MAILBAT_ADMIN_PASSWORD:-}" ]; then
+        options+=("--password=${MAILBAT_ADMIN_PASSWORD}")
+    fi
+
+    # The password is asked for on the terminal, also when the script itself is piped into bash.
+    if [ -z "${MAILBAT_ADMIN_PASSWORD:-}" ] && [ -r /dev/tty ]; then
+        artisan mailbat:create-admin "${options[@]}" < /dev/tty && ADMIN_CREATED="true"
+    else
+        artisan mailbat:create-admin --no-interaction "${options[@]}" && ADMIN_CREATED="true"
+    fi
+
+    if [ "$ADMIN_CREATED" != "true" ]; then
+        warn "The admin could not be created. Create it in the browser with the setup address below, or later with: php artisan mailbat:create-admin"
+    fi
+}
+
 # ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
@@ -415,6 +445,7 @@ run_install() {
     if [ -n "$MAILBAT_DOMAIN" ]; then
         ask MAILBAT_EMAIL "Email address for Let's Encrypt notices (optional):"
     fi
+    ask MAILBAT_ADMIN_EMAIL "Email address of the first admin, empty to create the admin in the browser:"
 
     send_ping "install_started"
 
@@ -429,6 +460,7 @@ run_install() {
     configure_nginx
     configure_background_processes
     configure_ssl
+    create_admin
 
     send_ping "install_succeeded"
 
@@ -436,7 +468,14 @@ run_install() {
     url="$(grep '^APP_URL=' "$MAILBAT_DIR/.env" | cut -d'"' -f2)"
 
     printf '\n%sMailbat is installed.%s\n\n' "$BOLD" "$RESET"
-    printf '  Open %s%s/setup%s to create the first admin account.\n' "$BOLD" "$url" "$RESET"
+    if [ "$ADMIN_CREATED" = "true" ]; then
+        printf '  Sign in at %s%s/login%s and finish the settings under System settings.\n' "$BOLD" "$url" "$RESET"
+    else
+        # The wizard only opens from this address: it carries the secret setup token.
+        printf '  Open this address to create the first admin account (keep it secret):\n'
+        printf '  %s%s%s\n' "$BOLD" "$(artisan mailbat:setup-url | grep -o 'http[^ ]*setup?token=[^ ]*')" "$RESET"
+        printf '  Print it again later with: php %s/artisan mailbat:setup-url\n' "$MAILBAT_DIR"
+    fi
     printf '  Application: %s\n' "$MAILBAT_DIR"
     printf '  Update later: sudo bash %s/install.sh update\n\n' "$MAILBAT_DIR"
     printf 'Outgoing mail is configured in the interface (Settings), not in .env.\n'

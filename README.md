@@ -23,7 +23,12 @@ The default database is MySQL, so create the database and a user first, then run
 
 ### The first user
 
-Registration is switched off. On the first visit the **setup wizard** (`/setup`) opens: in a few steps it creates the first admin (with the super admin role and every permission) and stores the site, mail, footer and sending settings. Nothing is saved until the last step, and once the setup is completed the wizard is no longer reachable (it answers 404). An installation that already has a user counts as set up. More users are invited from **Settings → Users**.
+Registration is switched off. The first admin (with the super admin role and every permission) is created in one of two ways:
+
+- **In the browser, with the setup wizard.** So that nobody else can take over a new installation that is already reachable, the wizard only opens from an address with a secret token. Print it on the server with `php artisan mailbat:setup-url` (`--regenerate` replaces the token). In a few steps the wizard creates the admin and stores the site, mail, footer and sending settings. Nothing is saved until the last step, and once the setup is completed the wizard is no longer reachable (it answers 404) and the token is deleted.
+- **From the command line**, without the wizard: `php artisan mailbat:create-admin` asks for the name, the email address and the password (or takes them as `--name`, `--email` and `--password`). The settings keep their defaults; change them under **System settings**. On an installation that is set up already it adds another super admin, e.g. when nobody can sign in any more; with `--initial` it does nothing there.
+
+An installation that already has a user counts as set up. More users are invited from **Settings → Users**.
 
 ## Environment variables
 
@@ -68,9 +73,9 @@ On a fresh Ubuntu 22.04/24.04 or Debian 12/13 server, as root:
 curl -fsSL https://mailbat.dev/install.sh | sudo bash
 ```
 
-The script installs nginx, PHP-FPM, MariaDB, Supervisor (queue worker), the scheduler cron entry and, when you give it a domain, a Let's Encrypt certificate. Afterwards open `https://your-domain/setup`. To upgrade later: `sudo bash /var/www/mailbat/install.sh update`.
+The script installs nginx, PHP-FPM, MariaDB, Supervisor (queue worker), the scheduler cron entry and, when you give it a domain, a Let's Encrypt certificate. It asks for the email address of the first admin and creates it on the command line; leave it empty to create the admin in the browser, from the setup address the script prints at the end. To upgrade later: `sudo bash /var/www/mailbat/install.sh update`.
 
-Settings can be passed as environment variables to skip the questions: `MAILBAT_DOMAIN`, `MAILBAT_EMAIL`, `MAILBAT_REF` (branch or tag), `MAILBAT_DIR`.
+Settings can be passed as environment variables to skip the questions: `MAILBAT_DOMAIN`, `MAILBAT_EMAIL`, `MAILBAT_REF` (branch or tag), `MAILBAT_DIR`, and for the first admin `MAILBAT_ADMIN_EMAIL`, `MAILBAT_ADMIN_NAME` and `MAILBAT_ADMIN_PASSWORD`.
 
 **Anonymous install counter.** The installer sends a short ping at the start and at the end: a random install id, the event (started, succeeded, failed and the step), the script version, the OS and the PHP version. It never sends the domain, an email address or a password. Disable it with `MAILBAT_TELEMETRY=off`.
 
@@ -90,7 +95,7 @@ Edit `.env.production`: set `APP_URL` (the exact public `https://` address), `SE
 docker compose up -d --build
 ```
 
-On start the web container runs the migrations, seeds the permissions and links the storage. Open `https://your-domain/setup` to create the first admin. Leave `APP_KEY` empty to have one generated on the first start and kept in the `storage` volume; it must never change afterwards.
+On start the web container runs the migrations, seeds the permissions and links the storage. To create the first admin, either set `MAILBAT_ADMIN_EMAIL`, `MAILBAT_ADMIN_NAME` and `MAILBAT_ADMIN_PASSWORD` in `.env.production` before the first start (the admin is then created, and the setup completed, on its own; remove the password afterwards), or open the setup address the container prints: `docker compose logs app`, or `docker compose exec app php artisan mailbat:setup-url`. Leave `APP_KEY` empty to have one generated on the first start and kept in the `storage` volume; it must never change afterwards.
 
 Behind your own reverse proxy, set `SERVER_NAME=:80` and proxy to port 80 of the `app` container.
 
@@ -125,7 +130,7 @@ If you manage your servers with [Vito Deploy](https://vitodeploy.com), you do no
 6. **First deploy:** press Deploy, then run once on the server: `php artisan db:seed --class=PermissionSeeder --force` and `php artisan storage:link`.
 7. **Queue worker:** add a worker (Supervisor) with the command `php artisan queue:work --max-time=3600`, running in the site's directory.
 8. **Scheduler:** add a cron job that runs every minute: `* * * * * cd /path/to/site && php artisan schedule:run >> /dev/null 2>&1`.
-9. Open `https://your-domain/setup` to create the first admin.
+9. Create the first admin on the server with `php artisan mailbat:create-admin`, or print the address of the setup wizard with `php artisan mailbat:setup-url` and open it.
 
 Check the paths and the exact names in your Vito version: they can differ from the examples above. If your site uses Vito's zero-downtime deployments, the worker and the cron job have to point to the stable site path, not to a single release directory.
 

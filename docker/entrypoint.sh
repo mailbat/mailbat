@@ -25,6 +25,18 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     php artisan db:seed --class=PermissionSeeder --force
     php artisan storage:link --force
     php artisan optimize
+
+    # With MAILBAT_ADMIN_EMAIL set, the first start creates the super admin and completes the setup, so the
+    # wizard never opens. Otherwise the address of the wizard (with its secret token) goes to the output.
+    if [ -n "${MAILBAT_ADMIN_EMAIL:-}" ]; then
+        php artisan mailbat:create-admin --initial --no-interaction \
+            --name="${MAILBAT_ADMIN_NAME:-Admin}" \
+            --email="${MAILBAT_ADMIN_EMAIL}" \
+            --password="${MAILBAT_ADMIN_PASSWORD:-}" \
+            || echo "The admin could not be created from MAILBAT_ADMIN_EMAIL; use the setup wizard instead." >&2
+    fi
+
+    php artisan mailbat:setup-url
 fi
 
 exec "$@"
