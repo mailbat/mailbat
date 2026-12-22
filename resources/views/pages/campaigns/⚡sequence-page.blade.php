@@ -1,5 +1,6 @@
 <?php
 
+use App\Concerns\SchedulesCampaigns;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
@@ -17,6 +18,8 @@ use Livewire\Component;
 
 new class extends Component
 {
+    use SchedulesCampaigns;
+
     /**
      * The largest delay amount an email may wait, in any unit.
      */
@@ -141,6 +144,55 @@ new class extends Component
         unset($this->eligibleSubscriberCount);
 
         $this->dispatch('open-modal', name: 'start-campaign');
+    }
+
+    /**
+     * Open the schedule dialog, with the current start time (if any) in it.
+     */
+    public function openScheduleDialog(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        if (! $this->campaign->canBeScheduled()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+
+            return;
+        }
+
+        $this->fillScheduledAt($this->campaign);
+
+        $this->dispatch('open-modal', name: 'schedule-campaign');
+    }
+
+    /**
+     * Start the campaign by itself at the entered time.
+     */
+    public function scheduleCampaign(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        if (! $this->campaign->canBeScheduled()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+
+            return;
+        }
+
+        if (! $this->scheduleAtEnteredTime($this->campaign)) {
+            return;
+        }
+
+        $this->dispatch('close-modal', name: 'schedule-campaign');
+
+        Flux::toast(variant: 'success', text: __('campaigns.schedule.scheduled', ['date' => $this->campaign->scheduledAtLabel()]));
+    }
+
+    public function cancelSchedule(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        $this->campaign->cancelSchedule();
+
+        Flux::toast(variant: 'success', text: __('campaigns.schedule.cancelled'));
     }
 
     public function startCampaign(): void
@@ -503,11 +555,18 @@ new class extends Component
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                     <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ $campaign->name }}</h1>
-                    <x-badge :color="$campaign->status->color()" data-test="campaign-status">{{ $campaign->status->label() }}</x-badge>
+                    @if ($campaign->isScheduled())
+                        <x-badge color="accent" data-test="campaign-status">{{ __('campaigns.schedule.badge') }}</x-badge>
+                    @else
+                        <x-badge :color="$campaign->status->color()" data-test="campaign-status">{{ $campaign->status->label() }}</x-badge>
+                    @endif
                     <x-badge :title="$campaign->type->description()">{{ __('campaigns.types.'.$campaign->type->value.'.short') }}</x-badge>
                 </div>
                 <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
                     {{ __('campaigns.timeline.summary', ['count' => count($this->timeline), 'duration' => \App\Enums\DelayUnit::describeMinutes($this->totalDuration)]) }}
+                    @if ($campaign->isScheduled())
+                        · <span data-test="scheduled-at">{{ __('campaigns.schedule.starts_at', ['date' => $campaign->scheduledAtLabel()]) }}</span>
+                    @endif
                     @if ($campaign->started_at)
                         · {{ __('campaigns.lifecycle.started_at', ['date' => $campaign->started_at->translatedFormat('Y. m. d. H:i')]) }}
                     @endif
@@ -521,10 +580,37 @@ new class extends Component
                     </x-button>
                 @endif
 
-                @if ($this->canUpdate)
-                    <x-button icon="pencil-square" :href="route('campaigns.edit', $campaign)" wire:navigate>
-                        {{ __('campaigns.edit') }}
-                    </x-button>
+                @if ($this->canUpdate || ($this->canSend && $campaign->status === \App\Enums\CampaignStatus::Draft && $campaign->type === \App\Enums\CampaignType::Broadcast))
+                    <x-dropdown align="end" width="w-56">
+                        <x-slot:trigger class="justify-center border border-neutral-200 px-3 py-3 text-sm font-medium text-neutral-900 shadow-xs hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-800" :aria-label="__('campaigns.actions_menu')" :title="__('campaigns.actions_menu')" data-test="campaign-actions">
+                            <x-icon.ellipsis-vertical class="size-5" />
+                        </x-slot:trigger>
+
+                        @if ($this->canUpdate)
+                            <x-dropdown.item icon="pencil-square" :href="route('campaigns.edit', $campaign)" data-test="edit-campaign">
+                                {{ __('campaigns.edit') }}
+                            </x-dropdown.item>
+                        @endif
+
+                        @if ($this->canSend && $campaign->status === \App\Enums\CampaignStatus::Draft && $campaign->type === \App\Enums\CampaignType::Broadcast)
+                            <x-dropdown.item
+                                icon="clock"
+                                wire:click="openScheduleDialog"
+                                :disabled="! $campaign->canBeScheduled()"
+                                :title="$campaign->canBeScheduled() ? null : __('campaigns.lifecycle.start_requirements')"
+                                class="disabled:cursor-not-allowed disabled:opacity-50"
+                                data-test="schedule-button"
+                            >
+                                {{ $campaign->isScheduled() ? __('campaigns.schedule.change') : __('campaigns.schedule.button') }}
+                            </x-dropdown.item>
+
+                            @if ($campaign->isScheduled())
+                                <x-dropdown.item icon="x-mark" wire:click="cancelSchedule" data-test="cancel-schedule">
+                                    {{ __('campaigns.schedule.cancel') }}
+                                </x-dropdown.item>
+                            @endif
+                        @endif
+                    </x-dropdown>
                 @endif
 
                 @if ($this->canAddEmails)
@@ -954,5 +1040,37 @@ new class extends Component
         >
             {{ __('campaigns.lifecycle.start_message.'.$campaign->type->value, ['count' => number_format($this->eligibleSubscriberCount, 0, ',', ' ')]) }}
         </x-modal.confirm>
+    @endif
+
+    @if ($this->canSend && $campaign->status === \App\Enums\CampaignStatus::Draft && $campaign->type === \App\Enums\CampaignType::Broadcast)
+        <x-modal name="schedule-campaign" :heading="__('campaigns.schedule.heading')">
+            <div class="space-y-2">
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ __('campaigns.schedule.description', ['timezone' => \App\Models\Setting::timezone()]) }}</p>
+
+                <x-input
+                    type="datetime-local"
+                    name="scheduledAt"
+                    wire:model="scheduledAt"
+                    :label="__('campaigns.schedule.start_time')"
+                    :min="now()->setTimezone(\App\Models\Setting::timezone())->format('Y-m-d\TH:i')"
+                    required
+                />
+
+                @error('scheduledAt')
+                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+
+                @can(\App\Enums\Permission::SettingsView->value)
+                    <a href="{{ route('system-settings.edit') }}" wire:navigate class="text-xs font-medium text-accent-content hover:underline">{{ __('campaigns.schedule.change_timezone') }}</a>
+                @endcan
+            </div>
+
+            <x-slot:footer>
+                <x-button x-on:click="close()">{{ __('Cancel') }}</x-button>
+                <x-button variant="primary" wire:click="scheduleCampaign" wire:loading.attr="disabled" wire:target="scheduleCampaign" data-test="schedule-confirm">
+                    {{ __('campaigns.schedule.confirm') }}
+                </x-button>
+            </x-slot:footer>
+        </x-modal>
     @endif
 </div>

@@ -1,7 +1,9 @@
 <?php
 
+use App\Concerns\SchedulesCampaigns;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
+use App\Enums\CampaignType;
 use App\Enums\DelayUnit;
 use App\Enums\Permission;
 use App\Models\Campaign;
@@ -17,6 +19,7 @@ use Livewire\WithPagination;
 
 new class extends Component
 {
+    use SchedulesCampaigns;
     use WithPagination;
 
     /**
@@ -39,6 +42,11 @@ new class extends Component
      * The uuid of the campaign the start confirmation is open for.
      */
     public ?string $campaignToStart = null;
+
+    /**
+     * The uuid of the campaign the schedule dialog is open for.
+     */
+    public ?string $campaignToSchedule = null;
 
     /**
      * The uuid of the campaign the stop confirmation is open for.
@@ -137,6 +145,82 @@ new class extends Component
         unset($this->startSummary);
 
         $this->dispatch('open-modal', name: 'start-campaign');
+    }
+
+    /**
+     * Whether a campaign of the table can be given a start time: a broadcast that can be started.
+     */
+    public function isSchedulable(Campaign $campaign): bool
+    {
+        return $campaign->type === CampaignType::Broadcast && $this->isStartable($campaign);
+    }
+
+    /**
+     * The campaign the schedule dialog is open for.
+     */
+    #[Computed]
+    public function scheduleCandidate(): ?Campaign
+    {
+        return $this->campaignToSchedule ? Campaign::where('uuid', $this->campaignToSchedule)->first() : null;
+    }
+
+    /**
+     * Open the schedule dialog for a campaign of the table, with its current start time (if any) in it.
+     */
+    public function openScheduleDialog(string $uuid): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        $campaign = $this->findCampaign($uuid);
+
+        if (! $campaign->canBeScheduled()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+
+            return;
+        }
+
+        $this->campaignToSchedule = $campaign->uuid;
+        unset($this->scheduleCandidate);
+        $this->fillScheduledAt($campaign);
+
+        $this->dispatch('open-modal', name: 'schedule-campaign');
+    }
+
+    /**
+     * Start the campaign of the dialog by itself at the entered time.
+     */
+    public function scheduleCampaign(): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        $campaign = $this->findCampaign((string) $this->campaignToSchedule);
+
+        if (! $campaign->canBeScheduled()) {
+            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+
+            return;
+        }
+
+        if (! $this->scheduleAtEnteredTime($campaign)) {
+            return;
+        }
+
+        $this->campaignToSchedule = null;
+        unset($this->campaigns, $this->scheduleCandidate);
+
+        $this->dispatch('close-modal', name: 'schedule-campaign');
+
+        Flux::toast(variant: 'success', text: __('campaigns.schedule.scheduled', ['date' => $campaign->scheduledAtLabel()]));
+    }
+
+    public function cancelSchedule(string $uuid): void
+    {
+        $this->authorize(Permission::CampaignsSend->value);
+
+        $this->findCampaign($uuid)->cancelSchedule();
+        unset($this->campaigns);
+
+        Flux::toast(variant: 'success', text: __('campaigns.schedule.cancelled'));
     }
 
     public function startCampaign(): void
@@ -374,7 +458,12 @@ new class extends Component
                         <span title="{{ $campaign->type->description() }}">{{ __('campaigns.types.'.$campaign->type->value.'.short') }}</span>
                     </x-table.cell>
                     <x-table.cell>
-                        <x-badge :color="$campaign->status->color()">{{ $campaign->status->label() }}</x-badge>
+                        @if ($campaign->isScheduled())
+                            <x-badge color="accent" :title="$campaign->scheduledAtLabel()">{{ __('campaigns.schedule.badge') }}</x-badge>
+                            <span class="mt-1 block text-xs text-neutral-500 dark:text-neutral-400">{{ $campaign->scheduledAtLabel() }}</span>
+                        @else
+                            <x-badge :color="$campaign->status->color()">{{ $campaign->status->label() }}</x-badge>
+                        @endif
                     </x-table.cell>
                     <x-table.cell class="whitespace-normal!">
                         <div class="flex max-w-xs flex-wrap gap-1">
@@ -440,39 +529,58 @@ new class extends Component
                                 </x-button>
                             @endif
 
-                            @can(\App\Enums\Permission::CampaignsUpdate->value)
-                                <x-button size="sm" variant="ghost" icon="pencil-square" :href="route('campaigns.edit', $campaign)" wire:navigate>
-                                    {{ __('campaigns.edit') }}
-                                </x-button>
-                            @endcan
+                            @if (auth()->user()->canAny([\App\Enums\Permission::CampaignsUpdate->value, \App\Enums\Permission::CampaignsCreate->value, \App\Enums\Permission::CampaignsDelete->value]) || ($this->canSend && $campaign->type === \App\Enums\CampaignType::Broadcast && $campaign->status === \App\Enums\CampaignStatus::Draft))
+                                <x-dropdown align="end" width="w-56" fixed>
+                                    <x-slot:trigger class="p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/5 dark:hover:text-neutral-100" :aria-label="__('campaigns.actions_menu')" :title="__('campaigns.actions_menu')" data-test="campaign-actions">
+                                        <x-icon.ellipsis-vertical class="size-5" />
+                                    </x-slot:trigger>
 
-                            @can(\App\Enums\Permission::CampaignsCreate->value)
-                                <x-button
-                                    size="sm"
-                                    variant="ghost"
-                                    icon="document-duplicate"
-                                    wire:click="duplicateCampaign('{{ $campaign->uuid }}')"
-                                    wire:loading.attr="disabled"
-                                    wire:target="duplicateCampaign('{{ $campaign->uuid }}')"
-                                    :aria-label="__('campaigns.duplicate.button')"
-                                    :title="__('campaigns.duplicate.button')"
-                                    data-test="duplicate-campaign"
-                                />
-                            @endcan
+                                    @can(\App\Enums\Permission::CampaignsUpdate->value)
+                                        <x-dropdown.item icon="pencil-square" :href="route('campaigns.edit', $campaign)">
+                                            {{ __('campaigns.edit') }}
+                                        </x-dropdown.item>
+                                    @endcan
 
-                            @can(\App\Enums\Permission::CampaignsDelete->value)
-                                <x-button
-                                    size="sm"
-                                    variant="ghost"
-                                    icon="trash"
-                                    class="text-red-600! hover:bg-red-50! disabled:text-neutral-400! dark:text-red-400! dark:hover:bg-red-500/10!"
-                                    wire:click="confirmDelete('{{ $campaign->uuid }}')"
-                                    :disabled="! $campaign->canBeDeleted()"
-                                    :aria-label="__('campaigns.delete.button')"
-                                    :title="$campaign->canBeDeleted() ? __('campaigns.delete.button') : __('campaigns.delete.running')"
-                                    data-test="delete-campaign"
-                                />
-                            @endcan
+                                    @if ($this->canSend && $campaign->type === \App\Enums\CampaignType::Broadcast && $campaign->status === \App\Enums\CampaignStatus::Draft)
+                                        <x-dropdown.item
+                                            icon="clock"
+                                            wire:click="openScheduleDialog('{{ $campaign->uuid }}')"
+                                            :disabled="! $this->isSchedulable($campaign)"
+                                            :title="$this->isSchedulable($campaign) ? null : __('campaigns.lifecycle.start_requirements')"
+                                            data-test="schedule-campaign"
+                                        >
+                                            {{ $campaign->isScheduled() ? __('campaigns.schedule.change') : __('campaigns.schedule.button') }}
+                                        </x-dropdown.item>
+
+                                        @if ($campaign->isScheduled())
+                                            <x-dropdown.item icon="x-mark" wire:click="cancelSchedule('{{ $campaign->uuid }}')" data-test="cancel-schedule">
+                                                {{ __('campaigns.schedule.cancel') }}
+                                            </x-dropdown.item>
+                                        @endif
+                                    @endif
+
+                                    @can(\App\Enums\Permission::CampaignsCreate->value)
+                                        <x-dropdown.item icon="document-duplicate" wire:click="duplicateCampaign('{{ $campaign->uuid }}')" data-test="duplicate-campaign">
+                                            {{ __('campaigns.duplicate.button') }}
+                                        </x-dropdown.item>
+                                    @endcan
+
+                                    @can(\App\Enums\Permission::CampaignsDelete->value)
+                                        <x-dropdown.separator />
+                                        <x-dropdown.item
+                                            icon="trash"
+                                            variant="danger"
+                                            wire:click="confirmDelete('{{ $campaign->uuid }}')"
+                                            :disabled="! $campaign->canBeDeleted()"
+                                            :title="$campaign->canBeDeleted() ? null : __('campaigns.delete.running')"
+                                            class="disabled:cursor-not-allowed disabled:opacity-50"
+                                            data-test="delete-campaign"
+                                        >
+                                            {{ __('campaigns.delete.button') }}
+                                        </x-dropdown.item>
+                                    @endcan
+                                </x-dropdown>
+                            @endif
                         </div>
                     </x-table.cell>
                 </x-table.row>
@@ -495,6 +603,42 @@ new class extends Component
                 <p class="mt-1">{{ __('campaigns.lifecycle.start_message.'.$this->startSummary['type'], ['count' => number_format($this->startSummary['subscribers'], 0, ',', ' ')]) }}</p>
             @endif
         </x-modal.confirm>
+    @endif
+
+    @if ($this->canSend)
+        <x-modal name="schedule-campaign" :heading="__('campaigns.schedule.heading')">
+            <div class="space-y-2">
+                @if ($this->scheduleCandidate)
+                    <p class="font-medium text-neutral-900 dark:text-neutral-100">{{ $this->scheduleCandidate->name }}</p>
+                @endif
+
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ __('campaigns.schedule.description', ['timezone' => \App\Models\Setting::timezone()]) }}</p>
+
+                <x-input
+                    type="datetime-local"
+                    name="scheduledAt"
+                    wire:model="scheduledAt"
+                    :label="__('campaigns.schedule.start_time')"
+                    :min="now()->setTimezone(\App\Models\Setting::timezone())->format('Y-m-d\TH:i')"
+                    required
+                />
+
+                @error('scheduledAt')
+                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+
+                @can(\App\Enums\Permission::SettingsView->value)
+                    <a href="{{ route('system-settings.edit') }}" wire:navigate class="text-xs font-medium text-accent-content hover:underline">{{ __('campaigns.schedule.change_timezone') }}</a>
+                @endcan
+            </div>
+
+            <x-slot:footer>
+                <x-button x-on:click="close()">{{ __('Cancel') }}</x-button>
+                <x-button variant="primary" wire:click="scheduleCampaign" wire:loading.attr="disabled" wire:target="scheduleCampaign" data-test="schedule-confirm">
+                    {{ __('campaigns.schedule.confirm') }}
+                </x-button>
+            </x-slot:footer>
+        </x-modal>
     @endif
 
     @if ($this->canSend)

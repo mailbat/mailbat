@@ -30,6 +30,7 @@ use Illuminate\Support\Str;
  * @property CampaignType $type
  * @property CampaignStatus $status
  * @property int|null $segment_id
+ * @property Carbon|null $scheduled_at When a draft broadcast is to be started by itself (stored in UTC).
  * @property Carbon|null $started_at
  * @property Carbon|null $paused_at
  * @property Carbon|null $completed_at
@@ -44,7 +45,7 @@ use Illuminate\Support\Str;
  * @property-read Collection<int, CampaignDelivery> $deliveries
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['name', 'type', 'segment_id', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
+#[Fillable(['name', 'type', 'segment_id', 'scheduled_at', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
 class Campaign extends Model
 {
     /** @use HasFactory<CampaignFactory> */
@@ -70,6 +71,7 @@ class Campaign extends Model
             'type' => CampaignType::class,
             'status' => CampaignStatus::class,
             'paused_seconds' => 'integer',
+            'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'paused_at' => 'datetime',
             'completed_at' => 'datetime',
@@ -204,9 +206,76 @@ class Campaign extends Model
      */
     public function start(): int
     {
-        $this->update(['status' => CampaignStatus::Active, 'started_at' => now(), 'paused_at' => null]);
+        $this->update(['status' => CampaignStatus::Active, 'started_at' => now(), 'paused_at' => null, 'scheduled_at' => null]);
 
         return $this->enrollNewSubscribers();
+    }
+
+    /**
+     * Whether the campaign waits for its scheduled start: a draft broadcast with a start time.
+     */
+    public function isScheduled(): bool
+    {
+        return $this->status === CampaignStatus::Draft && $this->type === CampaignType::Broadcast && ! is_null($this->scheduled_at);
+    }
+
+    /**
+     * Whether a start time can be set: only a broadcast that could be started now (a drip campaign runs from each
+     * subscriber's own enrollment, so it has no fixed time to start at).
+     */
+    public function canBeScheduled(): bool
+    {
+        return $this->type === CampaignType::Broadcast && $this->canBeStarted();
+    }
+
+    /**
+     * Start the campaign by itself at the given time, in the background (see campaigns:send-due).
+     */
+    public function schedule(CarbonInterface $startAt): void
+    {
+        $this->update(['scheduled_at' => $startAt->copy()->utc()]);
+    }
+
+    public function cancelSchedule(): void
+    {
+        $this->update(['scheduled_at' => null]);
+    }
+
+    /**
+     * The scheduled start as people read it: in the timezone of the system settings, with its name.
+     */
+    public function scheduledAtLabel(): ?string
+    {
+        if (is_null($this->scheduled_at)) {
+            return null;
+        }
+
+        $timezone = Setting::timezone();
+
+        return $this->scheduled_at->copy()->setTimezone($timezone)->translatedFormat('Y. m. d. H:i').' ('.$timezone.')';
+    }
+
+    /**
+     * Start the campaign if its scheduled time has come. A campaign that can no longer be started (an email lost its
+     * content, the lists were removed) is not started: its schedule is cleared, so it does not fail again every minute.
+     *
+     * @return bool|null Whether it started; null when it is not due yet or not scheduled.
+     */
+    public function startIfDue(): ?bool
+    {
+        if (! $this->isScheduled() || $this->scheduled_at->isFuture()) {
+            return null;
+        }
+
+        if (! $this->canBeStarted()) {
+            $this->cancelSchedule();
+
+            return false;
+        }
+
+        $this->start();
+
+        return true;
     }
 
     /**

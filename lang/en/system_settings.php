@@ -33,6 +33,7 @@ return [
             'name' => ['label' => 'Site name'],
             'url' => ['label' => 'Site address (URL)'],
             'contact_email' => ['label' => 'Contact email address'],
+            'timezone' => ['label' => 'Timezone', 'help' => 'The timezone in which you enter and see the scheduled start of campaigns. The application stores the times in UTC.'],
             'privacy_policy_url' => ['label' => 'Privacy policy link', 'help' => 'Shown on the subscription, confirmation and unsubscribe pages, and on embedded forms. If left empty, there is no link.'],
         ],
         'mail' => [

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\SettingValue;
+use App\Enums\SettingField;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -80,6 +81,17 @@ class Setting extends Model
         $setting = self::query()->where('group', $group)->where('key', $key)->first();
 
         return $setting ? $setting->value : $default;
+    }
+
+    /**
+     * The timezone times are entered and shown in (campaign schedules). Everything is stored in UTC; this is only how
+     * people read it.
+     */
+    public static function timezone(): string
+    {
+        $timezone = (string) self::getValue(SettingField::SiteTimezone->value, SettingField::SiteTimezone->default());
+
+        return in_array($timezone, \DateTimeZone::listIdentifiers(), true) ? $timezone : (string) SettingField::SiteTimezone->default();
     }
 
     /**

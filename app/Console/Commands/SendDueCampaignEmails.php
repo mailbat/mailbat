@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Actions\NotifyAdminsOfFailure;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
 use App\Enums\SettingField;
@@ -13,6 +14,7 @@ use App\Models\Setting;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use RuntimeException;
 
 /**
  * Runs every minute. The due emails of all running campaigns are queued in the order they became due, so when the
@@ -37,6 +39,8 @@ class SendDueCampaignEmails extends Command
     {
         $enrolledCount = 0;
 
+        $this->startScheduledCampaigns();
+
         $campaigns = Campaign::query()->where('status', CampaignStatus::Active)->get();
 
         foreach ($campaigns as $campaign) {
@@ -58,6 +62,27 @@ class SendDueCampaignEmails extends Command
         $this->components->info("Enrolled: {$enrolledCount}, queued: {$queuedCount}{$heldBack}.");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Start the scheduled campaigns whose time has come. One that can no longer be started stays a draft, and the
+     * super admins are told, as nobody is watching when it happens.
+     */
+    private function startScheduledCampaigns(): void
+    {
+        Campaign::query()
+            ->where('status', CampaignStatus::Draft)
+            ->whereNotNull('scheduled_at')
+            ->where('scheduled_at', '<=', now())
+            ->get()
+            ->each(function (Campaign $campaign): void {
+                if ($campaign->startIfDue() === false) {
+                    app(NotifyAdminsOfFailure::class)(
+                        new RuntimeException("The scheduled campaign \"{$campaign->name}\" could not be started: it has no list or an email without content. Its schedule was cleared."),
+                        'campaigns:send-due',
+                    );
+                }
+            });
     }
 
     /**

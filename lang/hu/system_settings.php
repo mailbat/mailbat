@@ -33,6 +33,7 @@ return [
             'name' => ['label' => 'Oldal neve'],
             'url' => ['label' => 'Oldal címe (URL)'],
             'contact_email' => ['label' => 'Kapcsolattartási e-mail-cím'],
+            'timezone' => ['label' => 'Időzóna', 'help' => 'Ebben az időzónában adod meg és látod a kampányok ütemezett indulását. Az időpontokat az alkalmazás UTC-ben tárolja.'],
             'privacy_policy_url' => ['label' => 'Adatkezelési tájékoztató linkje', 'help' => 'A feliratkozási, megerősítő és leiratkozási oldalakon, valamint a beágyazott űrlapokon jelenik meg. Üresen hagyva nincs link.'],
         ],
         'mail' => [

@@ -12,6 +12,7 @@ enum SettingField: string
     case SiteUrl = 'site.url';
     case SiteContactEmail = 'site.contact_email';
     case SitePrivacyPolicyUrl = 'site.privacy_policy_url';
+    case SiteTimezone = 'site.timezone';
 
     case MailHost = 'mail.host';
     case MailPort = 'mail.port';
@@ -74,7 +75,7 @@ enum SettingField: string
             self::SiteUrl, self::SitePrivacyPolicyUrl => 'url',
             self::MailPort, self::SendingPerMinute, self::SendingPerHour => 'number',
             self::MailPassword => 'password',
-            self::MailEncryption => 'select',
+            self::MailEncryption, self::SiteTimezone => 'select',
             self::FooterAddress, self::FooterDetails => 'textarea',
             default => 'text',
         };
@@ -101,6 +102,7 @@ enum SettingField: string
                 'ssl' => 'SSL',
                 'none' => __('system_settings.options.none'),
             ],
+            self::SiteTimezone => array_combine(\DateTimeZone::listIdentifiers(), \DateTimeZone::listIdentifiers()),
             default => [],
         };
     }
@@ -113,6 +115,7 @@ enum SettingField: string
         return match ($this) {
             self::SiteName => config('app.name'),
             self::SiteUrl => config('app.url'),
+            self::SiteTimezone => 'Europe/Budapest',
             self::MailPort => 587,
             self::MailEncryption => 'tls',
             default => null,
@@ -131,6 +134,7 @@ enum SettingField: string
             self::MailPort => ['nullable', 'integer', 'between:1,65535'],
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::MailEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::SiteTimezone => ['required', 'timezone:all'],
             self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],
             self::FooterAddress, self::FooterDetails => ['nullable', 'string', 'max:500'],
             default => ['nullable', 'string', 'max:255'],
