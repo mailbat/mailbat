@@ -75,3 +75,13 @@ test('a revoked token stops working', function () {
     expect(ApiToken::query()->count())->toBe(0);
     $this->withToken($plainText)->getJson(route('api.v1.lists.index'))->assertUnauthorized();
 });
+
+test('the page lists the endpoints of the API with the ability each needs', function () {
+    $this->actingAs(userWithPermissions(Permission::ApiTokensView));
+
+    $this->get(route('api-tokens.index'))
+        ->assertOk()
+        ->assertSee('data-test="api-reference"', false)
+        ->assertSee('/api/v1/subscribers/{id}/lists/{list}')
+        ->assertSee(ApiAbility::SubscribersDelete->value);
+});

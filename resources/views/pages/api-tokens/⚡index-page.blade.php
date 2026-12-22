@@ -57,6 +57,26 @@ new class extends Component
         return $this->tokenToRevoke ? ApiToken::query()->where('uuid', $this->tokenToRevoke)->first() : null;
     }
 
+    /**
+     * The endpoints of the API: the method, the path after /api/v1, the ability it needs and the key of its description.
+     *
+     * @return list<array{method: string, path: string, ability: ApiAbility, key: string}>
+     */
+    #[Computed]
+    public function endpoints(): array
+    {
+        return [
+            ['method' => 'GET', 'path' => '/lists', 'ability' => ApiAbility::ListsRead, 'key' => 'lists_index'],
+            ['method' => 'GET', 'path' => '/subscribers', 'ability' => ApiAbility::SubscribersRead, 'key' => 'subscribers_index'],
+            ['method' => 'GET', 'path' => '/subscribers/{id}', 'ability' => ApiAbility::SubscribersRead, 'key' => 'subscribers_show'],
+            ['method' => 'POST', 'path' => '/subscribers', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_store'],
+            ['method' => 'PATCH', 'path' => '/subscribers/{id}', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_update'],
+            ['method' => 'PUT', 'path' => '/subscribers/{id}/lists/{list}', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_lists_add'],
+            ['method' => 'DELETE', 'path' => '/subscribers/{id}/lists/{list}', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_lists_remove'],
+            ['method' => 'DELETE', 'path' => '/subscribers/{id}', 'ability' => ApiAbility::SubscribersDelete, 'key' => 'subscribers_destroy'],
+        ];
+    }
+
     public function create(): void
     {
         $this->authorize(Permission::ApiTokensCreate->value);
@@ -207,6 +227,46 @@ new class extends Component
             @endforelse
         </x-table.rows>
     </x-table>
+
+    <x-card :heading="__('api_tokens.reference.heading')" :description="__('api_tokens.reference.description', ['url' => url('/api/v1')])" data-test="api-reference">
+        <div class="flex flex-col gap-6">
+            <x-table>
+                <x-table.columns>
+                    <x-table.column>{{ __('api_tokens.reference.method') }}</x-table.column>
+                    <x-table.column>{{ __('api_tokens.reference.endpoint') }}</x-table.column>
+                    <x-table.column>{{ __('api_tokens.reference.what') }}</x-table.column>
+                    <x-table.column>{{ __('api_tokens.reference.ability') }}</x-table.column>
+                </x-table.columns>
+
+                <x-table.rows>
+                    @foreach ($this->endpoints as $endpoint)
+                        <x-table.row :key="$endpoint['method'].$endpoint['path']">
+                            <x-table.cell>
+                                <x-badge :color="match ($endpoint['method']) { 'GET' => 'green', 'DELETE' => 'red', 'POST' => 'accent', default => 'amber' }" class="font-mono">{{ $endpoint['method'] }}</x-badge>
+                            </x-table.cell>
+                            <x-table.cell><code class="font-mono text-xs whitespace-nowrap">/api/v1{{ $endpoint['path'] }}</code></x-table.cell>
+                            <x-table.cell>{{ __('api_tokens.reference.endpoints.'.$endpoint['key']) }}</x-table.cell>
+                            <x-table.cell><x-badge>{{ $endpoint['ability']->value }}</x-badge></x-table.cell>
+                        </x-table.row>
+                    @endforeach
+                </x-table.rows>
+            </x-table>
+
+            <div class="space-y-2">
+                <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('api_tokens.reference.example') }}</p>
+                <pre class="overflow-x-auto rounded-lg bg-neutral-100 p-4 font-mono text-xs text-neutral-800 dark:bg-white/5 dark:text-neutral-200">curl -X POST {{ url('/api/v1/subscribers') }} \
+  -H "Authorization: Bearer mb_..." \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "anna@example.com", "first_name": "Anna", "attributes": {"city": "Pécs"}, "lists": ["&lt;{{ __('api_tokens.reference.list_id') }}&gt;"]}'</pre>
+                <ul class="list-disc space-y-1 ps-5 text-sm text-neutral-600 dark:text-neutral-400">
+                    <li>{{ __('api_tokens.reference.note_ids') }}</li>
+                    <li>{{ __('api_tokens.reference.note_status') }}</li>
+                    <li>{{ __('api_tokens.reference.note_limits') }}</li>
+                </ul>
+            </div>
+        </div>
+    </x-card>
 
     @can(\App\Enums\Permission::ApiTokensCreate->value)
         <x-modal name="create-api-token" :heading="__('api_tokens.create')">
