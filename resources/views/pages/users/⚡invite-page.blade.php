@@ -2,9 +2,9 @@
 
 use App\Enums\Permission;
 use App\Enums\SystemRole;
+use App\Livewire\Toast;
 use App\Models\Role;
 use App\Models\User;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -97,7 +97,7 @@ new class extends Component
             return $user;
         });
 
-        Flux::toast(variant: 'success', text: __('invitations.form.sent', ['email' => $user->email]));
+        Toast::success(__('invitations.form.sent', ['email' => $user->email]));
 
         $this->redirectRoute('users.index', navigate: true);
     }

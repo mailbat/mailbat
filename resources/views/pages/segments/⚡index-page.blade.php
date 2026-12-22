@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\Segment;
-use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
@@ -51,7 +51,7 @@ new class extends Component
         $segment = Segment::query()->where('uuid', $uuid)->firstOrFail();
 
         if (! $segment->canBeDeleted()) {
-            Flux::toast(variant: 'danger', text: __('segments.delete.in_use'));
+            Toast::danger(__('segments.delete.in_use'));
 
             return;
         }
@@ -71,7 +71,7 @@ new class extends Component
 
         // Checked again: a campaign may have been limited to the segment since the confirmation opened.
         if (! $segment->canBeDeleted()) {
-            Flux::toast(variant: 'danger', text: __('segments.delete.in_use'));
+            Toast::danger(__('segments.delete.in_use'));
 
             return;
         }
@@ -79,7 +79,7 @@ new class extends Component
         $segment->delete();
         unset($this->segments);
 
-        Flux::toast(variant: 'success', text: __('segments.delete.deleted', ['name' => $segment->name]));
+        Toast::success(__('segments.delete.deleted', ['name' => $segment->name]));
     }
 
     /**

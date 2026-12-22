@@ -2,9 +2,9 @@
 
 use App\Enums\Permission;
 use App\Enums\SystemRole;
+use App\Livewire\Toast;
 use App\Models\Role;
 use App\Models\User;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -63,7 +63,7 @@ new class extends Component
 
         $this->user->syncRoles($validated['selectedRoles']);
 
-        Flux::toast(variant: 'success', text: __('users.roles.saved'));
+        Toast::success(__('users.roles.saved'));
 
         $this->redirectRoute('users.index', navigate: true);
     }

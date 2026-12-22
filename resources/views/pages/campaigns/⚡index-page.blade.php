@@ -6,10 +6,10 @@ use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
 use App\Enums\DelayUnit;
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
@@ -174,7 +174,7 @@ new class extends Component
         $campaign = $this->findCampaign($uuid);
 
         if (! $campaign->canBeScheduled()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+            Toast::danger(__('campaigns.schedule.requirements'));
 
             return;
         }
@@ -196,7 +196,7 @@ new class extends Component
         $campaign = $this->findCampaign((string) $this->campaignToSchedule);
 
         if (! $campaign->canBeScheduled()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+            Toast::danger(__('campaigns.schedule.requirements'));
 
             return;
         }
@@ -210,7 +210,7 @@ new class extends Component
 
         $this->dispatch('close-modal', name: 'schedule-campaign');
 
-        Flux::toast(variant: 'success', text: __('campaigns.schedule.scheduled', ['date' => $campaign->scheduledAtLabel()]));
+        Toast::success(__('campaigns.schedule.scheduled', ['date' => $campaign->scheduledAtLabel()]));
     }
 
     public function cancelSchedule(string $uuid): void
@@ -220,7 +220,7 @@ new class extends Component
         $this->findCampaign($uuid)->cancelSchedule();
         unset($this->campaigns);
 
-        Flux::toast(variant: 'success', text: __('campaigns.schedule.cancelled'));
+        Toast::success(__('campaigns.schedule.cancelled'));
     }
 
     public function startCampaign(): void
@@ -231,7 +231,7 @@ new class extends Component
         $this->campaignToStart = null;
 
         if (! $campaign->canBeStarted()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.lifecycle.start_requirements'));
+            Toast::danger(__('campaigns.lifecycle.start_requirements'));
 
             return;
         }
@@ -239,7 +239,7 @@ new class extends Component
         $enrolledCount = $campaign->start();
         unset($this->campaigns);
 
-        Flux::toast(variant: 'success', text: __('campaigns.lifecycle.started', ['count' => $enrolledCount]));
+        Toast::success(__('campaigns.lifecycle.started', ['count' => $enrolledCount]));
     }
 
     public function pauseCampaign(string $uuid): void
@@ -252,7 +252,7 @@ new class extends Component
             $campaign->pause();
             unset($this->campaigns);
 
-            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.paused'));
+            Toast::success(__('campaigns.lifecycle.paused'));
         }
     }
 
@@ -266,7 +266,7 @@ new class extends Component
             $campaign->resume();
             unset($this->campaigns);
 
-            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.resumed'));
+            Toast::success(__('campaigns.lifecycle.resumed'));
         }
     }
 
@@ -309,7 +309,7 @@ new class extends Component
             $campaign->stop();
             unset($this->campaigns);
 
-            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.stopped'));
+            Toast::success(__('campaigns.lifecycle.stopped'));
         }
     }
 
@@ -322,7 +322,7 @@ new class extends Component
 
         $copy = $this->findCampaign($uuid)->duplicate();
 
-        Flux::toast(variant: 'success', text: __('campaigns.duplicate.done', ['name' => $copy->name]));
+        Toast::success(__('campaigns.duplicate.done', ['name' => $copy->name]));
         $this->redirectRoute('campaigns.show', $copy, navigate: true);
     }
 
@@ -354,7 +354,7 @@ new class extends Component
         $campaign = $this->findCampaign($uuid);
 
         if (! $campaign->canBeDeleted()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.delete.running'));
+            Toast::danger(__('campaigns.delete.running'));
 
             return;
         }
@@ -377,7 +377,7 @@ new class extends Component
 
         // It may have been resumed since the confirmation opened.
         if (! $campaign->canBeDeleted()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.delete.running'));
+            Toast::danger(__('campaigns.delete.running'));
 
             return;
         }
@@ -385,7 +385,7 @@ new class extends Component
         $campaign->delete();
         unset($this->campaigns);
 
-        Flux::toast(variant: 'success', text: __('campaigns.delete.deleted', ['name' => $campaign->name]));
+        Toast::success(__('campaigns.delete.deleted', ['name' => $campaign->name]));
     }
 
     private function findCampaign(string $uuid): Campaign

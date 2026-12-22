@@ -8,9 +8,9 @@ use App\Enums\CampaignType;
 use App\Enums\DelayUnit;
 use App\Enums\EmailFormat;
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
-use Flux\Flux;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
@@ -154,7 +154,7 @@ new class extends Component
         $this->authorize(Permission::CampaignsSend->value);
 
         if (! $this->campaign->canBeScheduled()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+            Toast::danger(__('campaigns.schedule.requirements'));
 
             return;
         }
@@ -172,7 +172,7 @@ new class extends Component
         $this->authorize(Permission::CampaignsSend->value);
 
         if (! $this->campaign->canBeScheduled()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.schedule.requirements'));
+            Toast::danger(__('campaigns.schedule.requirements'));
 
             return;
         }
@@ -183,7 +183,7 @@ new class extends Component
 
         $this->dispatch('close-modal', name: 'schedule-campaign');
 
-        Flux::toast(variant: 'success', text: __('campaigns.schedule.scheduled', ['date' => $this->campaign->scheduledAtLabel()]));
+        Toast::success(__('campaigns.schedule.scheduled', ['date' => $this->campaign->scheduledAtLabel()]));
     }
 
     public function cancelSchedule(): void
@@ -192,7 +192,7 @@ new class extends Component
 
         $this->campaign->cancelSchedule();
 
-        Flux::toast(variant: 'success', text: __('campaigns.schedule.cancelled'));
+        Toast::success(__('campaigns.schedule.cancelled'));
     }
 
     public function startCampaign(): void
@@ -200,7 +200,7 @@ new class extends Component
         $this->authorize(Permission::CampaignsSend->value);
 
         if (! $this->campaign->canBeStarted()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.lifecycle.start_requirements'));
+            Toast::danger(__('campaigns.lifecycle.start_requirements'));
 
             return;
         }
@@ -208,7 +208,7 @@ new class extends Component
         $enrolledCount = $this->campaign->start();
         $this->forgetProgress();
 
-        Flux::toast(variant: 'success', text: __('campaigns.lifecycle.started', ['count' => $enrolledCount]));
+        Toast::success(__('campaigns.lifecycle.started', ['count' => $enrolledCount]));
     }
 
     public function pauseCampaign(): void
@@ -218,7 +218,7 @@ new class extends Component
         if ($this->campaign->status === CampaignStatus::Active) {
             $this->campaign->pause();
 
-            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.paused'));
+            Toast::success(__('campaigns.lifecycle.paused'));
         }
     }
 
@@ -230,7 +230,7 @@ new class extends Component
             $this->campaign->resume();
             $this->forgetProgress();
 
-            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.resumed'));
+            Toast::success(__('campaigns.lifecycle.resumed'));
         }
     }
 
@@ -266,7 +266,7 @@ new class extends Component
             $this->forgetProgress();
             unset($this->canAddEmails, $this->canEditSequence);
 
-            Flux::toast(variant: 'success', text: __('campaigns.lifecycle.stopped'));
+            Toast::success(__('campaigns.lifecycle.stopped'));
         }
     }
 
@@ -383,7 +383,7 @@ new class extends Component
                 'position' => (int) $this->campaign->emails()->max('position') + 1,
             ]);
 
-            Flux::toast(variant: 'success', text: __('campaigns.messages.email_added'));
+            Toast::success(__('campaigns.messages.email_added'));
 
             $this->sequenceChanged();
             $this->redirectRoute('campaigns.emails.edit', ['campaign' => $this->campaign, 'email' => $email], navigate: true);
@@ -393,7 +393,7 @@ new class extends Component
 
         $this->findEmail($this->editedEmailId)->update($attributes);
 
-        Flux::toast(variant: 'success', text: __('campaigns.messages.email_updated'));
+        Toast::success(__('campaigns.messages.email_updated'));
 
         $this->reset('editedEmailId', 'subject', 'newEmailFormat', 'delayValue', 'delayUnit');
         $this->sequenceChanged();
@@ -464,7 +464,7 @@ new class extends Component
         $this->emailToDelete = null;
         $this->sequenceChanged();
 
-        Flux::toast(variant: 'success', text: __('campaigns.messages.email_deleted'));
+        Toast::success(__('campaigns.messages.email_deleted'));
     }
 
     /**
@@ -489,13 +489,13 @@ new class extends Component
         unset($this->canAddEmails, $this->canEditSequence);
 
         if ($addsEmail && ! $this->campaign->acceptsNewEmails()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.messages.adding_locked'));
+            Toast::danger(__('campaigns.messages.adding_locked'));
 
             return false;
         }
 
         if (! $this->campaign->hasEditableSequence()) {
-            Flux::toast(variant: 'danger', text: __('campaigns.messages.sequence_locked'));
+            Toast::danger(__('campaigns.messages.sequence_locked'));
 
             return false;
         }
@@ -507,7 +507,7 @@ new class extends Component
             ($email && $this->campaign->isEmailLocked($email))
             || (! is_null($targetPosition) && $targetPosition < $sentEmailCount)
         )) {
-            Flux::toast(variant: 'danger', text: __('campaigns.messages.email_locked'));
+            Toast::danger(__('campaigns.messages.email_locked'));
 
             return false;
         }

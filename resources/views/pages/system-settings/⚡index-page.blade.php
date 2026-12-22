@@ -4,9 +4,9 @@ use App\Actions\CheckSenderDomain;
 use App\Enums\BounceProvider;
 use App\Enums\Permission;
 use App\Enums\SettingField;
+use App\Livewire\Toast;
 use App\Mail\TestMail;
 use App\Models\Setting;
-use Flux\Flux;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Head\Facades\Head;
@@ -137,7 +137,7 @@ new class extends Component
         BounceProvider::regenerateWebhookToken();
         unset($this->bounceWebhookUrls);
 
-        Flux::toast(variant: 'success', text: __('bounces.webhooks.regenerated'));
+        Toast::success(__('bounces.webhooks.regenerated'));
     }
 
     /**
@@ -207,7 +207,7 @@ new class extends Component
             return;
         }
 
-        Flux::toast(variant: 'success', text: __('system_settings.test_mail.sent', ['email' => $this->testMailRecipient]));
+        Toast::success(__('system_settings.test_mail.sent', ['email' => $this->testMailRecipient]));
     }
 
     /**
@@ -259,7 +259,7 @@ new class extends Component
             Artisan::call('queue:restart');
         }
 
-        Flux::toast(variant: 'success', text: __('system_settings.saved'));
+        Toast::success(__('system_settings.saved'));
     }
 };
 ?>

@@ -6,10 +6,10 @@ use App\Enums\Permission;
 use App\Enums\SegmentField;
 use App\Enums\SegmentMatch;
 use App\Enums\SegmentOperator;
+use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\MailingList;
 use App\Models\Segment;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
@@ -203,7 +203,7 @@ new class extends Component
             'conditions' => $this->cleanConditions(),
         ])->save();
 
-        Flux::toast(variant: 'success', text: $isNewSegment ? __('segments.form.created') : __('segments.form.updated'));
+        Toast::success($isNewSegment ? __('segments.form.created') : __('segments.form.updated'));
 
         $this->redirectRoute('segments.index', navigate: true);
     }

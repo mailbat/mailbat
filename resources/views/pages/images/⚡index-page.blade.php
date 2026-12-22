@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\EmailImage;
-use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
@@ -92,7 +92,7 @@ new class extends Component
             EmailImage::storeUpload($upload, auth()->user());
         }
 
-        Flux::toast(variant: 'success', text: trans_choice('images.messages.uploaded', count($this->uploads), ['count' => count($this->uploads)]));
+        Toast::success(trans_choice('images.messages.uploaded', count($this->uploads), ['count' => count($this->uploads)]));
 
         $this->uploads = [];
         $this->resetPage();
@@ -141,7 +141,7 @@ new class extends Component
 
         // Sent emails would show a broken image: an image in use is kept.
         if ($image->usages()->exists()) {
-            Flux::toast(variant: 'danger', text: __('images.messages.in_use'));
+            Toast::danger(__('images.messages.in_use'));
 
             return;
         }
@@ -150,7 +150,7 @@ new class extends Component
         $this->imageToDelete = null;
         unset($this->images, $this->imageBeingDeleted, $this->usagesOfImageBeingDeleted);
 
-        Flux::toast(variant: 'success', text: __('images.messages.deleted'));
+        Toast::success(__('images.messages.deleted'));
         $this->dispatch('close-modal', name: 'delete-image');
     }
 };

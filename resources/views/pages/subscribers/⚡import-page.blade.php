@@ -4,9 +4,9 @@ use App\Enums\ImportColumnTarget;
 use App\Enums\ImportDuplicateStrategy;
 use App\Enums\Permission;
 use App\Jobs\ImportSubscribers;
+use App\Livewire\Toast;
 use App\Models\MailingList;
 use App\Models\SubscriberImport;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -233,7 +233,7 @@ new class extends Component
         $this->reset('file', 'columns', 'previewRows', 'rowCount', 'delimiter', 'selectedLists', 'duplicateStrategy', 'sendsConfirmation');
         unset($this->recentImports);
 
-        Flux::toast(variant: 'success', text: __('subscriber_imports.messages.started'));
+        Toast::success(__('subscriber_imports.messages.started'));
     }
 
     /**

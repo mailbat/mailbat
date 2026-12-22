@@ -3,10 +3,10 @@
 use App\Enums\ConsentSource;
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
+use App\Livewire\Toast;
 use App\Models\MailingList;
 use App\Models\Subscriber;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
@@ -279,7 +279,7 @@ new class extends Component
 
         $this->dispatch('close-modal', name: $dialog);
 
-        Flux::toast(variant: 'success', text: $message);
+        Toast::success($message);
     }
 
     /**
@@ -366,7 +366,7 @@ new class extends Component
             $this->previousPage();
         }
 
-        Flux::toast(variant: 'success', text: __('subscribers.messages.deleted'));
+        Toast::success(__('subscribers.messages.deleted'));
     }
 
     /**

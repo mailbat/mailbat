@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\CustomField;
-use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
@@ -61,7 +61,7 @@ new class extends Component
         $field->delete();
         unset($this->fields);
 
-        Flux::toast(variant: 'success', text: __('custom_fields.delete.deleted', ['label' => $field->label]));
+        Toast::success(__('custom_fields.delete.deleted', ['label' => $field->label]));
     }
 
     /**

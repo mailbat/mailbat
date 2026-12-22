@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\MailingList;
-use Flux\Flux;
 use Laravel\Head\Facades\Head;
 use Livewire\Component;
 
@@ -59,7 +59,7 @@ new class extends Component
         ]);
         $mailingList->save();
 
-        Flux::toast(variant: 'success', text: $isNewList ? __('mailing_lists.messages.created') : __('mailing_lists.messages.updated'));
+        Toast::success($isNewList ? __('mailing_lists.messages.created') : __('mailing_lists.messages.updated'));
 
         $this->redirectRoute('lists.index', navigate: true);
     }

@@ -2,10 +2,10 @@
 
 use App\Enums\Permission;
 use App\Enums\SubscriptionFormType;
+use App\Livewire\Toast;
 use App\Models\CustomField;
 use App\Models\MailingList;
 use App\Models\SubscriptionForm;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
@@ -150,7 +150,7 @@ new class extends Component
         $form->save();
         $form->customFields()->sync($this->availableFields->whereIn('uuid', $this->customFieldUuids)->pluck('id')->all());
 
-        Flux::toast(variant: 'success', text: $isNewForm ? __('subscription_forms.messages.created') : __('subscription_forms.messages.updated'));
+        Toast::success($isNewForm ? __('subscription_forms.messages.created') : __('subscription_forms.messages.updated'));
 
         // A new form opens for editing, where its link or embed code can be copied.
         $isNewForm

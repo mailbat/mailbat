@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\MailingList;
-use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Head\Facades\Head;
@@ -99,7 +99,7 @@ new class extends Component
         $mailingList = MailingList::query()->where('uuid', $uuid)->firstOrFail();
 
         if (! $mailingList->canBeDeleted()) {
-            Flux::toast(variant: 'danger', text: __('mailing_lists.delete.in_use'));
+            Toast::danger(__('mailing_lists.delete.in_use'));
 
             return;
         }
@@ -122,7 +122,7 @@ new class extends Component
 
         // Checked again: a campaign may have been sent to the list since the confirmation opened.
         if (! $mailingList->canBeDeleted()) {
-            Flux::toast(variant: 'danger', text: __('mailing_lists.delete.in_use'));
+            Toast::danger(__('mailing_lists.delete.in_use'));
 
             return;
         }
@@ -135,7 +135,7 @@ new class extends Component
             $this->previousPage();
         }
 
-        Flux::toast(variant: 'success', text: __('mailing_lists.delete.deleted', ['name' => $mailingList->name]));
+        Toast::success(__('mailing_lists.delete.deleted', ['name' => $mailingList->name]));
     }
 
     /**

@@ -3,6 +3,7 @@
 use App\Enums\EmailBlockType;
 use App\Enums\EmailFormat;
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Mail\CampaignMail;
 use App\Mail\EmailContent;
 use App\Mail\MergeTags;
@@ -12,7 +13,6 @@ use App\Models\CustomField;
 use App\Models\EmailImage;
 use App\Models\Subscriber;
 use Illuminate\Database\Eloquent\Collection;
-use Flux\Flux;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -309,7 +309,7 @@ new class extends Component
         }
 
         $this->dispatch('close-modal', name: 'test-mail');
-        Flux::toast(variant: 'success', text: trans_choice('campaigns.test_mail.sent', count($recipients), ['addresses' => implode(', ', $recipients)]));
+        Toast::success(trans_choice('campaigns.test_mail.sent', count($recipients), ['addresses' => implode(', ', $recipients)]));
     }
 
     public function setFormat(string $format): void
@@ -498,7 +498,7 @@ new class extends Component
         $this->authorize(Permission::CampaignsUpdate->value);
 
         if (! $this->isEditable) {
-            Flux::toast(variant: 'danger', text: $this->lockReason);
+            Toast::danger($this->lockReason);
 
             return;
         }
@@ -542,7 +542,7 @@ new class extends Component
 
         $this->fillFromEmail();
 
-        Flux::toast(variant: 'success', text: __('campaigns.messages.email_updated'));
+        Toast::success(__('campaigns.messages.email_updated'));
     }
 
     private function fillFromEmail(): void

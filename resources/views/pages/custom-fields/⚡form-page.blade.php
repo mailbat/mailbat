@@ -2,9 +2,9 @@
 
 use App\Enums\CustomFieldType;
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Mail\MergeTags;
 use App\Models\CustomField;
-use Flux\Flux;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
 use Livewire\Component;
@@ -64,7 +64,7 @@ new class extends Component
         $field = $this->customField ?? new CustomField;
         $field->fill(['key' => $this->key, 'label' => $this->label, 'type' => $this->type])->save();
 
-        Flux::toast(variant: 'success', text: $isNewField ? __('custom_fields.messages.created') : __('custom_fields.messages.updated'));
+        Toast::success($isNewField ? __('custom_fields.messages.created') : __('custom_fields.messages.updated'));
 
         $this->redirectRoute('fields.index', navigate: true);
     }

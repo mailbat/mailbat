@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\Permission;
-use Flux\Flux;
+use App\Livewire\Toast;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Artisan;
@@ -40,7 +40,7 @@ new class extends Component
         Artisan::call('queue:retry', ['id' => [$uuid]]);
         $this->afterChange();
 
-        Flux::toast(variant: 'success', text: __('failed_jobs.retried'));
+        Toast::success(__('failed_jobs.retried'));
     }
 
     /**
@@ -53,7 +53,7 @@ new class extends Component
         Artisan::call('queue:retry', ['id' => ['all']]);
         $this->afterChange();
 
-        Flux::toast(variant: 'success', text: __('failed_jobs.retried_all'));
+        Toast::success(__('failed_jobs.retried_all'));
     }
 
     /**
@@ -79,7 +79,7 @@ new class extends Component
         $this->jobToDelete = null;
         $this->afterChange();
 
-        Flux::toast(variant: 'success', text: __('failed_jobs.deleted'));
+        Toast::success(__('failed_jobs.deleted'));
     }
 
     /**
@@ -92,7 +92,7 @@ new class extends Component
         $this->failedJobsQuery()->delete();
         $this->afterChange();
 
-        Flux::toast(variant: 'success', text: __('failed_jobs.deleted_all'));
+        Toast::success(__('failed_jobs.deleted_all'));
     }
 
     /**

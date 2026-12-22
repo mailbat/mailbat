@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\SubscriptionForm;
-use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Head\Facades\Head;
@@ -75,7 +75,7 @@ new class extends Component
             $this->previousPage();
         }
 
-        Flux::toast(variant: 'success', text: __('subscription_forms.messages.deleted'));
+        Toast::success(__('subscription_forms.messages.deleted'));
     }
 
     /**

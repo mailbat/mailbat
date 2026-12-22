@@ -2,10 +2,10 @@
 
 use App\Enums\CampaignType;
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\MailingList;
 use App\Models\Segment;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
@@ -143,7 +143,7 @@ new class extends Component
 
         $campaign->mailingLists()->sync(MailingList::query()->whereIn('uuid', $this->selectedLists)->pluck('id'));
 
-        Flux::toast(variant: 'success', text: $isNewCampaign ? __('campaigns.messages.created') : __('campaigns.messages.updated'));
+        Toast::success($isNewCampaign ? __('campaigns.messages.created') : __('campaigns.messages.updated'));
 
         $this->redirectRoute($isNewCampaign ? 'campaigns.show' : 'campaigns.index', $isNewCampaign ? $campaign : [], navigate: true);
     }

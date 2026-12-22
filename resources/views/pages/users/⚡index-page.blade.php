@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\User;
-use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
@@ -75,7 +75,7 @@ new class extends Component
         $user->sendInvitation((string) auth()->user()?->name);
         unset($this->users);
 
-        Flux::toast(variant: 'success', text: __('invitations.resent', ['email' => $user->email]));
+        Toast::success(__('invitations.resent', ['email' => $user->email]));
     }
 
     /**
@@ -102,7 +102,7 @@ new class extends Component
         $user = User::query()->findOrFail($userId);
 
         if ($reason = $user->deletionBlockedReasonFor(auth()->user())) {
-            Flux::toast(variant: 'danger', text: $reason);
+            Toast::danger($reason);
 
             return;
         }
@@ -125,7 +125,7 @@ new class extends Component
 
         // Checked again: roles may have changed since the confirmation opened.
         if ($reason = $user->deletionBlockedReasonFor(auth()->user())) {
-            Flux::toast(variant: 'danger', text: $reason);
+            Toast::danger($reason);
 
             return;
         }
@@ -133,7 +133,7 @@ new class extends Component
         $user->delete();
         unset($this->users);
 
-        Flux::toast(variant: 'success', text: __('users.delete.deleted', ['name' => $user->name]));
+        Toast::success(__('users.delete.deleted', ['name' => $user->name]));
     }
 
     /**

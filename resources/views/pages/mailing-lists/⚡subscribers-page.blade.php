@@ -2,9 +2,9 @@
 
 use App\Enums\ConsentSource;
 use App\Enums\Permission;
+use App\Livewire\Toast;
 use App\Models\MailingList;
 use App\Models\Subscriber;
-use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -90,7 +90,7 @@ new class extends Component
 
         $this->dispatch('close-modal', name: 'add-subscribers');
 
-        Flux::toast(variant: 'success', text: __('mailing_lists.members.add.added', ['count' => count($attachedIds)]));
+        Toast::success(__('mailing_lists.members.add.added', ['count' => count($attachedIds)]));
     }
 
     /**
@@ -120,7 +120,7 @@ new class extends Component
             $this->previousPage();
         }
 
-        Flux::toast(variant: 'success', text: __('mailing_lists.members.remove.removed'));
+        Toast::success(__('mailing_lists.members.remove.removed'));
     }
 
     #[Computed]

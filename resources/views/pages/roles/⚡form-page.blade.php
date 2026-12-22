@@ -1,10 +1,10 @@
 <?php
 
 use App\Enums\Permission;
-use Flux\Flux;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
 use Livewire\Component;
+use App\Livewire\Toast;
 use App\Models\Role;
 
 new class extends Component
@@ -95,7 +95,7 @@ new class extends Component
         $role->save();
         $role->syncPermissions($validated['selectedPermissions']);
 
-        Flux::toast(variant: 'success', text: $isNewRole ? __('roles.messages.created') : __('roles.messages.updated'));
+        Toast::success($isNewRole ? __('roles.messages.created') : __('roles.messages.updated'));
 
         $this->redirectRoute('roles.index', navigate: true);
     }
@@ -112,7 +112,7 @@ new class extends Component
 
         $this->role->delete();
 
-        Flux::toast(variant: 'success', text: __('roles.messages.deleted'));
+        Toast::success(__('roles.messages.deleted'));
 
         $this->redirectRoute('roles.index', navigate: true);
     }

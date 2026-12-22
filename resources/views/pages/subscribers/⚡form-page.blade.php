@@ -3,11 +3,11 @@
 use App\Enums\CustomFieldType;
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
+use App\Livewire\Toast;
 use App\Models\BounceEvent;
 use App\Models\CustomField;
 use App\Models\MailingList;
 use App\Models\Subscriber;
-use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -185,7 +185,7 @@ new class extends Component
         ]);
         $subscriber->save();
 
-        Flux::toast(variant: 'success', text: $isNewSubscriber ? __('subscribers.messages.created') : __('subscribers.messages.updated'));
+        Toast::success($isNewSubscriber ? __('subscribers.messages.created') : __('subscribers.messages.updated'));
 
         $this->redirectRoute('subscribers.index', navigate: true);
     }
@@ -200,7 +200,7 @@ new class extends Component
 
         $this->subscriber->delete();
 
-        Flux::toast(variant: 'success', text: __('subscribers.messages.deleted'));
+        Toast::success(__('subscribers.messages.deleted'));
 
         $this->redirectRoute('subscribers.index', navigate: true);
     }

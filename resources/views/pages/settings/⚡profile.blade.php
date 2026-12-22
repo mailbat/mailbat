@@ -1,8 +1,8 @@
 <?php
 
 use App\Concerns\ProfileValidationRules;
+use App\Livewire\Toast;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
@@ -48,7 +48,7 @@ new class extends Component {
 
         $user->save();
 
-        Flux::toast(variant: 'success', text: __('account_settings.profile.updated'));
+        Toast::success(__('account_settings.profile.updated'));
     }
 
     /**
