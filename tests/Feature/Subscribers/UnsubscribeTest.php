@@ -5,6 +5,8 @@ use App\Enums\SubscriberStatus;
 use App\Mail\CampaignMail;
 use App\Models\CampaignEmail;
 use App\Models\CampaignRecipient;
+use App\Models\MailingList;
+use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 
@@ -91,4 +93,15 @@ test('the link keeps working long after the email was sent', function () {
     $this->travel(2)->years();
 
     $this->post($unsubscribeUrl)->assertSee(__('subscriptions.unsubscribe.unsubscribed.heading'));
+});
+
+test('unsubscribing marks every list membership of the subscriber unsubscribed', function () {
+    $this->freezeSecond();
+    $subscriber = Subscriber::factory()->create();
+    $subscriber->mailingLists()->attach(MailingList::factory()->count(2)->create());
+
+    $this->post($subscriber->unsubscribeUrl())->assertOk();
+
+    expect(MailingListSubscription::where('subscriber_id', $subscriber->id)->pluck('unsubscribed_at')->map->toDateTimeString()->all())
+        ->toBe([now()->toDateTimeString(), now()->toDateTimeString()]);
 });

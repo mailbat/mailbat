@@ -157,7 +157,9 @@ class SubscriptionForm extends Model
      * MailingListSubscriptionObserver). An existing subscriber keeps
      * the name stored, the form only fills in what is missing. One who unsubscribed signs up again the same way as
      * a new address; a bounced address stays bounced. An address already on the list is left as it is, and the visitor
-     * sees the same answer, so the form does not tell who is on the list.
+     * sees the same answer, so the form does not tell who is on the list. One still waiting to confirm it gets the
+     * confirmation mail again, at most once in MailingListSubscription::CONFIRMATION_MAIL_INTERVAL_MINUTES; one who
+     * had unsubscribed from it is put back on it (see rejoin()).
      *
      * The membership records where the consent came from: this form and the visitor's IP address.
      *
@@ -174,7 +176,19 @@ class SubscriptionForm extends Model
 
             $this->increment('submissions_count');
 
-            if ($subscriber->exists && $mailingList->subscribers()->whereKey($subscriber->getKey())->exists()) {
+            $membership = $subscriber->exists
+                ? MailingListSubscription::query()->where('mailing_list_id', $mailingList->getKey())->where('subscriber_id', $subscriber->getKey())->first()
+                : null;
+
+            if ($membership) {
+                $membership->setRelation('subscriber', $subscriber)->setRelation('mailingList', $mailingList);
+
+                if ($subscriber->status !== SubscriberStatus::Bounced && ($subscriber->status === SubscriberStatus::Unsubscribed || ! is_null($membership->unsubscribed_at))) {
+                    $this->rejoin($membership, $ipAddress);
+                } elseif ($membership->awaitsConfirmation()) {
+                    $membership->resendConfirmationMail();
+                }
+
                 return $subscriber;
             }
 
@@ -192,5 +206,33 @@ class SubscriptionForm extends Model
 
             return $subscriber;
         });
+    }
+
+    /**
+     * Put a subscriber who had unsubscribed from the form's list back on it, with the consent of this sign-up: the
+     * membership is recorded again as new, and waits for confirmation on a double opt-in list. Only this list comes
+     * back; the others the subscriber unsubscribed from stay so.
+     */
+    private function rejoin(MailingListSubscription $membership, ?string $ipAddress): void
+    {
+        $subscriber = $membership->subscriber;
+        $requiresConfirmation = $this->mailingList->requires_double_opt_in;
+
+        if ($subscriber->status === SubscriberStatus::Unsubscribed) {
+            $subscriber->update(['status' => $requiresConfirmation ? SubscriberStatus::Unconfirmed : SubscriberStatus::Subscribed]);
+        }
+
+        $membership->forceFill([
+            ...ConsentSource::Form->membership($this->name, $ipAddress),
+            'requires_confirmation' => $requiresConfirmation,
+            'confirmed_at' => null,
+            'confirmed_ip_address' => null,
+            'unsubscribed_at' => null,
+            'created_at' => now(),
+        ])->save();
+
+        if ($membership->awaitsConfirmation()) {
+            $membership->resendConfirmationMail();
+        }
     }
 }

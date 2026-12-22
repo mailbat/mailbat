@@ -172,3 +172,14 @@ test('an unknown dialog is not found', function () {
 
     Livewire::test('pages::subscribers.index-page')->call('openBulkDialog', 'nonsense')->assertNotFound();
 });
+
+test('subscribing unsubscribed subscribers again in bulk brings back their lists', function () {
+    $this->actingAs(superAdmin());
+    $subscriber = Subscriber::factory()->create();
+    $subscriber->mailingLists()->attach(MailingList::factory()->count(2)->create());
+    $subscriber->unsubscribe();
+
+    bulkPage($subscriber)->set('bulkStatus', 'subscribed')->call('changeSelectedStatus')->assertHasNoErrors();
+
+    expect($subscriber->activeMailingLists()->count())->toBe(2);
+});

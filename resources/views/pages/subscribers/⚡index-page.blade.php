@@ -222,11 +222,18 @@ new class extends Component
                     continue;
                 }
 
+                $wasUnsubscribed = $subscriber->status === SubscriberStatus::Unsubscribed;
+
                 match ($status) {
                     SubscriberStatus::Unsubscribed => $subscriber->unsubscribe(),
                     SubscriberStatus::Bounced => $subscriber->markBounced(),
                     default => $subscriber->update(['status' => $status]),
                 };
+
+                // Subscribed again by the user: every list the subscriber had unsubscribed from sends them mail again.
+                if ($wasUnsubscribed && $status !== SubscriberStatus::Bounced) {
+                    $subscriber->resumeMemberships();
+                }
 
                 $count++;
             }

@@ -98,16 +98,30 @@ class Subscriber extends Model
     }
 
     /**
-     * The lists the subscriber gets mail from: the memberships that need no confirmation, and the confirmed ones of the
-     * double opt-in lists (see MailingListSubscriptionObserver::creating()).
+     * The lists the subscriber gets mail from: the memberships they did not unsubscribe from that need no confirmation,
+     * or are confirmed on a double opt-in list (see MailingListSubscriptionObserver::creating()).
      *
      * @return BelongsToMany<MailingList, $this, MailingListSubscription>
      */
-    public function confirmedMailingLists(): BelongsToMany
+    public function activeMailingLists(): BelongsToMany
     {
-        return $this->mailingLists()->where(fn (Builder $query) => $query
-            ->where('mailing_list_subscriber.requires_confirmation', false)
-            ->orWhereNotNull('mailing_list_subscriber.confirmed_at'));
+        return $this->mailingLists()
+            ->whereNull('mailing_list_subscriber.unsubscribed_at')
+            ->where(fn (Builder $query) => $query
+                ->where('mailing_list_subscriber.requires_confirmation', false)
+                ->orWhereNotNull('mailing_list_subscriber.confirmed_at'));
+    }
+
+    /**
+     * Put a subscriber a user of the application subscribed again back on every list they had unsubscribed from: the
+     * user vouches for the consent. (Signing up on a form only brings back the list of the form.)
+     */
+    public function resumeMemberships(): void
+    {
+        MailingListSubscription::query()
+            ->where('subscriber_id', $this->getKey())
+            ->whereNotNull('unsubscribed_at')
+            ->update(['unsubscribed_at' => null]);
     }
 
     /**
@@ -139,8 +153,8 @@ class Subscriber extends Model
     }
 
     /**
-     * Stop sending mail to the subscriber: they are marked unsubscribed and drop out of every campaign they are on
-     * their way in.
+     * Stop sending mail to the subscriber: they are marked unsubscribed (so are their memberships, see
+     * SubscriberObserver) and drop out of every campaign they are on their way in.
      */
     public function unsubscribe(): void
     {

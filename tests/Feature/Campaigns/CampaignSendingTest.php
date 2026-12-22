@@ -312,3 +312,13 @@ test('a recipient left only with an unconfirmed double opt-in list drops out', f
     Mail::assertNothingSent();
     expect($campaign->recipients()->sole()->status)->toBe(CampaignRecipientStatus::Cancelled);
 });
+
+test('a list the subscriber unsubscribed from sends them no campaign, even while they get the mail of other lists', function () {
+    [$campaign, $mailingList, $subscriber] = runningCampaign();
+    $mailingList->subscribers()->updateExistingPivot($subscriber->id, ['unsubscribed_at' => now()]);
+
+    $this->artisan('campaigns:send-due');
+
+    Mail::assertNothingSent();
+    expect($campaign->recipients()->sole()->status)->toBe(CampaignRecipientStatus::Cancelled);
+});

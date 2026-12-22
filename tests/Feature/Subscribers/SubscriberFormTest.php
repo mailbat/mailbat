@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
+use App\Models\MailingList;
 use App\Models\Subscriber;
 use Livewire\Livewire;
 
@@ -195,4 +196,18 @@ test('creating and editing need their own permissions', function () {
     $this->get(route('subscribers.index'))
         ->assertSee(route('subscribers.create'))
         ->assertSee(route('subscribers.edit', $subscriber));
+});
+
+test('unsubscribing on the page of the subscriber marks their lists unsubscribed, subscribing again brings them back', function () {
+    $this->actingAs(superAdmin());
+    $subscriber = Subscriber::factory()->create();
+    $subscriber->mailingLists()->attach(MailingList::factory()->count(2)->create());
+
+    Livewire::test('pages::subscribers.form-page', ['subscriber' => $subscriber])->set('status', 'unsubscribed')->call('save')->assertHasNoErrors();
+
+    expect($subscriber->activeMailingLists()->count())->toBe(0);
+
+    Livewire::test('pages::subscribers.form-page', ['subscriber' => $subscriber->fresh()])->set('status', 'subscribed')->call('save')->assertHasNoErrors();
+
+    expect($subscriber->activeMailingLists()->count())->toBe(2);
 });

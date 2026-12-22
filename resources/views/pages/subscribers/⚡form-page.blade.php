@@ -176,6 +176,7 @@ new class extends Component
         $isNewSubscriber = is_null($this->subscriber);
 
         $subscriber = $this->subscriber ?? new Subscriber;
+        $wasUnsubscribed = $subscriber->exists && $subscriber->status === SubscriberStatus::Unsubscribed;
         $subscriber->fill([
             'email' => $this->email,
             'last_name' => $this->lastName === '' ? null : $this->lastName,
@@ -184,6 +185,11 @@ new class extends Component
             'attributes' => $this->attributesToStore($subscriber->attributes ?? []),
         ]);
         $subscriber->save();
+
+        // Subscribed again by the user: every list the subscriber had unsubscribed from sends them mail again.
+        if ($wasUnsubscribed && in_array($subscriber->status, [SubscriberStatus::Subscribed, SubscriberStatus::Unconfirmed], true)) {
+            $subscriber->resumeMemberships();
+        }
 
         Toast::success($isNewSubscriber ? __('subscribers.messages.created') : __('subscribers.messages.updated'));
 

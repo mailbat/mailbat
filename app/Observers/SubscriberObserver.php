@@ -7,6 +7,7 @@ use App\Enums\SubscriberStatus;
 use App\Enums\WebhookEvent;
 use App\Http\Resources\V1\SubscriberResource;
 use App\Models\BounceEvent;
+use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
 
 /**
@@ -34,12 +35,20 @@ class SubscriberObserver
 
     /**
      * Handle the Subscriber "updated" event: the webhooks hear when the status changes to subscribed, unsubscribed or
-     * bounced.
+     * bounced. Unsubscribing marks every membership unsubscribed too, however it happened (a link, a complaint, a user
+     * of the application), so signing up for one list later does not bring back the others.
      */
     public function updated(Subscriber $subscriber): void
     {
         if (! $subscriber->wasChanged('status')) {
             return;
+        }
+
+        if ($subscriber->status === SubscriberStatus::Unsubscribed) {
+            MailingListSubscription::query()
+                ->where('subscriber_id', $subscriber->getKey())
+                ->whereNull('unsubscribed_at')
+                ->update(['unsubscribed_at' => now()]);
         }
 
         $event = match ($subscriber->status) {

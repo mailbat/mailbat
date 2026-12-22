@@ -3,6 +3,7 @@
 use App\Enums\SubscriberStatus;
 use App\Mail\SubscriptionConfirmationMail;
 use App\Models\MailingList;
+use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
 use App\Models\SubscriptionForm;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -229,4 +230,102 @@ test('a subscribed address signing up on a double opt-in form gets the confirmat
     ]);
     Mail::assertQueued(SubscriptionConfirmationMail::class, fn (SubscriptionConfirmationMail $mail): bool => $mail->hasTo('anna@example.com')
         && $mail->mailingList->is($mailingList));
+});
+
+test('an address still waiting for confirmation gets the confirmation mail again when it signs up again', function () {
+    $form = SubscriptionForm::factory()->for(MailingList::factory()->doubleOptIn())->create();
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com']);
+    $this->travel(MailingListSubscription::CONFIRMATION_MAIL_INTERVAL_MINUTES)->minutes();
+
+    $response = $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com']);
+
+    Mail::assertQueued(SubscriptionConfirmationMail::class, 2);
+    expect(Subscriber::sole()->status)->toBe(SubscriberStatus::Unconfirmed);
+    $this->followRedirects($response)->assertOk()->assertSee(__('subscription_forms.public.success_double_opt_in'));
+});
+
+test('the confirmation mail is not sent again sooner than the interval', function () {
+    $form = SubscriptionForm::factory()->for(MailingList::factory()->doubleOptIn())->create();
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com']);
+    $this->travel(MailingListSubscription::CONFIRMATION_MAIL_INTERVAL_MINUTES - 1)->minutes();
+
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com'])->assertRedirect();
+
+    Mail::assertQueued(SubscriptionConfirmationMail::class, 1);
+});
+
+test('a confirmed membership gets no confirmation mail when the address signs up again', function () {
+    $mailingList = MailingList::factory()->doubleOptIn()->create();
+    $form = SubscriptionForm::factory()->for($mailingList)->create();
+    $subscriber = Subscriber::factory()->create(['email' => 'anna@example.com']);
+    $mailingList->subscribers()->attach($subscriber, ['confirmed_at' => now()]);
+
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com'])->assertRedirect();
+
+    Mail::assertNothingQueued();
+});
+
+test('an address that unsubscribed signs up again on the form of the same list', function () {
+    $mailingList = MailingList::factory()->create();
+    $form = SubscriptionForm::factory()->for($mailingList)->create(['name' => 'Footer form']);
+    $subscriber = Subscriber::factory()->create(['email' => 'anna@example.com']);
+    $mailingList->subscribers()->attach($subscriber);
+    $subscriber->unsubscribe();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.5'])
+        ->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com'])
+        ->assertRedirect();
+
+    expect($subscriber->fresh()->status)->toBe(SubscriberStatus::Subscribed);
+    $this->assertDatabaseHas('mailing_list_subscriber', [
+        'mailing_list_id' => $mailingList->id,
+        'subscriber_id' => $subscriber->id,
+        'source' => 'form',
+        'source_name' => 'Footer form',
+        'ip_address' => '203.0.113.5',
+        'unsubscribed_at' => null,
+    ]);
+});
+
+test('an address that unsubscribed from a double opt-in list has to confirm it again when it signs up again', function () {
+    $mailingList = MailingList::factory()->doubleOptIn()->create();
+    $form = SubscriptionForm::factory()->for($mailingList)->create();
+    $subscriber = Subscriber::factory()->create(['email' => 'anna@example.com']);
+    $mailingList->subscribers()->attach($subscriber, ['confirmed_at' => now()]);
+    $subscriber->unsubscribe();
+
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com'])->assertRedirect();
+
+    expect($subscriber->fresh()->status)->toBe(SubscriberStatus::Unconfirmed);
+    $this->assertDatabaseHas('mailing_list_subscriber', [
+        'subscriber_id' => $subscriber->id,
+        'requires_confirmation' => true,
+        'confirmed_at' => null,
+        'unsubscribed_at' => null,
+    ]);
+    Mail::assertQueued(SubscriptionConfirmationMail::class, fn (SubscriptionConfirmationMail $mail): bool => $mail->hasTo('anna@example.com'));
+});
+
+test('signing up again brings back only the list of the form', function () {
+    [$formList, $otherList] = MailingList::factory()->count(2)->create();
+    $form = SubscriptionForm::factory()->for($formList)->create();
+    $subscriber = Subscriber::factory()->create(['email' => 'anna@example.com']);
+    $subscriber->mailingLists()->attach([$formList->id, $otherList->id]);
+    $subscriber->unsubscribe();
+
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com'])->assertRedirect();
+
+    expect($subscriber->activeMailingLists()->pluck('mailing_lists.id')->all())->toBe([$formList->id]);
+});
+
+test('a bounced address on the list stays bounced when it signs up again', function () {
+    $mailingList = MailingList::factory()->create();
+    $form = SubscriptionForm::factory()->for($mailingList)->create();
+    $subscriber = Subscriber::factory()->bounced()->create(['email' => 'anna@example.com']);
+    $mailingList->subscribers()->attach($subscriber);
+
+    $this->post(route('subscription-forms.store', $form), ['email' => 'anna@example.com'])->assertRedirect();
+
+    expect($subscriber->fresh()->status)->toBe(SubscriberStatus::Bounced);
+    Mail::assertNothingQueued();
 });

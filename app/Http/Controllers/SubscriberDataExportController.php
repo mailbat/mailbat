@@ -43,6 +43,7 @@ class SubscriberDataExportController extends Controller
                 'ip_address' => $mailingList->pivot->ip_address,
                 'confirmed_at' => $mailingList->pivot->confirmed_at?->toIso8601String(),
                 'confirmed_ip_address' => $mailingList->pivot->confirmed_ip_address,
+                'unsubscribed_at' => $mailingList->pivot->unsubscribed_at?->toIso8601String(),
             ])->values()->all(),
             'campaigns' => $subscriber->campaignRecipients->map(fn ($recipient): array => [
                 'name' => $recipient->campaign->name,

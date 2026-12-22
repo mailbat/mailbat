@@ -8,6 +8,7 @@ use App\Mail\SubscriptionConfirmationMail;
 use App\Models\ApiToken;
 use App\Models\CustomField;
 use App\Models\MailingList;
+use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
@@ -230,4 +231,17 @@ test('a subscribed address put on a double opt-in list through the API gets the 
         'confirmed_at' => null,
     ]);
     Mail::assertQueued(SubscriptionConfirmationMail::class, fn (SubscriptionConfirmationMail $mail): bool => $mail->hasTo('anna@example.com'));
+});
+
+test('putting an address that still waits for confirmation on its list again resends the confirmation email', function () {
+    Mail::fake();
+    $list = MailingList::factory()->doubleOptIn()->create();
+    $subscriber = Subscriber::factory()->create();
+    $token = apiToken();
+    $this->withToken($token)->putJson(route('api.v1.subscribers.lists.add', [$subscriber, $list]))->assertOk();
+    $this->travel(MailingListSubscription::CONFIRMATION_MAIL_INTERVAL_MINUTES)->minutes();
+
+    $this->withToken($token)->putJson(route('api.v1.subscribers.lists.add', [$subscriber, $list]))->assertOk();
+
+    Mail::assertQueued(SubscriptionConfirmationMail::class, 2);
 });

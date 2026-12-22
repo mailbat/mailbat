@@ -8,9 +8,7 @@ use App\Enums\SubscriberStatus;
 use App\Enums\WebhookEvent;
 use App\Http\Resources\V1\MailingListResource;
 use App\Http\Resources\V1\SubscriberResource;
-use App\Mail\SubscriptionConfirmationMail;
 use App\Models\MailingListSubscription;
-use Illuminate\Support\Facades\Mail;
 
 class MailingListSubscriptionObserver
 {
@@ -59,13 +57,8 @@ class MailingListSubscriptionObserver
     {
         $this->announce(WebhookEvent::ListMemberAdded, $subscription);
 
-        $mailingList = $subscription->mailingList;
-        $subscriber = $subscription->subscriber;
-
-        if (! $subscription->requires_confirmation || is_null($mailingList) || ! in_array($subscriber?->status, [SubscriberStatus::Unconfirmed, SubscriberStatus::Subscribed], true)) {
-            return;
+        if ($subscription->awaitsConfirmation()) {
+            $subscription->sendConfirmationMail();
         }
-
-        Mail::to($subscriber->email)->queue(new SubscriptionConfirmationMail($subscriber, $mailingList));
     }
 }

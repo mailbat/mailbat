@@ -9,6 +9,7 @@ use App\Http\Resources\V1\SubscriberResource;
 use App\Models\ApiToken;
 use App\Models\CustomField;
 use App\Models\MailingList;
+use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -155,8 +156,19 @@ class SubscriberController extends Controller
     private function attachTo(Subscriber $subscriber, iterable $lists, ApiToken $token, Request $request): void
     {
         foreach ($lists as $list) {
-            if (! $subscriber->mailingLists()->whereKey($list->getKey())->exists()) {
+            $membership = MailingListSubscription::query()->where('mailing_list_id', $list->getKey())->where('subscriber_id', $subscriber->getKey())->first();
+
+            if (is_null($membership)) {
                 $subscriber->mailingLists()->attach($list, ConsentSource::Api->membership($token->name, $request->ip()));
+
+                continue;
+            }
+
+            // Already on the list, but still waiting to confirm it: the confirmation email goes out again (rate limited).
+            $membership->setRelation('subscriber', $subscriber)->setRelation('mailingList', $list);
+
+            if ($membership->awaitsConfirmation()) {
+                $membership->resendConfirmationMail();
             }
         }
     }
