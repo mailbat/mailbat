@@ -25,6 +25,15 @@ return [
     'archived' => 'Archivált',
     'create' => 'Új lista',
     'edit' => 'Szerkesztés',
+    'delete' => [
+        'button' => 'Törlés',
+        'heading' => 'Törlöd a listát?',
+        'message' => 'A(z) „:name” lista törlődik, a rajta lévő :count feliratkozó tagsága és hozzájárulási naplója is. Maguk a feliratkozók megmaradnak. A törlés nem vonható vissza; ha csak félre akarod tenni, archiváld a listát.',
+        'forms_warning' => 'A listához tartozó feliratkozási űrlap is törlődik, a beágyazott kódja pedig nem fog működni.|A listához tartozó :count feliratkozási űrlap is törlődik, a beágyazott kódjuk pedig nem fog működni.',
+        'confirm' => 'Törlés',
+        'deleted' => 'A(z) „:name” listát törölted.',
+        'in_use' => 'A listát egy kampány használja vagy egy import még feldolgozza, ezért nem törölhető. Archiváld inkább.',
+    ],
     'back' => 'Vissza a listákhoz',
     'form' => [
         'create_title' => 'Új lista',

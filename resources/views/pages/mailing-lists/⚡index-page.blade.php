@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\Permission;
 use App\Models\MailingList;
+use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Head\Facades\Head;
@@ -34,6 +36,11 @@ new class extends Component
 
     #[Url(except: 'asc')]
     public string $sortDirection = 'asc';
+
+    /**
+     * The uuid of the list the delete confirmation is open for.
+     */
+    public ?string $listToDelete = null;
 
     public function mount(): void
     {
@@ -69,6 +76,66 @@ new class extends Component
         }
 
         $this->resetPage();
+    }
+
+    /**
+     * The list the delete confirmation is open for, with the number of its subscription forms.
+     */
+    #[Computed]
+    public function deleteCandidate(): ?MailingList
+    {
+        return $this->listToDelete
+            ? MailingList::query()->withCount(['subscribers', 'subscriptionForms'])->where('uuid', $this->listToDelete)->first()
+            : null;
+    }
+
+    /**
+     * Open the delete confirmation, unless a campaign or a running import still uses the list.
+     */
+    public function confirmDelete(string $uuid): void
+    {
+        $this->authorize(Permission::ListsDelete->value);
+
+        $mailingList = MailingList::query()->where('uuid', $uuid)->firstOrFail();
+
+        if (! $mailingList->canBeDeleted()) {
+            Flux::toast(variant: 'danger', text: __('mailing_lists.delete.in_use'));
+
+            return;
+        }
+
+        $this->listToDelete = $mailingList->uuid;
+        unset($this->deleteCandidate);
+
+        $this->dispatch('open-modal', name: 'delete-list');
+    }
+
+    /**
+     * Delete the list with its memberships and subscription forms. The subscribers stay.
+     */
+    public function delete(): void
+    {
+        $this->authorize(Permission::ListsDelete->value);
+
+        $mailingList = MailingList::query()->where('uuid', $this->listToDelete)->firstOrFail();
+        $this->listToDelete = null;
+
+        // Checked again: a campaign may have been sent to the list since the confirmation opened.
+        if (! $mailingList->canBeDeleted()) {
+            Flux::toast(variant: 'danger', text: __('mailing_lists.delete.in_use'));
+
+            return;
+        }
+
+        $mailingList->delete();
+        unset($this->mailingLists, $this->listCounts, $this->deleteCandidate);
+
+        // Deleting the only list of the last page would leave an empty page behind.
+        if ($this->mailingLists->isEmpty() && $this->getPage() > 1) {
+            $this->previousPage();
+        }
+
+        Flux::toast(variant: 'success', text: __('mailing_lists.delete.deleted', ['name' => $mailingList->name]));
     }
 
     /**
@@ -201,6 +268,19 @@ new class extends Component
                                     {{ __('mailing_lists.edit') }}
                                 </x-button>
                             @endcan
+
+                            @can(\App\Enums\Permission::ListsDelete->value)
+                                <x-button
+                                    size="sm"
+                                    variant="ghost"
+                                    icon="trash"
+                                    class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!"
+                                    wire:click="confirmDelete('{{ $mailingList->uuid }}')"
+                                    :aria-label="__('mailing_lists.delete.button')"
+                                    :title="__('mailing_lists.delete.button')"
+                                    data-test="delete-list"
+                                />
+                            @endcan
                         </div>
                     </x-table.cell>
                 </x-table.row>
@@ -211,4 +291,21 @@ new class extends Component
             @endforelse
         </x-table.rows>
     </x-table>
+
+    @can(\App\Enums\Permission::ListsDelete->value)
+        <x-modal.confirm
+            name="delete-list"
+            action="delete"
+            :heading="__('mailing_lists.delete.heading')"
+            :confirm-label="__('mailing_lists.delete.confirm')"
+        >
+            @if ($candidate = $this->deleteCandidate)
+                {{ __('mailing_lists.delete.message', ['name' => $candidate->name, 'count' => number_format($candidate->subscribers_count, 0, ',', ' ')]) }}
+
+                @if ($candidate->subscription_forms_count > 0)
+                    <span class="mt-2 block font-medium text-red-600 dark:text-red-400">{{ trans_choice('mailing_lists.delete.forms_warning', $candidate->subscription_forms_count, ['count' => $candidate->subscription_forms_count]) }}</span>
+                @endif
+            @endif
+        </x-modal.confirm>
+    @endcan
 </div>

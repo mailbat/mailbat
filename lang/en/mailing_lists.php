@@ -25,6 +25,15 @@ return [
     'archived' => 'Archived',
     'create' => 'New list',
     'edit' => 'Edit',
+    'delete' => [
+        'button' => 'Delete',
+        'heading' => 'Delete the list?',
+        'message' => 'The ":name" list is deleted, along with the memberships and consent logs of the :count subscribers on it. The subscribers themselves stay. This cannot be undone; to just put it aside, archive the list.',
+        'forms_warning' => 'The subscription form of the list is deleted too, and its embed code will stop working.|The :count subscription forms of the list are deleted too, and their embed codes will stop working.',
+        'confirm' => 'Delete',
+        'deleted' => 'You deleted the ":name" list.',
+        'in_use' => 'A campaign uses the list or an import is still processing it, so it cannot be deleted. Archive it instead.',
+    ],
     'back' => 'Back to lists',
     'form' => [
         'create_title' => 'New list',

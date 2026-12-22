@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SubscriberImportStatus;
 use Database\Factories\MailingListFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -93,5 +94,18 @@ class MailingList extends Model
     public function subscriptionForms(): HasMany
     {
         return $this->hasMany(SubscriptionForm::class);
+    }
+
+    /**
+     * Whether the list can be deleted: not while a campaign is sent to it (the campaign and its statistics would lose
+     * their audience) or an import that is not finished yet is about to put subscribers on it. Archive it instead.
+     */
+    public function canBeDeleted(): bool
+    {
+        return $this->campaigns()->doesntExist()
+            && SubscriberImport::query()
+                ->whereIn('status', [SubscriberImportStatus::Queued, SubscriberImportStatus::Processing])
+                ->whereJsonContains('mailing_list_ids', $this->id)
+                ->doesntExist();
     }
 }
