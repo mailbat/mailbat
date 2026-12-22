@@ -89,7 +89,7 @@ class CampaignMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: ($this->isTest ? __('campaigns.test_mail.subject_prefix').' ' : '').$this->mergeTags()->inText($this->campaignEmail->subject),
+            subject: ($this->isTest ? __('campaigns.test_mail.subject_prefix').' ' : '').$this->mergeTags()->inText($this->campaignEmail->subjectFor($this->recipient)),
         );
     }
 

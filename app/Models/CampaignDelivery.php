@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
  * @property int $campaign_recipient_id
  * @property int|null $campaign_email_id
  * @property string $subject
+ * @property int|null $subject_variant The variant of the subject's A/B test it was sent with (0 = A); null outside a test.
  * @property CampaignDeliveryStatus $status
  * @property string|null $error
  * @property Carbon $sent_at
@@ -36,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read CampaignEmail|null $email
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['campaign_id', 'campaign_email_id', 'subject', 'status', 'error', 'sent_at', 'opened_at', 'open_count', 'clicked_at', 'click_count'])]
+#[Fillable(['campaign_id', 'campaign_email_id', 'subject', 'subject_variant', 'status', 'error', 'sent_at', 'opened_at', 'open_count', 'clicked_at', 'click_count'])]
 class CampaignDelivery extends Model
 {
     /** @use HasFactory<CampaignDeliveryFactory> */
@@ -51,6 +52,7 @@ class CampaignDelivery extends Model
             'status' => CampaignDeliveryStatus::class,
             'sent_at' => 'datetime',
             'opened_at' => 'datetime',
+            'subject_variant' => 'integer',
             'open_count' => 'integer',
             'clicked_at' => 'datetime',
             'click_count' => 'integer',

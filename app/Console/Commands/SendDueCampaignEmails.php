@@ -46,6 +46,9 @@ class SendDueCampaignEmails extends Command
         foreach ($campaigns as $campaign) {
             $enrolledCount += $campaign->enrollNewSubscribers();
 
+            // The winner of a subject test whose time is over goes to those who waited for it.
+            $campaign->chooseDueSubjectWinner();
+
             // A broadcast email whose time has come is handed to everyone; queueDueEmails() sends it.
             $campaign->releaseDueBroadcastEmail();
         }

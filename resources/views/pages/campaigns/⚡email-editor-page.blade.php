@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\CampaignType;
 use App\Enums\EmailBlockType;
 use App\Enums\EmailFormat;
 use App\Enums\Permission;
+use App\Enums\SubjectTestMetric;
 use App\Livewire\Toast;
 use App\Mail\CampaignMail;
 use App\Mail\EmailContent;
@@ -38,6 +40,24 @@ new class extends Component
     public CampaignEmail $email;
 
     public string $subject = '';
+
+    /**
+     * The subjects tested against the subject in an A/B test (variants B, C…); none: no test.
+     *
+     * @var list<string>
+     */
+    public array $alternativeSubjects = [];
+
+    /**
+     * Whether a broadcast's test goes to a share of the recipients first, and the rest get the winner.
+     */
+    public bool $picksSubjectWinner = false;
+
+    public int|string $subjectTestPercentage = 20;
+
+    public int|string $subjectTestHours = 4;
+
+    public string $subjectTestMetric = SubjectTestMetric::Opens->value;
 
     public string $format = EmailFormat::Markdown->value;
 
@@ -138,6 +158,13 @@ new class extends Component
     public function isDirty(): bool
     {
         return $this->subject !== $this->email->subject
+            || $this->alternativeSubjects !== array_values($this->email->alternative_subjects ?? [])
+            || $this->picksSubjectWinner !== ! is_null($this->email->subject_test_percentage)
+            || ($this->picksSubjectWinner && (
+                (int) $this->subjectTestPercentage !== $this->email->subject_test_percentage
+                || (int) $this->subjectTestHours !== $this->email->subject_test_hours
+                || $this->subjectTestMetric !== $this->email->subject_test_metric?->value
+            ))
             || $this->format !== $this->email->format->value
             || $this->body !== $this->email->body
             || $this->blocks !== $this->storedBlocks();
@@ -233,7 +260,7 @@ new class extends Component
     #[Computed]
     public function unknownMergeTags(): array
     {
-        $usedKeys = MergeTags::keysIn($this->subject.' '.$this->body.' '.json_encode($this->blocks, JSON_UNESCAPED_UNICODE));
+        $usedKeys = MergeTags::keysIn($this->subject.' '.implode(' ', $this->alternativeSubjects).' '.$this->body.' '.json_encode($this->blocks, JSON_UNESCAPED_UNICODE));
 
         return array_values(array_diff($usedKeys, MergeTags::BUILT_IN_TAGS, $this->attributeKeys));
     }
@@ -310,6 +337,54 @@ new class extends Component
 
         $this->dispatch('close-modal', name: 'test-mail');
         Toast::success(trans_choice('campaigns.test_mail.sent', count($recipients), ['addresses' => implode(', ', $recipients)]));
+    }
+
+    /**
+     * Whether the winner of a subject test can be picked: only a broadcast sends the email to everyone at once.
+     */
+    #[Computed]
+    public function canPickSubjectWinner(): bool
+    {
+        return $this->campaign->type === CampaignType::Broadcast;
+    }
+
+    /**
+     * The metrics the winner can be picked by: the opens only while they are tracked.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function subjectTestMetricOptions(): array
+    {
+        $metrics = $this->campaign->tracksOpensNow() ? SubjectTestMetric::cases() : [SubjectTestMetric::Clicks];
+
+        return collect($metrics)->mapWithKeys(fn (SubjectTestMetric $metric): array => [$metric->value => $metric->label()])->all();
+    }
+
+    /**
+     * Add an empty subject to test against the others.
+     */
+    public function addAlternativeSubject(): void
+    {
+        if (! $this->isEditable || count($this->alternativeSubjects) >= CampaignEmail::MAX_SUBJECT_VARIANTS - 1) {
+            return;
+        }
+
+        $this->alternativeSubjects[] = '';
+
+        if (! array_key_exists($this->subjectTestMetric, $this->subjectTestMetricOptions)) {
+            $this->subjectTestMetric = array_key_first($this->subjectTestMetricOptions);
+        }
+    }
+
+    public function removeAlternativeSubject(int $index): void
+    {
+        if (! $this->isEditable || ! array_key_exists($index, $this->alternativeSubjects)) {
+            return;
+        }
+
+        array_splice($this->alternativeSubjects, $index, 1);
+        $this->resetValidation();
     }
 
     public function setFormat(string $format): void
@@ -531,10 +606,32 @@ new class extends Component
             }
         }
 
+        $this->alternativeSubjects = array_values(array_map(fn (mixed $subject): string => trim((string) $subject), $this->alternativeSubjects));
+        $picksSubjectWinner = $this->picksSubjectWinner && $this->alternativeSubjects !== [] && $this->canPickSubjectWinner;
+
+        if ($this->alternativeSubjects !== []) {
+            $rules['alternativeSubjects'] = ['array', 'max:'.(CampaignEmail::MAX_SUBJECT_VARIANTS - 1)];
+            $rules['alternativeSubjects.*'] = ['required', 'string', 'max:255', 'distinct:ignore_case', 'different:subject'];
+            $attributes['alternativeSubjects.*'] = __('campaigns.subject_test.variant_subject');
+        }
+
+        if ($picksSubjectWinner) {
+            $rules['subjectTestPercentage'] = ['required', 'integer', 'min:'.CampaignEmail::MIN_SUBJECT_TEST_PERCENTAGE, 'max:'.CampaignEmail::MAX_SUBJECT_TEST_PERCENTAGE];
+            $rules['subjectTestHours'] = ['required', 'integer', 'min:1', 'max:'.CampaignEmail::MAX_SUBJECT_TEST_HOURS];
+            $rules['subjectTestMetric'] = ['required', Rule::in(array_keys($this->subjectTestMetricOptions))];
+            $attributes['subjectTestPercentage'] = __('campaigns.subject_test.percentage');
+            $attributes['subjectTestHours'] = __('campaigns.subject_test.hours');
+            $attributes['subjectTestMetric'] = __('campaigns.subject_test.metric');
+        }
+
         $this->validate($rules, attributes: $attributes);
 
         $this->email->update([
             'subject' => $this->subject,
+            'alternative_subjects' => $this->alternativeSubjects === [] ? null : $this->alternativeSubjects,
+            'subject_test_percentage' => $picksSubjectWinner ? (int) $this->subjectTestPercentage : null,
+            'subject_test_hours' => $picksSubjectWinner ? (int) $this->subjectTestHours : null,
+            'subject_test_metric' => $picksSubjectWinner ? SubjectTestMetric::from($this->subjectTestMetric) : null,
             'format' => $format,
             'body' => $this->body,
             'blocks' => $this->blocks === [] ? null : $this->normalizedBlocks(),
@@ -548,6 +645,11 @@ new class extends Component
     private function fillFromEmail(): void
     {
         $this->subject = $this->email->subject;
+        $this->alternativeSubjects = array_values($this->email->alternative_subjects ?? []);
+        $this->picksSubjectWinner = ! is_null($this->email->subject_test_percentage);
+        $this->subjectTestPercentage = $this->email->subject_test_percentage ?? 20;
+        $this->subjectTestHours = $this->email->subject_test_hours ?? 4;
+        $this->subjectTestMetric = $this->email->subject_test_metric?->value ?? array_key_first($this->subjectTestMetricOptions);
         $this->format = $this->email->format->value;
         $this->body = $this->email->body;
         $this->blocks = $this->storedBlocks();
@@ -598,6 +700,7 @@ new class extends Component
         $draft = $this->email->replicate();
         $draft->id = $this->email->id;
         $draft->subject = $this->subject;
+        $draft->alternative_subjects = $this->alternativeSubjects;
         $draft->format = EmailFormat::tryFrom($this->format) ?? EmailFormat::Markdown;
         $draft->body = $this->body;
         $draft->blocks = $this->blocks;
@@ -694,6 +797,94 @@ new class extends Component
                         @error('subject')
                             <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                         @enderror
+                    </div>
+
+                    {{-- A/B test of the subject --}}
+                    <div class="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800" data-test="subject-test">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.subject_test.heading') }}</p>
+                                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.subject_test.description') }}</p>
+                            </div>
+                            @if ($editable && count($alternativeSubjects) < \App\Models\CampaignEmail::MAX_SUBJECT_VARIANTS - 1)
+                                <x-button size="sm" icon="plus" wire:click="addAlternativeSubject" data-test="add-alternative-subject">
+                                    {{ __('campaigns.subject_test.add') }}
+                                </x-button>
+                            @endif
+                        </div>
+
+                        @if ($alternativeSubjects !== [])
+                            <div class="mt-4 flex flex-col gap-3">
+                                @foreach ($alternativeSubjects as $index => $alternativeSubject)
+                                    <div wire:key="alternative-subject-{{ $index }}">
+                                        <div class="flex items-center gap-2">
+                                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-accent/30 text-xs font-semibold text-accent-content">{{ \App\Models\CampaignEmail::variantLetter($index + 1) }}</span>
+                                            <input
+                                                type="text"
+                                                id="alternative-subject-{{ $index }}"
+                                                wire:model.live.debounce.500ms="alternativeSubjects.{{ $index }}"
+                                                placeholder="{{ __('campaigns.subject_test.variant_placeholder') }}"
+                                                aria-label="{{ __('campaigns.subject_test.variant_label', ['letter' => \App\Models\CampaignEmail::variantLetter($index + 1)]) }}"
+                                                @disabled(! $editable)
+                                                class="{{ $fieldClasses }}"
+                                            />
+                                            @if ($editable)
+                                                <x-button size="sm" variant="ghost" icon="trash" wire:click="removeAlternativeSubject({{ $index }})" :aria-label="__('campaigns.subject_test.remove')" />
+                                            @endif
+                                        </div>
+                                        @error('alternativeSubjects.'.$index)
+                                            <p class="mt-1 ms-9 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            <div class="mt-4 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+                                @if ($this->canPickSubjectWinner)
+                                    <x-checkbox id="picks-subject-winner" name="picksSubjectWinner" wire:model.live="picksSubjectWinner" :label="__('campaigns.subject_test.picks_winner')" :disabled="! $editable" />
+
+                                    @if ($picksSubjectWinner)
+                                        <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                                            <div>
+                                                <label for="subject-test-percentage" class="{{ $labelClasses }}">{{ __('campaigns.subject_test.percentage') }}</label>
+                                                <input type="number" id="subject-test-percentage" wire:model.live.debounce.500ms="subjectTestPercentage" min="{{ \App\Models\CampaignEmail::MIN_SUBJECT_TEST_PERCENTAGE }}" max="{{ \App\Models\CampaignEmail::MAX_SUBJECT_TEST_PERCENTAGE }}" @disabled(! $editable) class="{{ $fieldClasses }}" />
+                                                @error('subjectTestPercentage')
+                                                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                            <div>
+                                                <label for="subject-test-hours" class="{{ $labelClasses }}">{{ __('campaigns.subject_test.hours') }}</label>
+                                                <input type="number" id="subject-test-hours" wire:model.live.debounce.500ms="subjectTestHours" min="1" max="{{ \App\Models\CampaignEmail::MAX_SUBJECT_TEST_HOURS }}" @disabled(! $editable) class="{{ $fieldClasses }}" />
+                                                @error('subjectTestHours')
+                                                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                            <div>
+                                                <label for="subject-test-metric" class="{{ $labelClasses }}">{{ __('campaigns.subject_test.metric') }}</label>
+                                                <div class="relative">
+                                                    <select id="subject-test-metric" wire:model.live="subjectTestMetric" @disabled(! $editable) class="{{ $selectClasses }}">
+                                                        @foreach ($this->subjectTestMetricOptions as $metricValue => $metricLabel)
+                                                            <option value="{{ $metricValue }}">{{ $metricLabel }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                    <x-icon.chevron-down class="{{ $selectIconClasses }}" />
+                                                </div>
+                                                @error('subjectTestMetric')
+                                                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                        </div>
+                                        <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400" data-test="subject-test-summary">
+                                            {{ __('campaigns.subject_test.winner_help', ['percentage' => (int) $subjectTestPercentage, 'hours' => (int) $subjectTestHours]) }}
+                                        </p>
+                                    @else
+                                        <p class="mt-2 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.subject_test.split_help') }}</p>
+                                    @endif
+                                @else
+                                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.subject_test.drip_help') }}</p>
+                                @endif
+                            </div>
+                        @endif
                     </div>
 
                     <div>

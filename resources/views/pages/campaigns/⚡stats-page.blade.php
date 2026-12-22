@@ -5,6 +5,7 @@ use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
 use App\Models\Campaign;
 use App\Models\CampaignDelivery;
+use App\Models\CampaignEmail;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -161,6 +162,27 @@ new class extends Component
         }
 
         return $rows;
+    }
+
+    /**
+     * The emails whose subject is A/B tested, each with how its variants did.
+     *
+     * @return list<array{email: CampaignEmail, position: int, results: list<array{variant: int, letter: string, subject: string, sent: int, opened: int, clicked: int}>}>
+     */
+    #[Computed]
+    public function subjectTests(): array
+    {
+        $tests = [];
+
+        foreach ($this->campaign->emails()->get() as $index => $email) {
+            $email->setRelation('campaign', $this->campaign);
+
+            if ($email->hasSubjectTest()) {
+                $tests[] = ['email' => $email, 'position' => $index + 1, 'results' => $email->subjectTestResults()];
+            }
+        }
+
+        return $tests;
     }
 
     /**
@@ -333,6 +355,58 @@ new class extends Component
                 </table>
             </div>
         </x-card>
+
+        {{-- A/B tests of the subjects --}}
+        @foreach ($this->subjectTests as $test)
+            @php
+                $testEmail = $test['email'];
+                $metric = $testEmail->picksSubjectWinner() ? ($testEmail->subject_test_metric ?? \App\Enums\SubjectTestMetric::Opens) : null;
+                $winnerDueAt = $testEmail->awaitsSubjectWinner() ? $testEmail->subjectWinnerDueAt() : null;
+            @endphp
+            <x-card wire:key="subject-test-{{ $testEmail->id }}" icon="chart-bar" :heading="__('campaigns.subject_test.stats_heading', ['position' => $test['position']])" :description="$metric ? __('campaigns.subject_test.stats_winner_description', ['percentage' => $testEmail->subject_test_percentage, 'hours' => $testEmail->subject_test_hours, 'metric' => mb_strtolower($metric->label())]) : __('campaigns.subject_test.stats_split_description')" flush data-test="subject-test-results">
+                @if ($winnerDueAt)
+                    <x-slot:actions>
+                        <x-badge color="amber">{{ __('campaigns.subject_test.winner_due', ['date' => $winnerDueAt->translatedFormat('Y. m. d. H:i')]) }}</x-badge>
+                    </x-slot:actions>
+                @endif
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-xs text-neutral-500 dark:text-neutral-400">
+                            <tr class="border-b border-neutral-200 dark:border-neutral-800">
+                                <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.subject_test.columns.subject') }}</th>
+                                <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.sent') }}</th>
+                                <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.opened') }}</th>
+                                <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.clicked') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                            @foreach ($test['results'] as $result)
+                                <tr wire:key="subject-test-{{ $testEmail->id }}-{{ $result['variant'] }}">
+                                    <td class="px-5 py-3">
+                                        <div class="flex items-center gap-3">
+                                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-accent/30 text-xs font-semibold text-accent-content">{{ $result['letter'] }}</span>
+                                            <span class="font-medium text-neutral-900 dark:text-neutral-100">{{ $result['subject'] }}</span>
+                                            @if ($testEmail->winning_subject_variant === $result['variant'])
+                                                <x-badge color="green" data-test="subject-test-winner">{{ __('campaigns.subject_test.winner') }}</x-badge>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td class="px-5 py-3 text-end tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($result['sent'], 0, ',', ' ') }}</td>
+                                    <td class="px-5 py-3 text-end tabular-nums whitespace-nowrap">
+                                        <span class="text-neutral-900 dark:text-neutral-100">{{ number_format($result['opened'], 0, ',', ' ') }}</span>
+                                        <span class="ms-1 text-xs text-neutral-500 dark:text-neutral-400">({{ $this->percentage($result['opened'], $result['sent']) }}%)</span>
+                                    </td>
+                                    <td class="px-5 py-3 text-end tabular-nums whitespace-nowrap">
+                                        <span class="text-neutral-900 dark:text-neutral-100">{{ number_format($result['clicked'], 0, ',', ' ') }}</span>
+                                        <span class="ms-1 text-xs text-neutral-500 dark:text-neutral-400">({{ $this->percentage($result['clicked'], $result['sent']) }}%)</span>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-card>
+        @endforeach
 
         {{-- Most clicked links --}}
         <x-card icon="cursor-arrow-rays" :heading="__('campaigns.stats.links')" :description="__('campaigns.stats.links_description')" flush>

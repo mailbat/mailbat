@@ -185,6 +185,10 @@ class Campaign extends Model
                 $copy->emails()->create([
                     'position' => $email->position,
                     'subject' => $email->subject,
+                    'alternative_subjects' => $email->alternative_subjects,
+                    'subject_test_percentage' => $email->subject_test_percentage,
+                    'subject_test_hours' => $email->subject_test_hours,
+                    'subject_test_metric' => $email->subject_test_metric,
                     'body' => $email->body,
                     'format' => $email->format,
                     'blocks' => $email->blocks,
@@ -362,6 +366,7 @@ class Campaign extends Model
                     'status' => CampaignRecipientStatus::Stopped,
                     'next_campaign_email_id' => null,
                     'next_send_at' => null,
+                    'awaits_subject_winner' => false,
                     'finished_at' => now(),
                 ]);
 
@@ -448,7 +453,8 @@ class Campaign extends Model
     }
 
     /**
-     * Send the next email of the broadcast if its time has come: everyone on the lists right now gets it. An email is
+     * Send the next email of the broadcast if its time has come: everyone on the lists right now gets it (or, with a
+     * subject test that picks a winner, the test share of them; see CampaignEmail::startSubjectTest()). An email is
      * only let go once the one before it has gone out to everyone, so the emails always arrive in order.
      *
      * @return bool Whether an email was let go.
@@ -471,10 +477,45 @@ class Campaign extends Model
         DB::transaction(function () use ($email): void {
             $email->update(['dispatched_at' => now()]);
 
+            if ($email->setRelation('campaign', $this)->picksSubjectWinner()) {
+                $email->startSubjectTest();
+
+                return;
+            }
+
             $this->recipients()
                 ->where('status', CampaignRecipientStatus::Active)
                 ->update(['next_campaign_email_id' => $email->id, 'next_send_at' => now()]);
         });
+
+        return true;
+    }
+
+    /**
+     * Choose the winner of the broadcast email's subject test once its test hours are over, and send it to the
+     * recipients who waited for it.
+     *
+     * @return bool Whether a winner was chosen.
+     */
+    public function chooseDueSubjectWinner(): bool
+    {
+        if ($this->type !== CampaignType::Broadcast || $this->status !== CampaignStatus::Active) {
+            return false;
+        }
+
+        $email = $this->emails()
+            ->whereNotNull('dispatched_at')
+            ->whereNotNull('subject_test_percentage')
+            ->whereNull('winning_subject_variant')
+            ->get()
+            ->map(fn (CampaignEmail $email): CampaignEmail => $email->setRelation('campaign', $this))
+            ->first(fn (CampaignEmail $email): bool => $email->awaitsSubjectWinner() && ! $email->subjectWinnerDueAt()->isFuture());
+
+        if (is_null($email)) {
+            return false;
+        }
+
+        $email->chooseSubjectWinner();
 
         return true;
     }

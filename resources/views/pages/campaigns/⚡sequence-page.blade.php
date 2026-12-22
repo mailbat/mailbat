@@ -789,6 +789,9 @@ new class extends Component
                                         <x-icon.envelope class="size-4 shrink-0 text-neutral-400 dark:text-neutral-500" />
                                         <a href="{{ route('campaigns.emails.edit', [$campaign, $email]) }}" wire:navigate class="truncate hover:text-accent-content hover:underline" wire:sort:ignore>{{ $email->subject }}</a>
                                         <x-badge color="neutral" class="shrink-0">{{ $email->format->label() }}</x-badge>
+                                        @if ($email->hasSubjectTest())
+                                            <x-badge color="accent" class="shrink-0" :title="implode(' / ', $email->subjectVariants())" data-test="subject-test-badge">{{ __('campaigns.subject_test.badge', ['count' => count($email->subjectVariants())]) }}</x-badge>
+                                        @endif
                                     </h3>
 
                                     @if ($email->hasContent())

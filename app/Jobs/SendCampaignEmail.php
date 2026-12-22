@@ -96,7 +96,8 @@ class SendCampaignEmail implements ShouldQueue
 
         $recipient->deliveries()->firstOrCreate(['campaign_email_id' => $email->id], [
             'campaign_id' => $recipient->campaign_id,
-            'subject' => $email->subject,
+            'subject' => $email->subjectFor($recipient),
+            'subject_variant' => $email->testedSubjectVariantFor($recipient),
             'status' => $status,
             'error' => is_null($error) ? null : Str::limit($error, 1000),
             'sent_at' => now(),
