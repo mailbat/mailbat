@@ -18,6 +18,8 @@ return new class extends Migration
             $table->string('status')->default('active');
             $table->foreignId('next_campaign_email_id')->nullable()->constrained('campaign_emails')->nullOnDelete();
             $table->timestamp('next_send_at')->nullable();
+            $table->timestamp('queued_at')->nullable()->index();
+            $table->boolean('awaits_subject_winner')->default(false);
             $table->timestamp('waiting_since')->nullable();
             $table->timestamp('last_sent_at')->nullable();
             $table->timestamp('finished_at')->nullable();

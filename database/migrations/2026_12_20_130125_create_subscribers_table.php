@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('last_name')->nullable();
             $table->string('email')->unique();
             $table->string('status')->default('subscribed')->index();
+            $table->unsignedSmallInteger('soft_bounce_count')->default(0);
             $table->longText('attributes')->nullable();
             $table->timestamps();
         });

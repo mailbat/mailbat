@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('subscriber_imports', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('ip_address', 45)->nullable();
             $table->string('status')->index();
             $table->string('file_name');
             $table->string('file_path')->nullable();

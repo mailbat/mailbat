@@ -17,9 +17,14 @@ return new class extends Migration
             $table->foreignId('campaign_recipient_id')->constrained()->cascadeOnDelete();
             $table->foreignId('campaign_email_id')->nullable()->constrained()->nullOnDelete();
             $table->string('subject');
+            $table->unsignedTinyInteger('subject_variant')->nullable();
             $table->string('status');
             $table->text('error')->nullable();
             $table->timestamp('sent_at')->index();
+            $table->timestamp('opened_at')->nullable();
+            $table->unsignedInteger('open_count')->default(0);
+            $table->timestamp('clicked_at')->nullable();
+            $table->unsignedInteger('click_count')->default(0);
             $table->timestamps();
 
             $table->unique(['campaign_recipient_id', 'campaign_email_id']);
