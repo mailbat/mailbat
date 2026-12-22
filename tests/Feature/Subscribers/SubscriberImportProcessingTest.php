@@ -9,6 +9,7 @@ use App\Models\MailingList;
 use App\Models\Subscriber;
 use App\Models\SubscriberImport;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -184,3 +185,47 @@ test('a failed import keeps its error and deletes the file', function () {
         ->file_path->toBeNull();
     Storage::disk(SubscriberImport::DISK)->assertMissing('subscriber-imports/test.csv');
 });
+
+test('a big file is imported in runs, each handing over to the next one where it stopped', function () {
+    Queue::fake();
+    $emails = array_map(fn (int $number): string => "user{$number}@example.com", range(1, SubscriberImport::CHUNK_SIZE + 5));
+    $emails[SubscriberImport::CHUNK_SIZE + 2] = 'user1@example.com';
+    $subscriberImport = importOf("email\n".implode("\n", $emails)."\n", ['total_rows' => count($emails)]);
+
+    (new ImportSubscribers($subscriberImport, 0))->handle();
+
+    expect($subscriberImport->fresh())
+        ->status->toBe(SubscriberImportStatus::Processing)
+        ->processed_rows->toBe(SubscriberImport::CHUNK_SIZE)
+        ->and(Subscriber::count())->toBe(SubscriberImport::CHUNK_SIZE);
+    Queue::assertPushed(ImportSubscribers::class, fn (ImportSubscribers $job): bool => $job->subscriberImport->is($subscriberImport)
+        && $job->timeBudgetSeconds === 0.0);
+
+    (new ImportSubscribers($subscriberImport->fresh(), 0))->handle();
+
+    expect(Subscriber::count())->toBe(SubscriberImport::CHUNK_SIZE + 4);
+    expect($subscriberImport->fresh())
+        ->status->toBe(SubscriberImportStatus::Completed)
+        ->processed_rows->toBe(SubscriberImport::CHUNK_SIZE + 5)
+        ->created_count->toBe(SubscriberImport::CHUNK_SIZE + 4)
+        ->failed_count->toBe(1)
+        ->failures->toBe([['line' => SubscriberImport::CHUNK_SIZE + 4, 'email' => 'user1@example.com', 'reason' => 'duplicate_in_file']]);
+    Queue::assertPushed(ImportSubscribers::class, 1);
+});
+
+test('a finished import is not run again', function (SubscriberImportStatus $status) {
+    $subscriberImport = importOf("email\nanna@example.com\n", ['status' => $status]);
+
+    (new ImportSubscribers($subscriberImport))->handle();
+
+    expect(Subscriber::count())->toBe(0)
+        ->and($subscriberImport->fresh()->status)->toBe($status);
+})->with([
+    'completed' => [SubscriberImportStatus::Completed],
+    'failed' => [SubscriberImportStatus::Failed],
+]);
+
+test('a run of the import ends before the queue would hand it to another worker', function (string $connection) {
+    expect(ImportSubscribers::TIME_BUDGET_SECONDS)->toBeLessThan(ImportSubscribers::TIMEOUT_SECONDS)
+        ->and(ImportSubscribers::TIMEOUT_SECONDS)->toBeLessThan(config("queue.connections.{$connection}.retry_after"));
+})->with(['database', 'redis', 'beanstalkd']);

@@ -116,17 +116,25 @@ class SubscriberImport extends Model
     }
 
     /**
-     * Import every row of the file, CHUNK_SIZE rows a transaction, then delete the file.
+     * Import the rows of the file that are not imported yet, CHUNK_SIZE rows a transaction, then delete the file.
+     * Returns whether the import is finished.
+     *
+     * With a time budget it stops after the chunk that used it up, and the next call goes on where it stopped: the
+     * ImportSubscribers job imports a big file in short runs this way. Each chunk is stored in one transaction with the
+     * counts, so a run that breaks off (or a retried job) never imports a row twice.
      *
      * A row whose address is missing or invalid, or appears in an earlier row of the file, fails. A new address is
      * created waiting for confirmation when the import sends confirmation mails (it gets the mail from the double opt-in
      * lists it is put on, see MailingListSubscriptionObserver), and subscribed otherwise. An existing subscriber is
      * left as it is or updated (see ImportDuplicateStrategy). Either way the subscriber is put on the chosen lists.
      */
-    public function run(): void
+    public function run(?float $timeBudgetSeconds = null): bool
     {
-        $this->forceFill(['status' => SubscriberImportStatus::Processing, 'started_at' => now()])->save();
+        $this->forceFill(['status' => SubscriberImportStatus::Processing, 'started_at' => $this->started_at ?? now()])->save();
 
+        $deadline = is_null($timeBudgetSeconds) ? null : microtime(true) + $timeBudgetSeconds;
+        $alreadyProcessed = $this->processed_rows;
+        $rowNumber = 0;
         $chunk = [];
         $seenEmails = [];
 
@@ -136,11 +144,26 @@ class SubscriberImport extends Model
                 continue;
             }
 
+            // A row an earlier run imported: only its address is remembered, to find the repeated ones.
+            if (++$rowNumber <= $alreadyProcessed) {
+                $row = $this->detailsOf($cells);
+
+                if (is_null($this->failureReasonOf($row, $seenEmails))) {
+                    $seenEmails[$row['email']] = true;
+                }
+
+                continue;
+            }
+
             $chunk[$line] = $cells;
 
             if (count($chunk) === self::CHUNK_SIZE) {
                 $this->importChunk($chunk, $seenEmails);
                 $chunk = [];
+
+                if (! is_null($deadline) && microtime(true) >= $deadline) {
+                    return false;
+                }
             }
         }
 
@@ -150,6 +173,8 @@ class SubscriberImport extends Model
 
         $this->forceFill(['status' => SubscriberImportStatus::Completed, 'finished_at' => now()])->save();
         $this->deleteFile();
+
+        return true;
     }
 
     /**
@@ -195,12 +220,7 @@ class SubscriberImport extends Model
 
         foreach ($rows as $line => $cells) {
             $row = $this->detailsOf($cells);
-            $reason = match (true) {
-                $row['email'] === '' => 'missing_email',
-                mb_strlen($row['email']) > 255 || filter_var($row['email'], FILTER_VALIDATE_EMAIL) === false => 'invalid_email',
-                isset($seenEmails[$row['email']]) => 'duplicate_in_file',
-                default => null,
-            };
+            $reason = $this->failureReasonOf($row, $seenEmails);
 
             if (! is_null($reason)) {
                 $counts['failed_count']++;
@@ -216,7 +236,7 @@ class SubscriberImport extends Model
             $details[] = $row;
         }
 
-        DB::transaction(function () use ($details, &$counts): void {
+        DB::transaction(function () use ($rows, $details, $counts, $failures): void {
             $existingSubscribers = Subscriber::query()
                 ->whereIn('email', array_column($details, 'email'))
                 ->get()
@@ -258,16 +278,33 @@ class SubscriberImport extends Model
                     ConsentSource::Import->membership($this->file_name, $this->ip_address),
                 ));
             }
+
+            // In the same transaction as the rows, so the next run starts right after them.
+            $this->failures = $failures === [] ? null : $failures;
+            $this->processed_rows += count($rows);
+
+            foreach ($counts as $column => $count) {
+                $this->{$column} += $count;
+            }
+
+            $this->save();
         });
+    }
 
-        $this->failures = $failures === [] ? null : $failures;
-        $this->processed_rows += count($rows);
-
-        foreach ($counts as $column => $count) {
-            $this->{$column} += $count;
-        }
-
-        $this->save();
+    /**
+     * Why the row fails, or null when it can be imported.
+     *
+     * @param  array{email: string, first_name: string|null, last_name: string|null, attributes: array<string, string>}  $row
+     * @param  array<string, true>  $seenEmails  the addresses of the earlier rows
+     */
+    private function failureReasonOf(array $row, array $seenEmails): ?string
+    {
+        return match (true) {
+            $row['email'] === '' => 'missing_email',
+            mb_strlen($row['email']) > 255 || filter_var($row['email'], FILTER_VALIDATE_EMAIL) === false => 'invalid_email',
+            isset($seenEmails[$row['email']]) => 'duplicate_in_file',
+            default => null,
+        };
     }
 
     /**
