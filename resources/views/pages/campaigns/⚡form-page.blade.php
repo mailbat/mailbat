@@ -39,6 +39,11 @@ new class extends Component
      */
     public string $selectedSegment = '';
 
+    /**
+     * Whether the opening of the emails is tracked.
+     */
+    public bool $tracksOpens = true;
+
     public function mount(?Campaign $campaign = null): void
     {
         $this->campaign = $campaign?->exists ? $campaign : null;
@@ -48,6 +53,7 @@ new class extends Component
             $this->type = $this->campaign->type->value;
             $this->selectedLists = $this->campaign->mailingLists()->pluck('uuid')->all();
             $this->selectedSegment = (string) $this->campaign->segment?->uuid;
+            $this->tracksOpens = $this->campaign->tracks_opens;
         }
 
         Head::title($this->campaign ? __('campaigns.form.edit_title') : __('campaigns.form.create_title'));
@@ -112,6 +118,7 @@ new class extends Component
             'selectedLists' => ['array'],
             'selectedLists.*' => ['string', Rule::in($this->availableLists->pluck('uuid'))],
             'selectedSegment' => ['nullable', 'string', Rule::in(array_keys($this->availableSegments))],
+            'tracksOpens' => ['boolean'],
         ], attributes: [
             'name' => __('campaigns.form.name'),
             'type' => __('campaigns.form.type'),
@@ -123,7 +130,7 @@ new class extends Component
         $isNewCampaign = is_null($this->campaign);
 
         $campaign = $this->campaign ?? new Campaign;
-        $campaign->fill(['name' => $this->name]);
+        $campaign->fill(['name' => $this->name, 'tracks_opens' => $this->tracksOpens]);
 
         if ($this->canChangeType()) {
             $campaign->type = CampaignType::from($this->type);
@@ -255,6 +262,17 @@ new class extends Component
             @error('selectedSegment')
                 <p class="mt-3 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
             @enderror
+        </x-card>
+
+        <x-card icon="eye" :heading="__('campaigns.form.tracking')" :description="__('campaigns.form.tracking_description')">
+            <div class="space-y-1.5">
+                <x-checkbox id="tracks-opens" name="tracksOpens" wire:model="tracksOpens" :label="__('campaigns.form.tracks_opens')" :disabled="! \App\Models\Setting::tracksOpens()" />
+                <p class="ps-8 text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.form.tracks_opens_help') }}</p>
+
+                @unless (\App\Models\Setting::tracksOpens())
+                    <p class="ps-8 text-sm font-medium text-amber-700 dark:text-amber-400" data-test="tracking-off-globally">{{ __('campaigns.form.tracking_off_globally') }}</p>
+                @endunless
+            </div>
         </x-card>
 
         <div class="flex justify-end">

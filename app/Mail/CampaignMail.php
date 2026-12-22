@@ -101,7 +101,7 @@ class CampaignMail extends Mailable
             'contentText' => $emailContent->text(),
             'unsubscribeUrl' => $this->unsubscribeUrl(),
             'senderDetails' => SenderDetails::lines(),
-            'openTrackingUrl' => $this->isPreview() ? null : URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
+            'openTrackingUrl' => $this->isPreview() || ! $this->campaignEmail->campaign->tracksOpensNow() ? null : URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
         ];
 
         if ($this->campaignEmail->format === EmailFormat::Text) {

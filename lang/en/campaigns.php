@@ -103,6 +103,7 @@ return [
         'failed' => ':count failed',
     ],
     'stats' => [
+        'open_tracking_off' => 'Open tracking is off for this campaign (or in the system settings), so the open data is incomplete: only the opens before it was switched off are shown.',
         'meta' => [
             'title' => 'Statistics',
         ],
@@ -181,6 +182,11 @@ return [
         'subscribers_count' => ':count subscribers',
         'archived' => 'Archived',
         'save' => 'Save',
+        'tracking' => 'Tracking',
+        'tracking_description' => 'Because of privacy and Apple Mail preloading, open data is only indicative.',
+        'tracks_opens' => 'Track opens',
+        'tracks_opens_help' => 'When off, the emails of the campaign carry no tracking image. Opens of emails already sent are not recorded any more either; click tracking stays as it is.',
+        'tracking_off_globally' => 'Open tracking is switched off in the system settings, so it applies to no campaign.',
         'save_and_continue' => 'Continue to the emails',
     ],
     'timeline' => [

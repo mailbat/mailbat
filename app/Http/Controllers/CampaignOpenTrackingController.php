@@ -9,7 +9,7 @@ use Illuminate\Http\Response;
 
 /**
  * The tracking pixel of the campaign emails: an invisible image whose loading tells that the email was opened.
- * It always answers with the image, so a bad or old link never shows a broken picture in the email.
+ * Nothing is recorded while the tracking is off for the campaign or in the system settings. It always answers with the image, so a bad or old link never shows a broken picture in the email.
  */
 class CampaignOpenTrackingController extends Controller
 {
@@ -21,12 +21,17 @@ class CampaignOpenTrackingController extends Controller
     public function __invoke(Request $request, string $recipient, string $email): Response
     {
         if ($request->hasValidSignature()) {
-            CampaignDelivery::query()
+            $delivery = CampaignDelivery::query()
+                ->with('campaign')
                 ->where('campaign_recipient_id', $recipient)
                 ->where('campaign_email_id', $email)
                 ->where('status', CampaignDeliveryStatus::Sent)
-                ->first()
-                ?->recordOpen();
+                ->first();
+
+            // Emails sent before the tracking was switched off still carry the image: nothing is recorded for them.
+            if ($delivery?->campaign->tracksOpensNow()) {
+                $delivery->recordOpen();
+            }
         }
 
         return response(base64_decode(self::PIXEL), 200, [

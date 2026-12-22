@@ -103,6 +103,7 @@ return [
         'failed' => ':count sikertelen',
     ],
     'stats' => [
+        'open_tracking_off' => 'A nyitáskövetés ki van kapcsolva ennél a kampánynál (vagy a rendszerbeállításokban), ezért a nyitási adatok hiányosak: csak a kikapcsolás előtti nyitások látszanak.',
         'meta' => [
             'title' => 'Statisztika',
         ],
@@ -181,6 +182,11 @@ return [
         'subscribers_count' => ':count feliratkozó',
         'archived' => 'Archivált',
         'save' => 'Mentés',
+        'tracking' => 'Követés',
+        'tracking_description' => 'Az adatvédelem és az Apple Mail előtöltése miatt a nyitási adat csak tájékoztató jellegű.',
+        'tracks_opens' => 'Nyitások követése',
+        'tracks_opens_help' => 'Ha kikapcsolod, a kampány levelei nem tartalmaznak követőképet. A már elküldött levelek nyitásait sem rögzítjük többé, a kattintások követése változatlan.',
+        'tracking_off_globally' => 'A nyitáskövetés a rendszerbeállításokban ki van kapcsolva, ezért egyik kampányra sem érvényes.',
         'save_and_continue' => 'Tovább a levelekhez',
     ],
     'timeline' => [

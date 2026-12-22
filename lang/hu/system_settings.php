@@ -23,6 +23,10 @@ return [
             'label' => 'Küldés',
             'description' => 'A kampánylevelek küldési sebességének felső határa, hogy a levelezőszolgáltató ne tiltson le egy nagy kiküldésnél. Üresen hagyva nincs korlát. A korlát fölötti levelek nem vesznek el: a következő percekben mennek ki, a legrégebben esedékesek először.',
         ],
+        'tracking' => [
+            'label' => 'Követés',
+            'description' => 'A nyitáskövetés egy láthatatlan kép a levél alján, amelynek betöltődése jelzi a megnyitást. Az Apple Mail adatvédelmi funkciója (MPP) előre betölti ezeket a képeket, ezért a nyitási adatok torzak, és adatvédelmi szempontból is kényesek. Kikapcsolva egyik kampány levelében sincs követőkép, a kattintáskövetés pedig működik tovább.',
+        ],
         'bounces' => [
             'label' => 'Visszapattanások',
             'description' => 'A Mailgun és a SendGrid aláírja az értesítéseit; ha megadod a kulcsukat, csak az aláírt értesítéseket fogadjuk el. Nélküle a webhook-cím titkos tokenje véd.',
@@ -54,12 +58,17 @@ return [
             'per_minute' => ['label' => 'Legfeljebb ennyi levél percenként', 'help' => 'pl. 60'],
             'per_hour' => ['label' => 'Legfeljebb ennyi levél óránként', 'help' => 'A szolgáltatód óránkénti vagy napi limitje alapján, pl. 1000'],
         ],
+        'tracking' => [
+            'opens' => ['label' => 'Nyitáskövetés', 'help' => 'Kikapcsolva a nyitási statisztika üres marad, és a szegmensekben a megnyitás szerinti feltételek sem használhatók megbízhatóan.'],
+        ],
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (a nyilvános kulcs).'],
         ],
     ],
     'options' => [
+        'enabled' => 'Bekapcsolva',
+        'disabled' => 'Kikapcsolva',
         'none' => 'Nincs',
     ],
     'secret' => [

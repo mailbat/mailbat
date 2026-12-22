@@ -95,6 +95,15 @@ class Setting extends Model
     }
 
     /**
+     * Whether the opening of emails is tracked at all (a tracking image in each email). A campaign can switch it off
+     * for itself, but cannot switch it on when it is off here.
+     */
+    public static function tracksOpens(): bool
+    {
+        return self::getValue(SettingField::TrackingOpens->value, SettingField::TrackingOpens->default()) !== 'disabled';
+    }
+
+    /**
      * Store the setting. Leaving $encrypted null keeps an existing setting's encryption (new ones are not encrypted),
      * so updating a secret never stores it in plain text by accident.
      */

@@ -23,6 +23,10 @@ return [
             'label' => 'Sending',
             'description' => 'An upper limit on the sending speed of campaign emails, so that your mail provider does not block you on a large send. If left empty, there is no limit. Emails over the limit are not lost: they go out in the following minutes, the longest overdue first.',
         ],
+        'tracking' => [
+            'label' => 'Tracking',
+            'description' => 'Open tracking is an invisible image at the bottom of the email, whose loading tells that it was opened. Apple Mail Privacy Protection (MPP) preloads these images, so the open data is skewed, and it is sensitive from a privacy point of view too. When switched off, no email carries a tracking image, and click tracking keeps working.',
+        ],
         'bounces' => [
             'label' => 'Bounces',
             'description' => 'Mailgun and SendGrid sign their notifications; if you enter their key, only signed notifications are accepted. Without it, the secret token of the webhook address protects it.',
@@ -54,12 +58,17 @@ return [
             'per_minute' => ['label' => 'At most this many emails per minute', 'help' => 'e.g. 60'],
             'per_hour' => ['label' => 'At most this many emails per hour', 'help' => 'Based on your provider\'s hourly or daily limit, e.g. 1000'],
         ],
+        'tracking' => [
+            'opens' => ['label' => 'Open tracking', 'help' => 'When off, the open statistics stay empty, and segment conditions based on opening cannot be relied on.'],
+        ],
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (the public key).'],
         ],
     ],
     'options' => [
+        'enabled' => 'On',
+        'disabled' => 'Off',
         'none' => 'None',
     ],
     'secret' => [
