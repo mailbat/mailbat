@@ -223,13 +223,15 @@ new class extends Component
                     <legend class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('api_tokens.form.abilities') }}</legend>
 
                     @foreach (\App\Enums\ApiAbility::cases() as $ability)
-                        <x-checkbox
-                            id="ability-{{ $ability->name }}"
-                            name="abilities[]"
-                            value="{{ $ability->value }}"
-                            wire:model="abilities"
-                            :label="$ability->label()"
-                        />
+                        <div wire:key="ability-{{ $ability->name }}">
+                            <x-checkbox
+                                id="ability-{{ $ability->name }}"
+                                name="abilities[]"
+                                value="{{ $ability->value }}"
+                                wire:model="abilities"
+                                :label="$ability->label()"
+                            />
+                        </div>
                     @endforeach
 
                     @error('abilities')
