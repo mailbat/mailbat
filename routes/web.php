@@ -78,6 +78,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/subscribers/{subscriber:uuid}/edit', 'pages::subscribers.form-page')->name('subscribers.edit')
         ->can(Permission::SubscribersUpdate->value);
 
+    Route::livewire('/fields', 'pages::custom-fields.index-page')->name('fields.index')
+        ->can(Permission::FieldsView->value);
+    Route::livewire('/fields/create', 'pages::custom-fields.form-page')->name('fields.create')
+        ->can(Permission::FieldsCreate->value);
+    Route::livewire('/fields/{customField:uuid}/edit', 'pages::custom-fields.form-page')->name('fields.edit')
+        ->can(Permission::FieldsUpdate->value);
+
     Route::livewire('/lists', 'pages::mailing-lists.index-page')->name('lists.index')
         ->can(Permission::ListsView->value);
     Route::livewire('/lists/{mailingList:uuid}/subscribers', 'pages::mailing-lists.subscribers-page')->name('lists.subscribers')

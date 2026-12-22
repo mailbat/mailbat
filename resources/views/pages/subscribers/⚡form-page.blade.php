@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\CustomFieldType;
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
 use App\Models\BounceEvent;
+use App\Models\CustomField;
 use App\Models\MailingList;
 use App\Models\Subscriber;
 use Flux\Flux;
@@ -29,7 +31,14 @@ new class extends Component
     public string $status = 'subscribed';
 
     /**
-     * The custom attributes as editable rows. Each row has a stable id for wire:key.
+     * The values of the defined custom fields (Custom fields page) as text, by the key of the field.
+     *
+     * @var array<string, string>
+     */
+    public array $fieldValues = [];
+
+    /**
+     * The other custom attributes, which no defined field covers, as editable rows. Each row has a stable id for wire:key.
      *
      * @var list<array{id: string, key: string, value: string}>
      */
@@ -46,11 +55,36 @@ new class extends Component
             $this->status = $this->subscriber->status->value;
 
             foreach ($this->subscriber->attributes ?? [] as $key => $value) {
+                if (in_array((string) $key, $this->definedFieldKeys(), true)) {
+                    $this->fieldValues[(string) $key] = self::valueToString($value);
+
+                    continue;
+                }
+
                 $this->customAttributes[] = ['id' => Str::random(8), 'key' => (string) $key, 'value' => self::valueToString($value)];
             }
         }
 
         Head::title($this->subscriber ? __('subscribers.form.edit_title') : __('subscribers.form.create_title'));
+    }
+
+    /**
+     * The defined custom fields.
+     *
+     * @return Collection<int, CustomField>
+     */
+    #[Computed]
+    public function definedFields(): Collection
+    {
+        return CustomField::query()->orderBy('label')->get();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function definedFieldKeys(): array
+    {
+        return $this->definedFields->pluck('key')->map(fn (string $key): string => $key)->all();
     }
 
     /**
@@ -110,15 +144,27 @@ new class extends Component
             $this->customAttributes,
         );
 
+        $this->fieldValues = array_map(fn (mixed $value): string => trim((string) $value), $this->fieldValues);
+
+        $fieldRules = [];
+        $fieldNames = [];
+
+        foreach ($this->definedFields as $field) {
+            $fieldRules["fieldValues.{$field->key}"] = ['nullable', ...$field->type->valueRules()];
+            $fieldNames["fieldValues.{$field->key}"] = $field->label;
+        }
+
         $this->validate([
+            ...$fieldRules,
             'email' => ['required', 'email', 'max:255', Rule::unique('subscribers', 'email')->ignore($this->subscriber?->id)],
             'lastName' => ['nullable', 'string', 'max:255'],
             'firstName' => ['nullable', 'string', 'max:255'],
             'status' => ['required', Rule::enum(SubscriberStatus::class)],
             'customAttributes' => ['array'],
-            'customAttributes.*.key' => ['required_with:customAttributes.*.value', 'nullable', 'string', 'max:100', 'distinct:ignore_case'],
+            'customAttributes.*.key' => ['required_with:customAttributes.*.value', 'nullable', 'string', 'max:100', 'distinct:ignore_case', Rule::notIn($this->definedFieldKeys())],
             'customAttributes.*.value' => ['nullable', 'string', 'max:1000'],
         ], attributes: [
+            ...$fieldNames,
             'email' => __('subscribers.form.email'),
             'lastName' => __('subscribers.form.last_name'),
             'firstName' => __('subscribers.form.first_name'),
@@ -179,6 +225,23 @@ new class extends Component
                 && self::valueToString($originalAttributes[$row['key']]) === $row['value'];
 
             $attributes[$row['key']] = $isUnchanged ? $originalAttributes[$row['key']] : $row['value'];
+        }
+
+        foreach ($this->definedFields as $field) {
+            $value = $this->fieldValues[$field->key] ?? '';
+
+            if ($value === '') {
+                continue;
+            }
+
+            $isUnchanged = array_key_exists($field->key, $originalAttributes)
+                && self::valueToString($originalAttributes[$field->key]) === $value;
+
+            $attributes[$field->key] = match (true) {
+                $isUnchanged => $originalAttributes[$field->key],
+                $field->type === CustomFieldType::Number => $value + 0,
+                default => $value,
+            };
         }
 
         return $attributes === [] ? null : $attributes;
@@ -255,6 +318,29 @@ new class extends Component
                 </div>
             </div>
         </x-card>
+
+        @if ($this->definedFields->isNotEmpty())
+            <x-card :heading="__('custom_fields.subscriber_form.heading')" :description="__('custom_fields.subscriber_form.description')" data-test="defined-fields">
+                <div class="grid gap-5 sm:grid-cols-2">
+                    @foreach ($this->definedFields as $field)
+                        <div wire:key="field-{{ $field->uuid }}" class="space-y-2">
+                            <x-input
+                                id="field-{{ $field->uuid }}"
+                                name="fieldValues.{{ $field->key }}"
+                                wire:model="fieldValues.{{ $field->key }}"
+                                :type="$field->type->inputType()"
+                                :step="$field->type === \App\Enums\CustomFieldType::Number ? 'any' : null"
+                                :label="$field->label"
+                            />
+
+                            @error("fieldValues.{$field->key}")
+                                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endforeach
+                </div>
+            </x-card>
+        @endif
 
         <x-card :heading="__('subscribers.form.attributes')" :description="__('subscribers.form.attributes_description')">
             <x-slot:actions>

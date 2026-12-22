@@ -8,6 +8,7 @@ use App\Mail\EmailContent;
 use App\Mail\MergeTags;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
+use App\Models\CustomField;
 use App\Models\EmailImage;
 use App\Models\Subscriber;
 use Illuminate\Database\Eloquent\Collection;
@@ -216,6 +217,8 @@ new class extends Component
             });
 
         $keys = array_map('strval', array_keys($keys));
+        $keys = [...$keys, ...CustomField::query()->pluck('key')->all()];
+        $keys = array_values(array_unique($keys));
         sort($keys, SORT_NATURAL | SORT_FLAG_CASE);
 
         return array_values(array_diff($keys, MergeTags::BUILT_IN_TAGS));

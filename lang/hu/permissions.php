@@ -4,6 +4,7 @@ return [
     'groups' => [
         'subscribers' => 'Feliratkozók',
         'lists' => 'Listák',
+        'fields' => 'Egyedi mezők',
         'segments' => 'Szegmensek',
         'forms' => 'Feliratkozási űrlapok',
         'campaigns' => 'Kampányok',

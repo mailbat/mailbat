@@ -35,7 +35,6 @@
         <x-icon.chevron-down
             class="size-4 shrink-0 text-neutral-400 transition-transform duration-200 dark:text-neutral-500"
             x-bind:class="isOpen && 'rotate-180'"
-            @class(['rotate-180' => $current])
         />
     </button>
 

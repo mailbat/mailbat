@@ -28,6 +28,11 @@ enum Permission: string
     case ListsCreate = 'lists.create';
     case ListsUpdate = 'lists.update';
 
+    case FieldsView = 'fields.view';
+    case FieldsCreate = 'fields.create';
+    case FieldsUpdate = 'fields.update';
+    case FieldsDelete = 'fields.delete';
+
     case SegmentsView = 'segments.view';
     case SegmentsCreate = 'segments.create';
     case SegmentsUpdate = 'segments.update';

@@ -60,11 +60,20 @@
                         {{ __('Dashboard') }}
                     </x-sidebar.item>
 
-                    @can(\App\Enums\Permission::SubscribersView->value)
-                        <x-sidebar.item icon="user-group" :href="route('subscribers.index')" :current="request()->routeIs('subscribers.*')" wire:navigate>
-                            {{ __('Subscribers') }}
-                        </x-sidebar.item>
-                    @endcan
+                    @canany([\App\Enums\Permission::SubscribersView->value, \App\Enums\Permission::FieldsView->value])
+                        <x-sidebar.submenu icon="user-group" :heading="__('Subscribers')" :current="request()->routeIs('subscribers.*', 'fields.*')">
+                            @can(\App\Enums\Permission::SubscribersView->value)
+                                <x-sidebar.item :href="route('subscribers.index')" :current="request()->routeIs('subscribers.*')" wire:navigate>
+                                    {{ __('Subscribers') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::FieldsView->value)
+                                <x-sidebar.item :href="route('fields.index')" :current="request()->routeIs('fields.*')" wire:navigate>
+                                    {{ __('Custom fields') }}
+                                </x-sidebar.item>
+                            @endcan
+                        </x-sidebar.submenu>
+                    @endcanany
 
                     @canany([\App\Enums\Permission::ListsView->value, \App\Enums\Permission::SegmentsView->value, \App\Enums\Permission::FormsView->value])
                         <x-sidebar.submenu icon="queue-list" :heading="__('Lists')" :current="request()->routeIs('lists.*', 'segments.*', 'forms.*')">
