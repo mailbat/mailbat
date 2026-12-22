@@ -2,6 +2,9 @@
 
 namespace App\Enums;
 
+use App\Mail\MergeTags;
+use Closure;
+
 /**
  * The kinds of block the drag and drop email editor puts an email together from.
  */
@@ -56,7 +59,7 @@ enum EmailBlockType: string
     /**
      * The validation rules of the block's settings, keyed by setting.
      *
-     * @return array<string, list<string>>
+     * @return array<string, list<mixed>>
      */
     public function rules(): array
     {
@@ -66,9 +69,27 @@ enum EmailBlockType: string
             self::Heading => ['text' => ['required', 'string', 'max:255'], 'level' => ['required', 'integer', 'in:1,2'], 'align' => $align],
             self::Text => ['text' => ['required', 'string', 'max:20000'], 'align' => $align],
             self::Button => ['label' => ['required', 'string', 'max:100'], 'url' => ['required', 'url:http,https', 'max:2000'], 'align' => $align],
-            self::Image => ['src' => ['required', 'url:http,https', 'max:2000'], 'alt' => ['nullable', 'string', 'max:255'], 'url' => ['nullable', 'url:http,https', 'max:2000'], 'align' => $align],
+            self::Image => ['src' => ['required', 'string', 'max:2000', self::imageAddressRule()], 'alt' => ['nullable', 'string', 'max:255'], 'url' => ['nullable', 'url:http,https', 'max:2000'], 'align' => $align],
             self::Divider => [],
             self::Spacer => ['height' => ['required', 'integer', 'min:8', 'max:120']],
+        };
+    }
+
+    /**
+     * The address of an image: a web address, or the tag of a site logo ({{ logo }} or {{ logo_dark }}).
+     */
+    private static function imageAddressRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            $value = trim((string) $value);
+
+            if (MergeTags::isLogoTag($value)) {
+                return;
+            }
+
+            if (filter_var($value, FILTER_VALIDATE_URL) === false || ! preg_match('~^https?://~i', $value)) {
+                $fail('validation.url')->translate();
+            }
         };
     }
 }

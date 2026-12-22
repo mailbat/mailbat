@@ -15,6 +15,7 @@ use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\HtmlString;
+use Throwable;
 
 /**
  * One email of a campaign. Sent from the SendCampaignEmail job, so it is not queued itself.
@@ -24,8 +25,8 @@ use Illuminate\Support\HtmlString;
  * were opened, and their web links (except the unsubscribe link) lead through the click tracking route, which records
  * the click and redirects. A plain text email has neither.
  *
- * The content is put into the mail theme, except for an HTML email written as a whole document, which gets only the
- * unsubscribe footer. A preview (see preview()) is rendered without a recipient: it tracks nothing. A test email (see
+ * The content is put into its layout (see EmailLayout), or into the mail theme when there is none. An HTML email written
+ * as a whole document gets neither, only the unsubscribe footer, as does the layout. A preview (see preview()) is rendered without a recipient: it tracks nothing. A test email (see
  * test()) is a preview sent to a colleague, its subject marked as a test.
  */
 class CampaignMail extends Mailable
@@ -60,6 +61,27 @@ class CampaignMail extends Mailable
         $mail->usesSampleData = is_null($subscriber);
 
         return $mail;
+    }
+
+    /**
+     * The preview rendered as an HTML document for a preview frame: a plain text email is shown preformatted, and a
+     * message stands in for an email that cannot be rendered.
+     */
+    public static function previewDocument(CampaignEmail $email, ?Subscriber $subscriber = null): string
+    {
+        try {
+            $rendered = self::preview($email, $subscriber)->render();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return '<p style="font-family: sans-serif; color: #b91c1c;">'.e(__('campaigns.editor.preview_failed')).'</p>';
+        }
+
+        if ($email->format === EmailFormat::Text) {
+            return '<pre style="margin: 0; padding: 24px; white-space: pre-wrap; font: 14px/1.6 ui-monospace, Menlo, monospace; color: #18181b;">'.e($rendered).'</pre>';
+        }
+
+        return $rendered;
     }
 
     /**
@@ -113,6 +135,14 @@ class CampaignMail extends Mailable
                 text: 'mail.campaign-text',
                 with: $data,
                 htmlString: $this->trackLinks($this->withFooter($emailContent->html(), $data)),
+            );
+        }
+
+        if ($layout = $this->campaignEmail->layoutToSendIn()) {
+            return new Content(
+                text: 'mail.campaign-text',
+                with: $data,
+                htmlString: $this->trackLinks($this->withFooter($layout->wrap($emailContent->html(), $this->mergeTags()), $data)),
             );
         }
 

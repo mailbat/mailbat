@@ -100,15 +100,24 @@
                             {{ __('Campaigns') }}
                         </x-sidebar.item>
                     @endcan
-                </x-sidebar.group>
 
-                @can(\App\Enums\Permission::CampaignsView->value)
-                    <x-sidebar.group :heading="__('Content')">
-                        <x-sidebar.item icon="photo" :href="route('images.index')" :current="request()->routeIs('images.*')" wire:navigate>
-                            {{ __('Image library') }}
-                        </x-sidebar.item>
-                    </x-sidebar.group>
-                @endcan
+                    @can(\App\Enums\Permission::CampaignsView->value)
+                        <x-sidebar.submenu icon="document-text" :heading="__('Content')" :current="request()->routeIs('email-templates.*', 'reusable-blocks.*', 'email-layouts.*', 'images.*')">
+                            <x-sidebar.item :href="route('email-templates.index')" :current="request()->routeIs('email-templates.*')" wire:navigate>
+                                {{ __('Template library') }}
+                            </x-sidebar.item>
+                            <x-sidebar.item :href="route('reusable-blocks.index')" :current="request()->routeIs('reusable-blocks.*')" wire:navigate>
+                                {{ __('Reusable blocks') }}
+                            </x-sidebar.item>
+                            <x-sidebar.item :href="route('email-layouts.index')" :current="request()->routeIs('email-layouts.*')" wire:navigate>
+                                {{ __('Email layouts') }}
+                            </x-sidebar.item>
+                            <x-sidebar.item :href="route('images.index')" :current="request()->routeIs('images.*')" wire:navigate>
+                                {{ __('Image library') }}
+                            </x-sidebar.item>
+                        </x-sidebar.submenu>
+                    @endcan
+                </x-sidebar.group>
 
                 <x-sidebar.group :heading="__('Settings')">
                     @canany([\App\Enums\Permission::UsersView->value, \App\Enums\Permission::RolesView->value])

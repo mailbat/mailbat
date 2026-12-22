@@ -192,6 +192,7 @@ class Campaign extends Model
                     'body' => $email->body,
                     'format' => $email->format,
                     'blocks' => $email->blocks,
+                    'email_layout_id' => $email->email_layout_id,
                     'delay_value' => $email->delay_value,
                     'delay_unit' => $email->delay_unit,
                 ]);

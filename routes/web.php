@@ -128,6 +128,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::CampaignsView->value);
     Route::livewire('/images', 'pages::images.index-page')->name('images.index')
         ->can(Permission::CampaignsView->value);
+
+    Route::livewire('/templates', 'pages::email-templates.index-page')->name('email-templates.index')
+        ->can(Permission::CampaignsView->value);
+    Route::livewire('/templates/{emailTemplate:uuid}', 'pages::email-templates.editor-page')->name('email-templates.edit')
+        ->can(Permission::CampaignsView->value);
+    Route::livewire('/reusable-blocks', 'pages::reusable-blocks.index-page')->name('reusable-blocks.index')
+        ->can(Permission::CampaignsView->value);
+    Route::livewire('/reusable-blocks/{reusableBlock:uuid}', 'pages::reusable-blocks.editor-page')->name('reusable-blocks.edit')
+        ->can(Permission::CampaignsView->value);
+    Route::livewire('/layouts', 'pages::email-layouts.index-page')->name('email-layouts.index')
+        ->can(Permission::CampaignsView->value);
+    Route::livewire('/layouts/create', 'pages::email-layouts.form-page')->name('email-layouts.create')
+        ->can(Permission::CampaignsUpdate->value);
+    Route::livewire('/layouts/{emailLayout:uuid}', 'pages::email-layouts.form-page')->name('email-layouts.edit')
+        ->can(Permission::CampaignsView->value);
+
     Route::livewire('/campaigns/{campaign:uuid}/emails/{email}', 'pages::campaigns.email-editor-page')->name('campaigns.emails.edit')
         ->whereNumber('email')
         ->can(Permission::CampaignsView->value);

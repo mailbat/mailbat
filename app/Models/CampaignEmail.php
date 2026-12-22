@@ -41,14 +41,16 @@ use Illuminate\Support\Str;
  * @property string $body The written content (Markdown, HTML or plain text, see the format).
  * @property EmailFormat $format
  * @property list<array<string, mixed>>|null $blocks The content put together in the drag and drop editor.
+ * @property int|null $email_layout_id The layout it is sent in; null: the default layout (or the mail theme).
  * @property int $delay_value
  * @property DelayUnit $delay_unit
  * @property Carbon|null $dispatched_at When it went out to the recipients of a broadcast.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Campaign $campaign
+ * @property-read EmailLayout|null $layout
  */
-#[Fillable(['position', 'subject', 'alternative_subjects', 'subject_test_percentage', 'subject_test_hours', 'subject_test_metric', 'winning_subject_variant', 'subject_winner_chosen_at', 'body', 'format', 'blocks', 'delay_value', 'delay_unit', 'dispatched_at'])]
+#[Fillable(['position', 'subject', 'alternative_subjects', 'subject_test_percentage', 'subject_test_hours', 'subject_test_metric', 'winning_subject_variant', 'subject_winner_chosen_at', 'body', 'format', 'blocks', 'email_layout_id', 'delay_value', 'delay_unit', 'dispatched_at'])]
 class CampaignEmail extends Model
 {
     /**
@@ -110,6 +112,29 @@ class CampaignEmail extends Model
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
+    }
+
+    /**
+     * The layout the email chose.
+     *
+     * @return BelongsTo<EmailLayout, $this>
+     */
+    public function layout(): BelongsTo
+    {
+        return $this->belongsTo(EmailLayout::class, 'email_layout_id');
+    }
+
+    /**
+     * The layout the email is sent in: the one it chose, or the default one. None for a plain text email, or an HTML
+     * email written as a whole document of its own; null also means the built-in mail theme.
+     */
+    public function layoutToSendIn(): ?EmailLayout
+    {
+        if ($this->format === EmailFormat::Text || (new EmailContent($this))->isHtmlDocument()) {
+            return null;
+        }
+
+        return $this->layout ?? EmailLayout::default();
     }
 
     /**

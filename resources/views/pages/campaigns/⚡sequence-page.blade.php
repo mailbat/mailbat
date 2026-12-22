@@ -11,6 +11,8 @@ use App\Enums\Permission;
 use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
+use App\Models\EmailTemplate;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
@@ -38,6 +40,11 @@ new class extends Component
      * The format a new email is written in; its content is written in the editor after it is added.
      */
     public string $newEmailFormat = EmailFormat::Markdown->value;
+
+    /**
+     * The template of the library a new email starts from; null: it starts empty, in the chosen format.
+     */
+    public ?int $newEmailTemplateId = null;
 
     /**
      * The amount of the wait, kept as a string: an emptied number field sends "" which an int property cannot hold.
@@ -325,7 +332,7 @@ new class extends Component
         $this->resetValidation();
 
         if ($emailId === null) {
-            $this->reset('editedEmailId', 'subject', 'newEmailFormat', 'delayValue', 'delayUnit');
+            $this->reset('editedEmailId', 'subject', 'newEmailFormat', 'newEmailTemplateId', 'delayValue', 'delayUnit');
 
             // The first email usually welcomes the subscriber right away.
             if ($this->timeline === []) {
@@ -361,11 +368,13 @@ new class extends Component
         $this->validate([
             'subject' => ['required', 'string', 'max:255'],
             'newEmailFormat' => ['required', Rule::enum(EmailFormat::class)],
+            'newEmailTemplateId' => ['nullable', 'integer', Rule::exists('email_templates', 'id')],
             'delayValue' => ['required', 'integer', 'min:0', 'max:'.self::MAX_DELAY_VALUE],
             'delayUnit' => ['required', Rule::enum(DelayUnit::class)],
         ], attributes: [
             'subject' => __('campaigns.email.subject'),
             'newEmailFormat' => __('campaigns.email.format'),
+            'newEmailTemplateId' => __('content.templates.template'),
             'delayValue' => __('campaigns.email.delay_value'),
             'delayUnit' => __('campaigns.email.delay_unit'),
         ]);
@@ -377,9 +386,12 @@ new class extends Component
         ];
 
         if ($this->editedEmailId === null) {
+            $template = is_null($this->newEmailTemplateId) ? null : EmailTemplate::query()->find($this->newEmailTemplateId);
+
             $email = $this->campaign->emails()->create([
-                ...$attributes,
                 'format' => $this->newEmailFormat,
+                ...($template?->contentForEmail() ?? []),
+                ...$attributes,
                 'position' => (int) $this->campaign->emails()->max('position') + 1,
             ]);
 
@@ -395,10 +407,33 @@ new class extends Component
 
         Toast::success(__('campaigns.messages.email_updated'));
 
-        $this->reset('editedEmailId', 'subject', 'newEmailFormat', 'delayValue', 'delayUnit');
+        $this->reset('editedEmailId', 'subject', 'newEmailFormat', 'newEmailTemplateId', 'delayValue', 'delayUnit');
         $this->sequenceChanged();
 
         $this->dispatch('close-modal', name: 'campaign-email');
+    }
+
+    /**
+     * The templates of the library a new email can start from, by name.
+     *
+     * @return Collection<int, EmailTemplate>
+     */
+    #[Computed]
+    public function templates(): Collection
+    {
+        return EmailTemplate::query()->orderBy('name')->orderBy('id')->get(['id', 'name', 'subject', 'format']);
+    }
+
+    /**
+     * A template was picked for the new email: its subject is offered while none is written yet.
+     */
+    public function updatedNewEmailTemplateId(): void
+    {
+        $template = $this->templates->firstWhere('id', $this->newEmailTemplateId);
+
+        if (filled($template?->subject) && trim($this->subject) === '') {
+            $this->subject = $template->subject;
+        }
     }
 
     /**
@@ -954,7 +989,25 @@ new class extends Component
                     @enderror
                 </div>
 
-                @if ($editedEmailId === null)
+                @if ($editedEmailId === null && $this->templates->isNotEmpty())
+                    <div class="space-y-2">
+                        <x-select
+                            name="newEmailTemplateId"
+                            wire:model.live="newEmailTemplateId"
+                            :label="__('content.templates.start_from')"
+                            :placeholder="__('content.templates.start_empty')"
+                            :options="$this->templates->pluck('name', 'id')->all()"
+                            data-test="new-email-template"
+                        />
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('content.templates.start_from_help') }}</p>
+
+                        @error('newEmailTemplateId')
+                            <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                @endif
+
+                @if ($editedEmailId === null && is_null($newEmailTemplateId))
                     <div class="space-y-2">
                         <x-select
                             name="newEmailFormat"

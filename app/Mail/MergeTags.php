@@ -2,13 +2,16 @@
 
 namespace App\Mail;
 
+use App\Enums\LogoVariant;
+use App\Models\Setting;
 use App\Models\Subscriber;
 
 /**
  * The personalisation of the campaign emails: a tag such as {{ first_name }} in the subject or the content is replaced
  * with the recipient's data, and a tag with a fallback, {{ first_name|Kedves olvasó }}, with the fallback when the
  * recipient has no such data. Besides the built-in tags (BUILT_IN_TAGS) every custom attribute of the subscribers can
- * be used by its key, e.g. {{ city }}.
+ * be used by its key, e.g. {{ city }}. The {{ logo }} and {{ logo_dark }} tags are the addresses of the site's logos
+ * (see the system settings), e.g. for <img src="{{ logo }}">.
  *
  * The tags are replaced in the rendered email, so a value is always escaped for where it ends up: as HTML in the HTML
  * part, URL-encoded inside a link address (e.g. https://example.com/?email={{ email }}), and as it is in the text part
@@ -17,11 +20,18 @@ use App\Models\Subscriber;
 final class MergeTags
 {
     /**
-     * The tags every subscriber has.
+     * The tags every email has: the subscriber's data and the site's logos (SITE_TAGS).
      *
      * @var list<string>
      */
-    public const array BUILT_IN_TAGS = ['first_name', 'last_name', 'name', 'email'];
+    public const array BUILT_IN_TAGS = ['first_name', 'last_name', 'name', 'email', 'logo', 'logo_dark'];
+
+    /**
+     * The tags of the site, the same in every email.
+     *
+     * @var list<string>
+     */
+    public const array SITE_TAGS = ['logo', 'logo_dark'];
 
     /**
      * A tag: {{ key }} or {{ key|fallback }}, spaces allowed around the parts.
@@ -66,6 +76,7 @@ final class MergeTags
             'last_name' => (string) $subscriber->last_name,
             'name' => (string) $subscriber->fullName(),
             'email' => (string) $subscriber->email,
+            ...self::siteValues(),
         ]);
     }
 
@@ -80,7 +91,40 @@ final class MergeTags
             'last_name' => 'Minta',
             'name' => 'Minta Anna',
             'email' => 'anna.minta@example.com',
+            ...self::siteValues(),
         ], showsMissingTags: true);
+    }
+
+    /**
+     * The values of the site's tags: the addresses of the logos (empty when none is uploaded).
+     *
+     * @return array<string, string>
+     */
+    public static function siteValues(): array
+    {
+        $values = [];
+
+        foreach (LogoVariant::cases() as $variant) {
+            $values[$variant->mergeTagKey()] = (string) Setting::logoUrl($variant);
+        }
+
+        return $values;
+    }
+
+    /**
+     * Whether the text is nothing but the tag of a logo, e.g. "{{ logo }}" (the address of an image block may be one).
+     */
+    public static function isLogoTag(string $text): bool
+    {
+        return preg_match('/^\s*\{\{\s*(?:'.implode('|', self::SITE_TAGS).')\s*\}\}\s*$/', $text) === 1;
+    }
+
+    /**
+     * The text with the site's tags replaced (e.g. the address of an image block shown in the editor).
+     */
+    public static function withSiteValues(string $text): string
+    {
+        return (new self(self::siteValues()))->inText($text);
     }
 
     /**
@@ -117,14 +161,14 @@ final class MergeTags
     }
 
     /**
-     * Replace the tags of HTML. Inside a link address the value is URL-encoded, unless the tag is the whole address
-     * (e.g. a website kept as an attribute); everywhere else it is HTML-escaped. A fallback written into HTML may
+     * Replace the tags of HTML. Inside a link or image address the value is URL-encoded, unless the tag is the whole
+     * address (e.g. a website kept as an attribute, or {{ logo }}); everywhere else it is HTML-escaped. A fallback written into HTML may
      * carry HTML entities, which are decoded first.
      */
     public function inHtml(string $html): string
     {
         $html = (string) preg_replace_callback(
-            '~(\bhref\s*=\s*)(["\'])(.*?)\2~is',
+            '~(\b(?:href|src)\s*=\s*)(["\'])(.*?)\2~is',
             function (array $match): string {
                 $address = (string) preg_replace_callback(
                     self::ENCODED_TAG_PATTERN,

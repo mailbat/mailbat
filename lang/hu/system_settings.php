@@ -71,6 +71,32 @@ return [
         'disabled' => 'Kikapcsolva',
         'none' => 'Nincs',
     ],
+    'logo' => [
+        'heading' => 'Logó',
+        'description' => 'A levelekben használt logó. Az elrendezésekben, a sablonokban és a levelekben a {{ logo }} változóval éred el, ugyanúgy, mint pl. a {{ first_name }}-t.',
+        'variants' => [
+            'light' => [
+                'label' => 'Világos mód',
+                'description' => 'Világos háttéren jelenik meg; ez a levelek alap logója.',
+            ],
+            'dark' => [
+                'label' => 'Sötét mód',
+                'description' => 'Azokban a levelezőkben, amelyek sötét módot kérnek. Ha nincs, a világos logó látszik helyette.',
+            ],
+        ],
+        'none' => 'Nincs feltöltve',
+        'upload' => 'Feltöltés',
+        'replace' => 'Csere',
+        'remove' => 'Eltávolítás',
+        'uploading' => 'Feltöltés…',
+        'tag_help' => 'Változó:',
+        'usage_help' => 'A változó a logó címét adja, pl. <img src="{{ logo }}">, a blokkszerkesztő képblokkjában pedig a „Logó” gombbal teheted be. Formátum: :types, legfeljebb :size MB.',
+        'messages' => [
+            'uploaded' => 'Logó feltöltve.',
+            'removed' => 'Logó eltávolítva.',
+        ],
+    ],
+
     'secret' => [
         'placeholder_set' => 'Beállítva – hagyd üresen, ha nem változik',
         'placeholder_unset' => 'Nincs beállítva',

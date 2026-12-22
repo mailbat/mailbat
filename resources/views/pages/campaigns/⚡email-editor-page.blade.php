@@ -1,5 +1,6 @@
 <?php
 
+use App\Concerns\EditsEmailContent;
 use App\Enums\CampaignType;
 use App\Enums\EmailBlockType;
 use App\Enums\EmailFormat;
@@ -13,6 +14,7 @@ use App\Models\Campaign;
 use App\Models\CampaignEmail;
 use App\Models\CustomField;
 use App\Models\EmailImage;
+use App\Models\EmailTemplate;
 use App\Models\Subscriber;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Mail;
@@ -28,12 +30,8 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 new class extends Component
 {
+    use EditsEmailContent;
     use WithFileUploads;
-
-    /**
-     * The prefix of the palette items: dropping one into the canvas adds a block of its kind.
-     */
-    public const string NEW_BLOCK_PREFIX = 'new:';
 
     public Campaign $campaign;
 
@@ -59,33 +57,15 @@ new class extends Component
 
     public string $subjectTestMetric = SubjectTestMetric::Opens->value;
 
-    public string $format = EmailFormat::Markdown->value;
+    /**
+     * The name the email is saved under as a template.
+     */
+    public string $templateName = '';
 
     /**
-     * The written content (Markdown, HTML or plain text). Kept while the blocks are edited, and the other way round.
+     * The template the "load template" dialog has picked.
      */
-    public string $body = '';
-
-    /**
-     * The blocks of the drag and drop editor, each with an id of its own besides its type and settings.
-     *
-     * @var list<array<string, mixed>>
-     */
-    public array $blocks = [];
-
-    /**
-     * The images being uploaded, keyed by the id of their image block. Stored and cleared as soon as they arrive.
-     *
-     * @var array<string, TemporaryUploadedFile|null>
-     */
-    public array $imageUploads = [];
-
-    /**
-     * The id of the image block the image library is open for.
-     */
-    public ?string $pickingImageFor = null;
-
-    public string $librarySearch = '';
+    public ?int $templateToLoad = null;
 
     /**
      * The addresses the test email goes to, separated by commas; the signed-in user's address by default.
@@ -167,7 +147,8 @@ new class extends Component
             ))
             || $this->format !== $this->email->format->value
             || $this->body !== $this->email->body
-            || $this->blocks !== $this->storedBlocks();
+            || $this->emailLayoutId !== $this->email->email_layout_id
+            || $this->blocks !== $this->blocksWithIds($this->email->blocks);
     }
 
     /**
@@ -176,21 +157,7 @@ new class extends Component
     #[Computed]
     public function previewDocument(): string
     {
-        $draft = $this->draftEmail();
-
-        try {
-            $rendered = CampaignMail::preview($draft, $this->previewSubscriber)->render();
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return '<p style="font-family: sans-serif; color: #b91c1c;">'.e(__('campaigns.editor.preview_failed')).'</p>';
-        }
-
-        if ($draft->format === EmailFormat::Text) {
-            return '<pre style="margin: 0; padding: 24px; white-space: pre-wrap; font: 14px/1.6 ui-monospace, Menlo, monospace; color: #18181b;">'.e($rendered).'</pre>';
-        }
-
-        return $rendered;
+        return CampaignMail::previewDocument($this->draftEmail(), $this->previewSubscriber);
     }
 
     /**
@@ -387,185 +354,79 @@ new class extends Component
         $this->resetValidation();
     }
 
-    public function setFormat(string $format): void
+    /**
+     * The templates of the library the email can start from, by name.
+     *
+     * @return Collection<int, EmailTemplate>
+     */
+    #[Computed]
+    public function templates(): Collection
     {
-        if (! $this->isEditable || is_null($newFormat = EmailFormat::tryFrom($format))) {
+        return EmailTemplate::query()->orderBy('name')->orderBy('id')->get();
+    }
+
+    /**
+     * Put the content (and the layout) of a template of the library into the editor, in place of the current one. Its
+     * subject too, if it has one. Nothing is saved until the email is.
+     */
+    public function loadTemplate(): void
+    {
+        $template = is_null($this->templateToLoad) ? null : EmailTemplate::query()->find($this->templateToLoad);
+
+        if (! $this->isEditable || is_null($template)) {
             return;
         }
 
-        $oldFormat = EmailFormat::from($this->format);
+        $content = $template->contentForEmail();
 
-        // Start the new editor from what was written in the old one, if the new one is still empty.
-        if ($newFormat === EmailFormat::Blocks && $this->blocks === [] && in_array($oldFormat, [EmailFormat::Markdown, EmailFormat::Text], true) && trim($this->body) !== '') {
-            $this->blocks = [$this->newBlock(EmailBlockType::Text, ['text' => trim($this->body)])];
-        } elseif ($newFormat === EmailFormat::Html && trim($this->body) === '' && $oldFormat === EmailFormat::Blocks && $this->blocks !== []) {
-            $this->body = (new EmailContent($this->draftEmail()))->html();
-        }
-
-        $this->format = $newFormat->value;
+        $this->subject = $content['subject'] ?? $this->subject;
+        $this->format = $template->format->value;
+        $this->body = $template->body;
+        $this->blocks = $content['blocks'] ?? [];
+        $this->emailLayoutId = $template->email_layout_id;
+        $this->templateToLoad = null;
         $this->resetValidation();
+
+        $this->dispatch('close-modal', name: 'load-template');
+        Toast::success(__('content.templates.messages.loaded', ['name' => $template->name]));
     }
 
-    /**
-     * Add a block of the given kind, at the given zero-based place or at the end.
-     */
-    public function addBlock(string $type, ?int $position = null): void
-    {
-        $blockType = EmailBlockType::tryFrom($type);
-
-        if (! $this->isEditable || is_null($blockType)) {
-            return;
-        }
-
-        $position = is_null($position) ? count($this->blocks) : max(0, min($position, count($this->blocks)));
-
-        array_splice($this->blocks, $position, 0, [$this->newBlock($blockType)]);
-    }
-
-    /**
-     * Handle a drop in the canvas (wire:sort): a palette item adds a new block there, a block is moved there.
-     */
-    public function sortBlock(string $id, int $position): void
-    {
-        if (str_starts_with($id, self::NEW_BLOCK_PREFIX)) {
-            $this->addBlock(Str::after($id, self::NEW_BLOCK_PREFIX), $position);
-
-            return;
-        }
-
-        $index = $this->blockIndex($id);
-
-        if (! $this->isEditable || is_null($index)) {
-            return;
-        }
-
-        $block = $this->blocks[$index];
-        array_splice($this->blocks, $index, 1);
-        array_splice($this->blocks, max(0, min($position, count($this->blocks))), 0, [$block]);
-    }
-
-    /**
-     * An image arrived for an image block: it is stored on the public disk and the block shows it.
-     */
-    public function updatedImageUploads(mixed $file, string $blockId): void
+    public function openSaveTemplateDialog(): void
     {
         $this->authorize(Permission::CampaignsUpdate->value);
 
-        $index = $this->blockIndex($blockId);
+        $this->templateName = $this->subject;
+        $this->resetValidation('templateName');
 
-        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
-            unset($this->imageUploads[$blockId]);
-
-            return;
-        }
-
-        $this->validate([
-            "imageUploads.$blockId" => EmailImage::uploadRules(),
-        ], attributes: [
-            "imageUploads.$blockId" => __('campaigns.blocks.fields.image'),
-        ]);
-
-        $this->useImage($index, EmailImage::storeUpload($this->imageUploads[$blockId], auth()->user()));
-
-        unset($this->imageUploads[$blockId], $this->libraryImages);
+        $this->dispatch('open-modal', name: 'save-template');
     }
 
     /**
-     * The images of the library the picker shows, newest first.
-     *
-     * @return Collection<int, EmailImage>
+     * Save the email as it is in the editor (saved or not) as a new template of the library.
      */
-    #[Computed]
-    public function libraryImages(): Collection
+    public function saveAsTemplate(): void
     {
-        return EmailImage::query()->search($this->librarySearch)->latest()->latest('id')->limit(48)->get();
-    }
+        $this->authorize(Permission::CampaignsUpdate->value);
 
-    /**
-     * Open the image library to pick an image for an image block.
-     */
-    public function openImageLibrary(string $blockId): void
-    {
-        $index = $this->blockIndex($blockId);
+        $this->templateName = trim($this->templateName);
 
-        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
-            return;
-        }
+        [$rules, $attributes] = $this->contentRules();
 
-        $this->pickingImageFor = $blockId;
-        $this->librarySearch = '';
-        unset($this->libraryImages);
+        $this->validate(
+            ['templateName' => ['required', 'string', 'max:255'], ...$rules],
+            attributes: ['templateName' => __('content.templates.name'), ...$attributes],
+        );
 
-        $this->dispatch('open-modal', name: 'image-library');
-    }
+        $draft = $this->draftEmail();
+        $draft->blocks = $this->blocks === [] ? null : $this->normalizedBlocks();
 
-    /**
-     * Put the chosen image of the library into the block the library was opened for.
-     */
-    public function pickImage(int $imageId): void
-    {
-        $index = is_null($this->pickingImageFor) ? null : $this->blockIndex($this->pickingImageFor);
+        EmailTemplate::makeFromEmail($draft, ['name' => $this->templateName, 'user_id' => auth()->id()])->save();
 
-        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
-            return;
-        }
+        unset($this->templates);
+        $this->templateName = '';
 
-        $this->useImage($index, EmailImage::findOrFail($imageId));
-        $this->pickingImageFor = null;
-
-        $this->dispatch('close-modal', name: 'image-library');
-    }
-
-    /**
-     * Show an image of the library in a block; its name describes it until a real description is written.
-     */
-    private function useImage(int $index, EmailImage $image): void
-    {
-        $this->blocks[$index]['src'] = $image->url();
-
-        if (blank($this->blocks[$index]['alt'] ?? null)) {
-            $this->blocks[$index]['alt'] = $image->name;
-        }
-    }
-
-    /**
-     * A drop in the palette changes nothing; the render puts its items back.
-     */
-    public function dropInPalette(): void {}
-
-    /**
-     * Move a block one place up (-1) or down (1), for those who do not drag.
-     */
-    public function moveBlock(string $id, int $direction): void
-    {
-        $index = $this->blockIndex($id);
-
-        if (! is_null($index)) {
-            $this->sortBlock($id, $index + ($direction < 0 ? -1 : 1));
-        }
-    }
-
-    public function duplicateBlock(string $id): void
-    {
-        $index = $this->blockIndex($id);
-
-        if (! $this->isEditable || is_null($index)) {
-            return;
-        }
-
-        array_splice($this->blocks, $index + 1, 0, [[...$this->blocks[$index], 'id' => $this->newBlockId()]]);
-    }
-
-    public function removeBlock(string $id): void
-    {
-        $index = $this->blockIndex($id);
-
-        if (! $this->isEditable || is_null($index)) {
-            return;
-        }
-
-        array_splice($this->blocks, $index, 1);
-        $this->resetValidation();
+        $this->dispatch('close-modal', name: 'save-template');
+        Toast::success(__('content.templates.messages.saved_from_email'));
     }
 
     public function save(): void
@@ -581,30 +442,9 @@ new class extends Component
         $this->subject = trim($this->subject);
         $format = EmailFormat::tryFrom($this->format) ?? EmailFormat::Markdown;
 
-        $rules = [
-            'subject' => ['required', 'string', 'max:255'],
-            'format' => ['required', Rule::enum(EmailFormat::class)],
-        ];
-        $attributes = [
-            'subject' => __('campaigns.email.subject'),
-            'body' => __('campaigns.email.body'),
-            'blocks' => __('campaigns.editor.blocks'),
-        ];
-
-        if ($format->isWritten()) {
-            $rules['body'] = ['required', 'string', 'max:200000'];
-        } else {
-            $rules['blocks'] = ['required', 'array', 'max:100'];
-
-            foreach ($this->blocks as $index => $block) {
-                $rules["blocks.$index.type"] = ['required', Rule::enum(EmailBlockType::class)];
-
-                foreach (EmailBlockType::tryFrom((string) ($block['type'] ?? ''))?->rules() ?? [] as $setting => $settingRules) {
-                    $rules["blocks.$index.$setting"] = $settingRules;
-                    $attributes["blocks.$index.$setting"] = __('campaigns.blocks.fields.'.$setting);
-                }
-            }
-        }
+        [$rules, $attributes] = $this->contentRules();
+        $rules['subject'] = ['required', 'string', 'max:255'];
+        $attributes['subject'] = __('campaigns.email.subject');
 
         $this->alternativeSubjects = array_values(array_map(fn (mixed $subject): string => trim((string) $subject), $this->alternativeSubjects));
         $picksSubjectWinner = $this->picksSubjectWinner && $this->alternativeSubjects !== [] && $this->canPickSubjectWinner;
@@ -635,6 +475,7 @@ new class extends Component
             'format' => $format,
             'body' => $this->body,
             'blocks' => $this->blocks === [] ? null : $this->normalizedBlocks(),
+            'email_layout_id' => $this->emailLayoutId,
         ]);
 
         $this->fillFromEmail();
@@ -652,52 +493,20 @@ new class extends Component
         $this->subjectTestMetric = $this->email->subject_test_metric?->value ?? array_key_first($this->subjectTestMetricOptions);
         $this->format = $this->email->format->value;
         $this->body = $this->email->body;
-        $this->blocks = $this->storedBlocks();
+        $this->blocks = $this->blocksWithIds($this->email->blocks);
+        $this->emailLayoutId = $this->email->email_layout_id;
 
         unset($this->isDirty);
     }
 
     /**
-     * The saved blocks, each with an id for the editor.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function storedBlocks(): array
-    {
-        return array_values(array_map(
-            fn (array $block, int $index): array => ['id' => $block['id'] ?? 'b'.$index, ...$block],
-            $this->email->blocks ?? [],
-            array_keys($this->email->blocks ?? []),
-        ));
-    }
-
-    /**
-     * The blocks as validation let them through, with only their own settings, numbers as numbers and text trimmed.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function normalizedBlocks(): array
-    {
-        return array_map(function (array $block): array {
-            $type = EmailBlockType::from($block['type']);
-            $block = array_intersect_key($block, array_flip(['id', 'type', ...array_keys($type->defaults())]));
-
-            foreach (['level', 'height'] as $number) {
-                if (array_key_exists($number, $block)) {
-                    $block[$number] = (int) $block[$number];
-                }
-            }
-
-            return array_map(fn (mixed $value): mixed => is_string($value) ? trim($value) : $value, $block);
-        }, $this->blocks);
-    }
-
-    /**
      * An unsaved copy of the email with the editor's content, to render.
      */
-    private function draftEmail(): CampaignEmail
+    protected function draftEmail(): CampaignEmail
     {
         $draft = $this->email->replicate();
+        $draft->setRelation('layout', $this->draftLayout());
+        $draft->email_layout_id = $this->emailLayoutId;
         $draft->id = $this->email->id;
         $draft->subject = $this->subject;
         $draft->alternative_subjects = $this->alternativeSubjects;
@@ -708,30 +517,6 @@ new class extends Component
         return $draft;
     }
 
-    /**
-     * @param  array<string, mixed>  $settings
-     * @return array<string, mixed>
-     */
-    private function newBlock(EmailBlockType $type, array $settings = []): array
-    {
-        return ['id' => $this->newBlockId(), 'type' => $type->value, ...$type->defaults(), ...$settings];
-    }
-
-    private function newBlockId(): string
-    {
-        return 'b'.Str::lower(Str::random(10));
-    }
-
-    private function blockIndex(string $id): ?int
-    {
-        foreach ($this->blocks as $index => $block) {
-            if (($block['id'] ?? null) === $id) {
-                return $index;
-            }
-        }
-
-        return null;
-    }
 };
 ?>
 
@@ -766,6 +551,17 @@ new class extends Component
                         <span class="text-sm text-amber-600 dark:text-amber-400" data-test="unsaved-changes">{{ __('campaigns.editor.unsaved') }}</span>
                     @endif
                     @if ($this->canSendTestMail)
+                        <x-dropdown align="end">
+                            <x-slot:trigger class="justify-center border border-neutral-200 bg-transparent px-4 py-2 text-sm font-medium text-neutral-900 shadow-xs hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-800" data-test="template-menu">
+                                <x-icon.document-text class="size-5" />
+                                {{ __('content.templates.menu') }}
+                                <x-icon.chevron-down class="size-4 text-neutral-500 dark:text-neutral-400" />
+                            </x-slot:trigger>
+                            @if ($editable)
+                                <x-dropdown.item icon="arrow-down-tray" x-on:click="$dispatch('open-modal', 'load-template')">{{ __('content.templates.load') }}</x-dropdown.item>
+                            @endif
+                            <x-dropdown.item icon="document-duplicate" wire:click="openSaveTemplateDialog">{{ __('content.templates.save_as') }}</x-dropdown.item>
+                        </x-dropdown>
                         <x-button icon="paper-airplane" x-on:click="$dispatch('open-modal', 'test-mail')" data-test="open-test-mail">
                             {{ __('campaigns.test_mail.button') }}
                         </x-button>
@@ -887,256 +683,20 @@ new class extends Component
                         @endif
                     </div>
 
-                    <div>
-                        <p class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.editor.format') }}</p>
-                        <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="{{ __('campaigns.editor.format') }}">
-                            @foreach (\App\Enums\EmailFormat::cases() as $formatOption)
-                                <button
-                                    type="button"
-                                    role="radio"
-                                    aria-checked="{{ $currentFormat === $formatOption ? 'true' : 'false' }}"
-                                    wire:key="format-{{ $formatOption->value }}"
-                                    wire:click="setFormat('{{ $formatOption->value }}')"
-                                    @disabled(! $editable)
-                                    @class([
-                                        'flex-auto cursor-pointer rounded-lg border px-3 py-2 text-center text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed',
-                                        'border-accent bg-accent/10 text-accent-content' => $currentFormat === $formatOption,
-                                        'border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800' => $currentFormat !== $formatOption,
-                                    ])
-                                >
-                                    {{ $formatOption->label() }}
-                                </button>
-                            @endforeach
-                        </div>
-                        <p class="mt-2 text-xs text-neutral-500 dark:text-neutral-400">{{ $currentFormat->description() }}</p>
-                    </div>
+                    <x-email-editor.format-picker :format="$currentFormat" :editable="$editable" />
+
+                    <x-email-editor.layout-picker :layouts="$this->layouts" :format="$currentFormat" :editable="$editable" />
                 </div>
             </x-card>
 
-            @if ($currentFormat->isWritten())
-                <x-card>
-                    <label for="body" class="mb-2 block text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.email.body') }}</label>
-                    <textarea
-                        id="body"
-                        name="body"
-                        rows="22"
-                        spellcheck="{{ $currentFormat === \App\Enums\EmailFormat::Html ? 'false' : 'true' }}"
-                        wire:model.live.debounce.600ms="body"
-                        placeholder="{{ __('campaigns.editor.placeholders.'.$currentFormat->value) }}"
-                        @disabled(! $editable)
-                        @class([$textareaClasses, 'font-mono' => $currentFormat !== \App\Enums\EmailFormat::Text])
-                    ></textarea>
-                    @error('body')
-                        <p class="mt-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                    @enderror
-                </x-card>
-            @else
-                {{-- Palette: drag an item into the canvas, or click it to add it at the end --}}
-                @if ($editable)
-                    <x-card :heading="__('campaigns.blocks.palette')" :description="__('campaigns.blocks.palette_help')">
-                        <div class="flex flex-wrap gap-2" wire:sort="dropInPalette" wire:sort:group="email-blocks" data-test="block-palette">
-                            @foreach (\App\Enums\EmailBlockType::cases() as $blockType)
-                                <div wire:key="palette-{{ $blockType->value }}" wire:sort:item="{{ $this::NEW_BLOCK_PREFIX.$blockType->value }}">
-                                    <button
-                                        type="button"
-                                        wire:sort:handle
-                                        wire:click="addBlock('{{ $blockType->value }}')"
-                                        class="inline-flex cursor-grab items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-700 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent-content active:cursor-grabbing dark:border-neutral-700 dark:text-neutral-300"
-                                    >
-                                        <x-icon :name="$blockType->icon()" class="size-4" />
-                                        {{ $blockType->label() }}
-                                    </button>
-                                </div>
-                            @endforeach
-                        </div>
-                    </x-card>
-                @endif
-
-                {{-- Canvas --}}
-                <div
-                    class="flex min-h-40 flex-col gap-3 rounded-xl border-2 border-dashed border-neutral-200 p-3 dark:border-neutral-800"
-                    @if ($editable) wire:sort="sortBlock" wire:sort:group="email-blocks" @endif
-                    data-test="block-canvas"
-                >
-                    @forelse ($blocks as $index => $block)
-                        @php
-                            $blockType = \App\Enums\EmailBlockType::tryFrom($block['type'] ?? '') ?? \App\Enums\EmailBlockType::Text;
-                            $field = "blocks.$index";
-                        @endphp
-                        <div wire:key="block-{{ $block['id'] }}" wire:sort:item="{{ $block['id'] }}" class="rounded-lg border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
-                            <div class="flex items-center gap-2 border-b border-neutral-100 px-3 py-2 dark:border-neutral-800">
-                                @if ($editable)
-                                    <span wire:sort:handle class="cursor-grab p-1 text-neutral-400 active:cursor-grabbing" title="{{ __('campaigns.blocks.drag') }}">
-                                        <x-icon.bars-2 class="size-4" />
-                                    </span>
-                                @endif
-                                <x-icon :name="$blockType->icon()" class="size-4 text-neutral-500" />
-                                <span class="flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $blockType->label() }}</span>
-
-                                @if ($editable)
-                                    <div class="flex items-center gap-0.5" wire:sort:ignore>
-                                        <x-button size="sm" variant="ghost" icon="chevron-up" wire:click="moveBlock('{{ $block['id'] }}', -1)" :disabled="$loop->first" :aria-label="__('campaigns.timeline.move_up')" :title="__('campaigns.timeline.move_up')" />
-                                        <x-button size="sm" variant="ghost" icon="chevron-down" wire:click="moveBlock('{{ $block['id'] }}', 1)" :disabled="$loop->last" :aria-label="__('campaigns.timeline.move_down')" :title="__('campaigns.timeline.move_down')" />
-                                        <x-button size="sm" variant="ghost" icon="document-duplicate" wire:click="duplicateBlock('{{ $block['id'] }}')" :aria-label="__('campaigns.blocks.duplicate')" :title="__('campaigns.blocks.duplicate')" />
-                                        <x-button size="sm" variant="ghost" icon="trash" class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!" wire:click="removeBlock('{{ $block['id'] }}')" :aria-label="__('campaigns.blocks.remove')" :title="__('campaigns.blocks.remove')" />
-                                    </div>
-                                @endif
-                            </div>
-
-                            @if ($blockType !== \App\Enums\EmailBlockType::Divider)
-                                <div class="grid gap-3 p-3 sm:grid-cols-6" wire:sort:ignore>
-                                    @switch ($blockType)
-                                        @case (\App\Enums\EmailBlockType::Heading)
-                                            <div class="sm:col-span-6">
-                                                <label for="{{ $field }}.text" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.text') }}</label>
-                                                <input id="{{ $field }}.text" type="text" wire:model.live.debounce.500ms="{{ $field }}.text" class="{{ $fieldClasses }}" @disabled(! $editable)>
-                                            </div>
-                                            <div class="sm:col-span-3">
-                                                <label for="{{ $field }}.level" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.level') }}</label>
-                                                <div class="relative">
-                                                    <select id="{{ $field }}.level" wire:model.live="{{ $field }}.level" class="{{ $selectClasses }}" @disabled(! $editable)>
-                                                        <option value="1">{{ __('campaigns.blocks.levels.1') }}</option>
-                                                        <option value="2">{{ __('campaigns.blocks.levels.2') }}</option>
-                                                    </select>
-                                                    <x-icon.chevron-down class="{{ $selectIconClasses }}" />
-                                                </div>
-                                            </div>
-                                            @break
-                                        @case (\App\Enums\EmailBlockType::Text)
-                                            <div class="sm:col-span-6">
-                                                <label for="{{ $field }}.text" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.text') }}</label>
-                                                <textarea id="{{ $field }}.text" rows="4" wire:model.live.debounce.600ms="{{ $field }}.text" class="{{ $fieldClasses }}" @disabled(! $editable)></textarea>
-                                                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.blocks.text_help') }}</p>
-                                            </div>
-                                            @break
-                                        @case (\App\Enums\EmailBlockType::Button)
-                                            <div class="sm:col-span-3">
-                                                <label for="{{ $field }}.label" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.label') }}</label>
-                                                <input id="{{ $field }}.label" type="text" wire:model.live.debounce.500ms="{{ $field }}.label" class="{{ $fieldClasses }}" @disabled(! $editable)>
-                                            </div>
-                                            <div class="sm:col-span-3">
-                                                <label for="{{ $field }}.url" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.url') }}</label>
-                                                <input id="{{ $field }}.url" type="url" wire:model.live.debounce.500ms="{{ $field }}.url" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
-                                            </div>
-                                            @break
-                                        @case (\App\Enums\EmailBlockType::Image)
-                                            @php
-                                                $upload = 'imageUploads.'.$block['id'];
-                                                $accept = implode(',', array_map(fn (string $type): string => '.'.$type, \App\Models\EmailImage::TYPES));
-                                            @endphp
-                                            <div class="sm:col-span-6">
-                                                <p class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.image') }}</p>
-                                                <div
-                                                    @if ($editable)
-                                                        x-data="{ dragging: false, uploading: false, progress: 0 }"
-                                                        x-on:dragover.prevent="dragging = $event.dataTransfer.types.includes('Files')"
-                                                        x-on:dragleave="dragging = false"
-                                                        x-on:drop.prevent="
-                                                            dragging = false;
-                                                            if ($event.dataTransfer.files.length) {
-                                                                uploading = true;
-                                                                progress = 0;
-                                                                $wire.$upload('{{ $upload }}', $event.dataTransfer.files[0], () => uploading = false, () => uploading = false, (event) => progress = event.detail.progress);
-                                                            }
-                                                        "
-                                                        x-on:livewire-upload-start="uploading = true; progress = 0"
-                                                        x-on:livewire-upload-finish="uploading = false"
-                                                        x-on:livewire-upload-error="uploading = false"
-                                                        x-on:livewire-upload-cancel="uploading = false"
-                                                        x-on:livewire-upload-progress="progress = $event.detail.progress"
-                                                        x-bind:class="dragging && 'border-accent! bg-accent/5'"
-                                                    @endif
-                                                    class="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-neutral-200 px-4 py-5 text-center transition-colors dark:border-neutral-700"
-                                                    data-test="image-dropzone"
-                                                >
-                                                    @if ($editable)
-                                                        <input type="file" x-ref="file" wire:model="{{ $upload }}" accept="{{ $accept }}" class="hidden">
-                                                    @endif
-                                                    @if (filled($block['src'] ?? null))
-                                                        <img src="{{ $block['src'] }}" alt="{{ $block['alt'] ?? '' }}" class="max-h-40 max-w-full rounded-md object-contain">
-                                                    @else
-                                                        <x-icon.photo class="size-8 text-neutral-300 dark:text-neutral-600" />
-                                                    @endif
-
-                                                    @if ($editable)
-                                                        <div x-show="uploading" x-cloak class="flex items-center gap-2 text-sm text-accent-content">
-                                                            <x-icon.arrow-up-tray class="size-4 animate-pulse" />
-                                                            {{ __('campaigns.blocks.uploading') }}
-                                                            <span class="tabular-nums" x-text="progress + '%'"></span>
-                                                        </div>
-
-                                                        <div x-show="! uploading" class="flex flex-col items-center gap-1">
-                                                            <div class="flex flex-wrap justify-center gap-2">
-                                                                <x-button size="sm" icon="arrow-up-tray" type="button" x-on:click="$refs.file.click()">
-                                                                    {{ filled($block['src'] ?? null) ? __('campaigns.blocks.replace_image') : __('campaigns.blocks.upload_image') }}
-                                                                </x-button>
-                                                                <x-button size="sm" icon="photo" type="button" wire:click="openImageLibrary('{{ $block['id'] }}')">
-                                                                    {{ __('campaigns.blocks.pick_image') }}
-                                                                </x-button>
-                                                            </div>
-                                                            <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.blocks.upload_help', ['types' => 'JPG, PNG, GIF, WebP', 'size' => \App\Models\EmailImage::MAX_KILOBYTES / 1024]) }}</p>
-                                                        </div>
-                                                    @endif
-                                                </div>
-                                                @error($upload)
-                                                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                                                @enderror
-                                            </div>
-                                            <div class="sm:col-span-6">
-                                                <label for="{{ $field }}.src" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.src_or') }}</label>
-                                                <input id="{{ $field }}.src" type="url" wire:model.live.debounce.500ms="{{ $field }}.src" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
-                                            </div>
-                                            <div class="sm:col-span-3">
-                                                <label for="{{ $field }}.alt" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.alt') }}</label>
-                                                <input id="{{ $field }}.alt" type="text" wire:model.live.debounce.500ms="{{ $field }}.alt" class="{{ $fieldClasses }}" @disabled(! $editable)>
-                                            </div>
-                                            <div class="sm:col-span-3">
-                                                <label for="{{ $field }}.url" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.image_url') }}</label>
-                                                <input id="{{ $field }}.url" type="url" wire:model.live.debounce.500ms="{{ $field }}.url" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
-                                            </div>
-                                            @break
-                                        @case (\App\Enums\EmailBlockType::Spacer)
-                                            <div class="sm:col-span-3">
-                                                <label for="{{ $field }}.height" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.height') }}</label>
-                                                <input id="{{ $field }}.height" type="number" min="8" max="120" step="4" wire:model.live.debounce.500ms="{{ $field }}.height" class="{{ $fieldClasses }}" @disabled(! $editable)>
-                                            </div>
-                                            @break
-                                    @endswitch
-
-                                    @if (array_key_exists('align', $block))
-                                        <div class="sm:col-span-3">
-                                            <label for="{{ $field }}.align" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.align') }}</label>
-                                            <div class="relative">
-                                                <select id="{{ $field }}.align" wire:model.live="{{ $field }}.align" class="{{ $selectClasses }}" @disabled(! $editable)>
-                                                    @foreach (\App\Enums\EmailBlockType::ALIGNMENTS as $alignment)
-                                                        <option value="{{ $alignment }}">{{ __('campaigns.blocks.alignments.'.$alignment) }}</option>
-                                                    @endforeach
-                                                </select>
-                                                <x-icon.chevron-down class="{{ $selectIconClasses }}" />
-                                            </div>
-                                        </div>
-                                    @endif
-
-                                    @foreach (array_keys($blockType->rules()) as $setting)
-                                        @error("$field.$setting")
-                                            <p class="text-sm text-red-600 sm:col-span-6 dark:text-red-400">{{ $message }}</p>
-                                        @enderror
-                                    @endforeach
-                                </div>
-                            @endif
-                        </div>
-                    @empty
-                        <div class="flex flex-1 flex-col items-center justify-center gap-1 py-10 text-center" wire:key="canvas-empty">
-                            <x-icon.squares-plus class="size-6 text-neutral-400" />
-                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.blocks.empty') }}</p>
-                        </div>
-                    @endforelse
-                </div>
-
-                @error('blocks')
-                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                @enderror
-            @endif
+            <x-email-editor.content
+                :format="$currentFormat"
+                :blocks="$blocks"
+                :editable="$editable"
+                :reusable-blocks="$this->reusableBlocks"
+                :new-block-prefix="$this::NEW_BLOCK_PREFIX"
+                :reusable-block-prefix="$this::REUSABLE_BLOCK_PREFIX"
+            />
 
             @if ($this->unknownMergeTags !== [])
                 <div class="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300" data-test="unknown-merge-tags">
@@ -1251,42 +811,50 @@ new class extends Component
         </x-modal>
     @endif
 
-    @if ($editable)
-        <x-modal name="image-library" :heading="__('images.picker.heading')" max-width="max-w-4xl">
-            <div class="flex flex-col gap-4 pt-2">
-                <x-input
-                    type="search"
-                    name="librarySearch"
-                    icon="magnifying-glass"
-                    wire:model.live.debounce.300ms="librarySearch"
-                    :placeholder="__('images.search')"
-                    :aria-label="__('images.search')"
-                />
+    <x-email-editor.modals :editable="$editable" :library-images="$this->libraryImages" :library-search="$librarySearch" />
 
-                @if ($this->libraryImages->isEmpty())
-                    <p class="py-10 text-center text-sm text-neutral-500 dark:text-neutral-400">{{ $librarySearch === '' ? __('images.empty') : __('images.no_results') }}</p>
+    @if ($editable)
+        <x-modal name="load-template" :heading="__('content.templates.load_heading')">
+            <form id="load-template-form" wire:submit="loadTemplate" class="flex flex-col gap-4 pt-2">
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ __('content.templates.load_description') }}</p>
+                @if ($this->templates->isEmpty())
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('content.templates.none_yet') }}</p>
                 @else
-                    <div class="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4" data-test="image-picker">
-                        @foreach ($this->libraryImages as $image)
-                            <button
-                                type="button"
-                                wire:key="library-image-{{ $image->id }}"
-                                wire:click="pickImage({{ $image->id }})"
-                                class="group flex cursor-pointer flex-col overflow-hidden rounded-lg border border-neutral-200 text-start transition-colors hover:border-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent dark:border-neutral-700"
-                            >
-                                <span class="flex aspect-[4/3] items-center justify-center bg-neutral-100 dark:bg-neutral-800">
-                                    <img src="{{ $image->url() }}" alt="{{ $image->name }}" loading="lazy" class="max-h-full max-w-full object-contain">
-                                </span>
-                                <span class="truncate px-2 py-1.5 text-xs font-medium text-neutral-700 group-hover:text-accent-content dark:text-neutral-300">{{ $image->name }}</span>
-                            </button>
-                        @endforeach
-                    </div>
+                    <x-select id="template-to-load" name="templateToLoad" wire:model="templateToLoad" :label="__('content.templates.template')" :placeholder="__('content.templates.pick')" :options="$this->templates->pluck('name', 'id')->all()" />
                 @endif
-            </div>
+            </form>
 
             <x-slot:footer>
-                <x-button :href="route('images.index')" target="_blank" variant="ghost" icon="photo">{{ __('images.manage') }}</x-button>
+                <x-button :href="route('email-templates.index')" variant="ghost" icon="document-text" wire:navigate>{{ __('content.templates.library') }}</x-button>
                 <x-button x-on:click="close()">{{ __('Cancel') }}</x-button>
+                @if ($this->templates->isNotEmpty())
+                    <x-button type="submit" form="load-template-form" variant="primary">{{ __('content.templates.load_confirm') }}</x-button>
+                @endif
+            </x-slot:footer>
+        </x-modal>
+    @endif
+
+    @if ($this->canSendTestMail)
+        <x-modal name="save-template" :heading="__('content.templates.save_heading')">
+            <form id="save-template-form" wire:submit="saveAsTemplate" class="flex flex-col gap-4 pt-2">
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ __('content.templates.save_description') }}</p>
+                <div class="space-y-2">
+                    <x-input id="template-name" name="templateName" wire:model="templateName" :label="__('content.templates.name')" required />
+                    @error('templateName')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                    @error('body')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                    @error('blocks')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+            </form>
+
+            <x-slot:footer>
+                <x-button x-on:click="close()">{{ __('Cancel') }}</x-button>
+                <x-button type="submit" form="save-template-form" variant="primary" wire:loading.attr="disabled" wire:target="saveAsTemplate">{{ __('content.templates.save') }}</x-button>
             </x-slot:footer>
         </x-modal>
     @endif

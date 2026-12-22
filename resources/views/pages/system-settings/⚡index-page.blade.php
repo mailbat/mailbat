@@ -2,10 +2,12 @@
 
 use App\Actions\CheckSenderDomain;
 use App\Enums\BounceProvider;
+use App\Enums\LogoVariant;
 use App\Enums\Permission;
 use App\Enums\SettingField;
 use App\Livewire\Toast;
 use App\Mail\TestMail;
+use App\Models\EmailImage;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
@@ -13,10 +15,26 @@ use Laravel\Head\Facades\Head;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 new class extends Component
 {
+    use WithFileUploads;
+
+    /**
+     * The logos being uploaded, keyed by their variant. Stored and cleared as soon as they arrive.
+     *
+     * @var array<string, TemporaryUploadedFile|null>
+     */
+    public array $logoUploads = [];
+
+    /**
+     * The largest logo that may be uploaded, in kilobytes.
+     */
+    public const int LOGO_MAX_KILOBYTES = 2048;
+
     /**
      * The group whose tab is open.
      */
@@ -213,6 +231,67 @@ new class extends Component
     /**
      * Save the settings of the open group.
      */
+    /**
+     * The address of each uploaded logo by variant; null where there is none (the dark one does not stand in for
+     * itself with the light one here).
+     *
+     * @return array<string, string|null>
+     */
+    #[Computed]
+    public function logos(): array
+    {
+        $logos = [];
+
+        foreach (LogoVariant::cases() as $variant) {
+            $logos[$variant->value] = Setting::hasLogo($variant) ? Setting::logoUrl($variant) : null;
+        }
+
+        return $logos;
+    }
+
+    /**
+     * A logo arrived: it is stored on the public disk at once, in place of the one before.
+     */
+    public function updatedLogoUploads(mixed $file, string $variantValue): void
+    {
+        $this->authorize(Permission::SettingsUpdate->value);
+
+        $variant = LogoVariant::tryFrom($variantValue);
+
+        if (is_null($variant)) {
+            unset($this->logoUploads[$variantValue]);
+
+            return;
+        }
+
+        $this->validate([
+            "logoUploads.$variantValue" => ['required', 'image', 'mimes:'.implode(',', EmailImage::TYPES), 'max:'.self::LOGO_MAX_KILOBYTES],
+        ], attributes: [
+            "logoUploads.$variantValue" => $variant->label(),
+        ]);
+
+        Setting::storeLogo($variant, $this->logoUploads[$variantValue]);
+
+        unset($this->logoUploads[$variantValue], $this->logos);
+        Toast::success(__('system_settings.logo.messages.uploaded'));
+    }
+
+    public function removeLogo(string $variantValue): void
+    {
+        $this->authorize(Permission::SettingsUpdate->value);
+
+        $variant = LogoVariant::tryFrom($variantValue);
+
+        if (is_null($variant)) {
+            return;
+        }
+
+        Setting::removeLogo($variant);
+
+        unset($this->logos);
+        Toast::success(__('system_settings.logo.messages.removed'));
+    }
+
     public function save(): void
     {
         $this->authorize(Permission::SettingsUpdate->value);
@@ -372,6 +451,66 @@ new class extends Component
             @endif
         </x-card>
     </form>
+
+    @if ($group === 'site')
+        @php
+            $logoAccept = implode(',', array_map(fn (string $type): string => '.'.$type, \App\Models\EmailImage::TYPES));
+        @endphp
+        <x-card icon="photo" :heading="__('system_settings.logo.heading')" :description="__('system_settings.logo.description')" data-test="logo-card">
+            <div class="grid gap-5 sm:grid-cols-2">
+                @foreach (\App\Enums\LogoVariant::cases() as $variant)
+                    @php($logoUrl = $this->logos[$variant->value])
+                    <div wire:key="logo-{{ $variant->value }}" class="flex flex-col gap-3" x-data="{ uploading: false }" x-on:livewire-upload-start="uploading = true" x-on:livewire-upload-finish="uploading = false" x-on:livewire-upload-error="uploading = false">
+                        <div>
+                            <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $variant->label() }}</p>
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $variant->description() }}</p>
+                        </div>
+
+                        {{-- Each logo on the background it is meant for --}}
+                        <div @class([
+                            'flex h-28 items-center justify-center rounded-lg border p-4',
+                            'border-neutral-200 bg-white' => $variant === \App\Enums\LogoVariant::Light,
+                            'border-neutral-700 bg-neutral-900' => $variant === \App\Enums\LogoVariant::Dark,
+                        ])>
+                            @if ($logoUrl)
+                                <img src="{{ $logoUrl }}" alt="{{ $variant->label() }}" class="max-h-full max-w-full object-contain" data-test="logo-{{ $variant->value }}">
+                            @else
+                                <span @class(['text-sm', 'text-neutral-400' => $variant === \App\Enums\LogoVariant::Light, 'text-neutral-500' => $variant === \App\Enums\LogoVariant::Dark])>{{ __('system_settings.logo.none') }}</span>
+                            @endif
+                        </div>
+
+                        @if ($this->canUpdate)
+                            <input type="file" x-ref="logoFile" wire:model="logoUploads.{{ $variant->value }}" accept="{{ $logoAccept }}" class="hidden">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-button size="sm" icon="arrow-up-tray" type="button" x-on:click="$refs.logoFile.click()" x-bind:disabled="uploading">
+                                    {{ $logoUrl ? __('system_settings.logo.replace') : __('system_settings.logo.upload') }}
+                                </x-button>
+                                @if ($logoUrl)
+                                    <x-button size="sm" variant="ghost" icon="trash" type="button" class="text-red-600! hover:bg-red-50! dark:text-red-400! dark:hover:bg-red-500/10!" wire:click="removeLogo('{{ $variant->value }}')" data-test="remove-logo-{{ $variant->value }}">
+                                        {{ __('system_settings.logo.remove') }}
+                                    </x-button>
+                                @endif
+                                <span x-show="uploading" x-cloak class="text-xs text-accent-content">{{ __('system_settings.logo.uploading') }}</span>
+                            </div>
+                        @endif
+
+                        @error('logoUploads.'.$variant->value)
+                            <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                            {{ __('system_settings.logo.tag_help') }}
+                            <code class="rounded bg-neutral-100 px-1 py-0.5 font-mono text-neutral-700 dark:bg-white/10 dark:text-neutral-300">{{ \App\Mail\MergeTags::tag($variant->mergeTagKey()) }}</code>
+                        </p>
+                    </div>
+                @endforeach
+            </div>
+
+            <p class="mt-5 border-t border-neutral-200 pt-4 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
+                {{ __('system_settings.logo.usage_help', ['types' => 'JPG, PNG, GIF, WebP', 'size' => $this::LOGO_MAX_KILOBYTES / 1024]) }}
+            </p>
+        </x-card>
+    @endif
 
     @if ($group === 'bounces' && $this->canUpdate)
         <x-card icon="arrow-uturn-left" :heading="__('bounces.webhooks.heading')" :description="__('bounces.webhooks.description')" data-test="bounce-webhooks-card">

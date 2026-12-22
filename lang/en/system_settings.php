@@ -71,6 +71,32 @@ return [
         'disabled' => 'Off',
         'none' => 'None',
     ],
+    'logo' => [
+        'heading' => 'Logo',
+        'description' => 'The logo used in the emails. In layouts, templates and emails it is the {{ logo }} variable, just like e.g. {{ first_name }}.',
+        'variants' => [
+            'light' => [
+                'label' => 'Light mode',
+                'description' => 'Shown on light backgrounds; this is the default logo of the emails.',
+            ],
+            'dark' => [
+                'label' => 'Dark mode',
+                'description' => 'In mail clients that ask for dark mode. Without one the light logo is shown instead.',
+            ],
+        ],
+        'none' => 'Not uploaded',
+        'upload' => 'Upload',
+        'replace' => 'Replace',
+        'remove' => 'Remove',
+        'uploading' => 'Uploading…',
+        'tag_help' => 'Variable:',
+        'usage_help' => 'The variable gives the address of the logo, e.g. <img src="{{ logo }}">; in an image block of the block editor the "Logo" button puts it in. Format: :types, at most :size MB.',
+        'messages' => [
+            'uploaded' => 'Logo uploaded.',
+            'removed' => 'Logo removed.',
+        ],
+    ],
+
     'secret' => [
         'placeholder_set' => 'Set – leave empty to keep it unchanged',
         'placeholder_unset' => 'Not set',

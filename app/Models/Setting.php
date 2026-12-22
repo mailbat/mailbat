@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\SettingValue;
+use App\Enums\LogoVariant;
 use App\Enums\SettingField;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -10,7 +11,9 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
 /**
@@ -101,6 +104,64 @@ class Setting extends Model
     public static function tracksOpens(): bool
     {
         return self::getValue(SettingField::TrackingOpens->value, SettingField::TrackingOpens->default()) !== 'disabled';
+    }
+
+    /**
+     * The folder of the image library's disk the logos are stored in.
+     */
+    public const string LOGO_DIRECTORY = 'branding';
+
+    /**
+     * The address of an uploaded logo, as the email clients load it; null when it is not uploaded. Without a dark mode
+     * logo the dark one is the light one.
+     */
+    public static function logoUrl(LogoVariant $variant): ?string
+    {
+        $path = self::getValue($variant->settingName());
+
+        if (is_string($path) && $path !== '') {
+            return Storage::disk(EmailImage::DISK)->url($path);
+        }
+
+        return $variant === LogoVariant::Dark ? self::logoUrl(LogoVariant::Light) : null;
+    }
+
+    /**
+     * Whether the logo itself is uploaded (the dark one does not count the light one).
+     */
+    public static function hasLogo(LogoVariant $variant): bool
+    {
+        return filled(self::getValue($variant->settingName()));
+    }
+
+    /**
+     * Store an uploaded image as the logo, in place of the one before (whose file is deleted). The file gets a new
+     * name each time, so the email clients never show an old logo from their cache.
+     */
+    public static function storeLogo(LogoVariant $variant, UploadedFile $file): void
+    {
+        $path = $file->storePublicly(self::LOGO_DIRECTORY, EmailImage::DISK);
+
+        if ($path === false) {
+            throw new InvalidArgumentException('The logo could not be stored.');
+        }
+
+        self::removeLogo($variant);
+        self::setValue($variant->settingName(), $path, encrypted: false);
+    }
+
+    /**
+     * Delete the logo and its file.
+     */
+    public static function removeLogo(LogoVariant $variant): void
+    {
+        $path = self::getValue($variant->settingName());
+
+        if (is_string($path) && $path !== '') {
+            Storage::disk(EmailImage::DISK)->delete($path);
+        }
+
+        self::forget($variant->settingName());
     }
 
     /**
