@@ -37,7 +37,7 @@ INSTALL_METHOD="docker"
 RAW_URL="https://raw.githubusercontent.com/mailbat/mailbat"
 
 # Endpoint that receives the anonymous install pings. Leave empty to send nothing.
-TELEMETRY_URL=""
+TELEMETRY_URL="https://mailbat.dev/api/v1/installation-events"
 
 # Run from an installation (sudo bash /srv/mailbat/install.sh update), the directory is the script's own.
 if [ -z "${MAILBAT_DIR:-}" ] && [ -f "${BASH_SOURCE[0]:-}" ] && [ -f "$(dirname "${BASH_SOURCE[0]}")/docker-compose.yml" ]; then

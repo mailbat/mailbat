@@ -27,7 +27,8 @@ return new class extends Migration
             $table->unsignedInteger('click_count')->default(0);
             $table->timestamps();
 
-            $table->unique(['campaign_recipient_id', 'campaign_email_id']);
+            // Named by hand: the generated name is longer than the 64 characters MySQL allows.
+            $table->unique(['campaign_recipient_id', 'campaign_email_id'], 'campaign_deliveries_recipient_email_unique');
             $table->index(['campaign_id', 'status']);
         });
     }

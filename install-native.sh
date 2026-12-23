@@ -32,7 +32,7 @@ INSTALL_METHOD="native"
 REPO_URL="https://github.com/mailbat/mailbat.git"
 
 # Endpoint that receives the anonymous install pings. Leave empty to send nothing.
-TELEMETRY_URL=""
+TELEMETRY_URL="https://mailbat.dev/api/v1/installation-events"
 
 MAILBAT_REF="${MAILBAT_REF:-main}"
 MAILBAT_DIR="${MAILBAT_DIR:-/var/www/mailbat}"
