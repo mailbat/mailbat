@@ -1,13 +1,16 @@
-# Mailbat production deployment.
+# Mailbat production deployment. The installer (install.sh) sets it up on its own;
+# by hand:
 #
 #   cp .env.docker.example .env.production   # then edit it
-#   docker compose up -d --build
+#   docker compose up -d
 #
+# The image comes from the GitHub Container Registry. MAILBAT_VERSION (in the .env
+# file next to this one) picks the version; MAILBAT_IMAGE points to another image,
+# e.g. one built from the source:  docker build -t mailbat .  and  MAILBAT_IMAGE=mailbat
 # See the "Installing with Docker" section of the README.
 
 x-mailbat: &mailbat
-    build: .
-    image: mailbat:latest
+    image: ${MAILBAT_IMAGE:-ghcr.io/mailbat/mailbat}:${MAILBAT_VERSION:-latest}
     env_file: .env.production
     restart: unless-stopped
     volumes:

@@ -26,7 +26,7 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     // Most tests are about an application that is already set up; the setup tests clear this.
     ->beforeEach(fn () => Cache::forever(CheckSetupStatus::CACHE_KEY, true))
-    ->in('Feature');
+    ->in('Feature', 'Browser');
 
 /*
 |--------------------------------------------------------------------------

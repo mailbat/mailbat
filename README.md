@@ -69,32 +69,50 @@ The application needs three processes: the web server, a **queue worker** and a 
 
 ### One-command install (VPS)
 
-On a fresh Ubuntu 22.04/24.04 or Debian 12/13 server, as root:
+On a fresh Linux server (x86_64 or arm64), as root:
 
 ```bash
 curl -fsSL https://mailbat.dev/install.sh | sudo bash
 ```
 
-The script installs nginx, PHP-FPM, MariaDB, Supervisor (queue worker), the scheduler cron entry and, when you give it a domain, a Let's Encrypt certificate. It asks for the email address of the first admin and creates it on the command line; leave it empty to create the admin in the browser, from the setup address the script prints at the end. To upgrade later: `sudo bash /var/www/mailbat/install.sh update`.
+The script installs Docker when it is missing, writes the configuration to `/opt/mailbat` and starts the prebuilt image from the GitHub Container Registry: the web server (FrankenPHP, with an automatic Let's Encrypt certificate when you give it a domain), the queue worker, the scheduler and MySQL 8.4. Nothing is built on the server. Ports 80 and 443 must be free: do not run it on a server that already has nginx or Apache. It asks for the email address of the first admin and creates it on the command line; leave it empty to create the admin in the browser, from the setup address the script prints at the end.
 
-Settings can be passed as environment variables to skip the questions: `MAILBAT_DOMAIN`, `MAILBAT_EMAIL`, `MAILBAT_REF` (branch or tag), `MAILBAT_DIR`, and for the first admin `MAILBAT_ADMIN_EMAIL`, `MAILBAT_ADMIN_NAME` and `MAILBAT_ADMIN_PASSWORD`.
+Settings can be passed as environment variables to skip the questions: `MAILBAT_DOMAIN`, `MAILBAT_EMAIL`, `MAILBAT_VERSION` (`latest`, `edge` for the main branch, `1.4` or `1.4.0`), `MAILBAT_DIR`, and for the first admin `MAILBAT_ADMIN_EMAIL`, `MAILBAT_ADMIN_NAME` and `MAILBAT_ADMIN_PASSWORD`.
 
-**Anonymous install counter.** The installer sends a short ping at the start and at the end: a random install id, the event (started, succeeded, failed and the step), the script version, the OS and the PHP version. It never sends the domain, an email address or a password. Disable it with `MAILBAT_TELEMETRY=off`.
-
-### Installing with Docker
-
-The repository contains a `Dockerfile` and a `docker-compose.yml`. One image runs the web server (FrankenPHP with automatic HTTPS), the queue worker and the scheduler; MySQL 8.4 runs in its own container. You only need Docker with the Compose plugin on the server. Do not combine it with the installer script: both would use ports 80 and 443.
+To upgrade later:
 
 ```bash
-git clone <repository url> mailbat
-cd mailbat
-cp .env.docker.example .env.production
+sudo bash /opt/mailbat/install.sh update          # the newest image of the installed version
+sudo bash /opt/mailbat/install.sh update 1.4.0    # a given version
 ```
 
-Edit `.env.production`: set `APP_URL` (the exact public `https://` address), `SERVER_NAME` (the domain, which gets a Let's Encrypt certificate on its own; its DNS record must already point to the server, and ports 80 and 443 must be open) and the database passwords (`DB_PASSWORD` and `MYSQL_PASSWORD` must be the same). Then:
+Going back to an older version only works when the newer one added no migrations; restore the database backup otherwise.
+
+The configuration is in `/opt/mailbat/.env.production` (after a change: `cd /opt/mailbat && docker compose up -d`). Back it up together with the `db-data` and `storage` volumes: it holds the `APP_KEY`.
+
+**Without Docker.** `install-native.sh` installs nginx, PHP-FPM, MariaDB, Supervisor (queue worker), the scheduler cron entry and, when you give it a domain, a Let's Encrypt certificate on a fresh Ubuntu 22.04/24.04 or Debian 12/13 server. It builds the application on the server, so it needs at least 1 GB of RAM. Settings as above, with `MAILBAT_REF` (branch or tag) instead of `MAILBAT_VERSION`; the default directory is `/var/www/mailbat`.
 
 ```bash
-docker compose up -d --build
+curl -fsSL https://mailbat.dev/install-native.sh | sudo bash
+sudo bash /var/www/mailbat/install-native.sh update   # to upgrade
+```
+
+**Anonymous install counter.** The installers send a short ping at the start and at the end: a random install id, the event (started, succeeded, failed and the step), the install method, the script version, the version, the OS and the Docker or PHP version. They never send the domain, an email address or a password. Disable it with `MAILBAT_TELEMETRY=off`.
+
+### Installing with Docker (by hand)
+
+The installer above does these steps on its own. One image (`ghcr.io/mailbat/mailbat`) runs the web server (FrankenPHP with automatic HTTPS), the queue worker and the scheduler; MySQL 8.4 runs in its own container. You only need Docker with the Compose plugin on the server.
+
+```bash
+mkdir mailbat && cd mailbat
+curl -fsSLO https://raw.githubusercontent.com/mailbat/mailbat/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/mailbat/mailbat/main/.env.docker.example -o .env.production
+```
+
+Edit `.env.production`: set `APP_URL` (the exact public `https://` address), `SERVER_NAME` (the domain, which gets a Let's Encrypt certificate on its own; its DNS record must already point to the server, and ports 80 and 443 must be open) and the database passwords (`DB_PASSWORD` and `MYSQL_PASSWORD` must be the same). Pin a version with `MAILBAT_VERSION=1.4.0` in a `.env` file next to `docker-compose.yml` (the default is `latest`). Then:
+
+```bash
+docker compose up -d
 ```
 
 On start the web container runs the migrations, seeds the permissions and links the storage. To create the first admin, either set `MAILBAT_ADMIN_EMAIL`, `MAILBAT_ADMIN_NAME` and `MAILBAT_ADMIN_PASSWORD` in `.env.production` before the first start (the admin is then created, and the setup completed, on its own; remove the password afterwards), or open the setup address the container prints: `docker compose logs app`, or `docker compose exec app php artisan mailbat:setup-url`. Leave `APP_KEY` empty to have one generated on the first start and kept in the `storage` volume; it must never change afterwards.
@@ -104,15 +122,19 @@ Behind your own reverse proxy, set `SERVER_NAME=:80` and proxy to port 80 of the
 To update:
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
+
+To run an image built from the source: `docker build -t mailbat .` in the repository, then `MAILBAT_IMAGE=mailbat` in the `.env` file next to `docker-compose.yml`.
 
 Data lives in named volumes: `db-data` (database), `storage` (uploaded images and the generated key) and `caddy-data` (certificates). Back up `db-data` and `storage` together.
 
+**Publishing the image.** The `docker` workflow builds the image for amd64 and arm64 and pushes it to `ghcr.io/mailbat/mailbat`: a `v1.4.0` tag publishes `1.4.0`, `1.4` and `latest`, the main branch publishes `edge`. The package has to be public on GitHub, so that servers can pull it without signing in.
+
 ### Installing with Vito Deploy
 
-If you manage your servers with [Vito Deploy](https://vitodeploy.com), you do not need the installer script. Vito sets up the server (nginx, PHP, database, Supervisor, cron), and Mailbat is a regular PHP site on it. Do not use the installer script on a Vito-managed server: both would configure nginx and PHP.
+If you manage your servers with [Vito Deploy](https://vitodeploy.com), you do not need the installer script. Vito sets up the server (nginx, PHP, database, Supervisor, cron), and Mailbat is a regular PHP site on it. Do not use the installer scripts on a Vito-managed server: they would configure nginx and PHP, or take ports 80 and 443.
 
 1. **Server:** create or connect a server in Vito with PHP 8.3 or newer (with `mbstring`, `intl`, `gd`, `zip`, `bcmath` and the extension of your database), nginx and MariaDB/MySQL. Install Node.js 20 or newer on it, because the frontend is built during the deploy.
 2. **Database:** create a database and a database user for Mailbat.

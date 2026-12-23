@@ -30,3 +30,4 @@ bootstrap/cache/*
 Dockerfile
 docker-compose.yml
 install.sh
+install-native.sh

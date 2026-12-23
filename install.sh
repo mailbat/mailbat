@@ -1,48 +1,56 @@
 #!/usr/bin/env bash
 #
-# Mailbat installer for a fresh Ubuntu 22.04/24.04 or Debian 12/13 VPS.
+# Mailbat installer for a fresh Linux VPS, with Docker.
 #
 #   curl -fsSL https://mailbat.dev/install.sh | sudo bash
 #
-# Installs nginx, PHP-FPM, MariaDB, Node.js (build only), Supervisor (queue
-# worker), a cron entry (scheduler) and, when a domain is given, a Let's Encrypt
-# certificate. Re-run with `update` to upgrade an existing installation:
+# Installs Docker (when it is missing), writes the configuration to /opt/mailbat
+# and starts the prebuilt Mailbat image: the web server (FrankenPHP, with an
+# automatic Let's Encrypt certificate when a domain is given), the queue worker,
+# the scheduler and MySQL. Nothing is built on the server.
 #
-#   sudo bash install.sh update
+# Upgrade, or move to a given version (also back to an older one):
+#
+#   sudo bash /opt/mailbat/install.sh update            # the newest image of the installed version tag
+#   sudo bash /opt/mailbat/install.sh update 1.4.0      # a given version
 #
 # Optional environment variables (they skip the matching question):
 #   MAILBAT_DOMAIN     public domain name, e.g. newsletter.example.com
 #   MAILBAT_EMAIL      email for Let's Encrypt expiry notices
-#   MAILBAT_REF        git branch or tag to install (default: main)
-#   MAILBAT_DIR        install directory (default: /var/www/mailbat)
+#   MAILBAT_VERSION    image version: latest (default), edge, 1.4 or 1.4.0
+#   MAILBAT_DIR        install directory (default: /opt/mailbat)
 #   MAILBAT_TELEMETRY  set to "off" to disable the anonymous install ping
 #   MAILBAT_ADMIN_EMAIL     email of the first admin; empty to create it in the browser
 #   MAILBAT_ADMIN_NAME      name of the first admin (default: Admin)
 #   MAILBAT_ADMIN_PASSWORD  password of the first admin (asked for when left out)
 #
+# Without Docker: install-native.sh installs nginx, PHP-FPM and MariaDB instead.
+#
 # Anonymous install ping: see send_ping() below. It sends a random install id,
-# the event name, the script version, the OS and the PHP version. It never
-# sends the domain, the email address or any password.
+# the event name, the install method, the script version, the image version, the
+# OS and the Docker version. It never sends the domain, the email address or any password.
 
 set -Eeuo pipefail
 
 SCRIPT_VERSION="1"
-REPO_URL="https://github.com/mailbat/mailbat.git"
+INSTALL_METHOD="docker"
+RAW_URL="https://raw.githubusercontent.com/mailbat/mailbat"
 
 # Endpoint that receives the anonymous install pings. Leave empty to send nothing.
 TELEMETRY_URL=""
 
-MAILBAT_REF="${MAILBAT_REF:-main}"
-MAILBAT_DIR="${MAILBAT_DIR:-/var/www/mailbat}"
+# Run from an installation (sudo bash /srv/mailbat/install.sh update), the directory is the script's own.
+if [ -z "${MAILBAT_DIR:-}" ] && [ -f "${BASH_SOURCE[0]:-}" ] && [ -f "$(dirname "${BASH_SOURCE[0]}")/docker-compose.yml" ]; then
+    MAILBAT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+MAILBAT_DIR="${MAILBAT_DIR:-/opt/mailbat}"
 STATE_DIR="/etc/mailbat"
-WEB_USER="www-data"
-NODE_MAJOR="22"
+NATIVE_DIR="/var/www/mailbat"
+HEALTH_TIMEOUT_SECONDS=300
 
 CURRENT_STEP="start"
 MODE="${1:-install}"
-
-export DEBIAN_FRONTEND=noninteractive
-export COMPOSER_ALLOW_SUPERUSER=1
+REQUESTED_VERSION="${2:-}"
 
 if [ -t 1 ]; then
     BOLD=$'\033[1m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; RESET=$'\033[0m'
@@ -78,11 +86,11 @@ send_ping() {
         return 0
     fi
 
-    local os_name php_version payload
-    os_name="$(. /etc/os-release && echo "${ID}-${VERSION_ID}")"
-    php_version="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null || echo none)"
-    payload=$(printf '{"id":"%s","event":"%s","detail":"%s","script":"%s","ref":"%s","os":"%s","php":"%s"}' \
-        "$(install_id)" "$event" "$detail" "$SCRIPT_VERSION" "$MAILBAT_REF" "$os_name" "$php_version")
+    local os_name docker_version payload
+    os_name="$(. /etc/os-release && echo "${ID}-${VERSION_ID:-unknown}")"
+    docker_version="$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo none)"
+    payload=$(printf '{"id":"%s","event":"%s","detail":"%s","method":"%s","script":"%s","ref":"%s","os":"%s","docker":"%s"}' \
+        "$(install_id)" "$event" "$detail" "$INSTALL_METHOD" "$SCRIPT_VERSION" "${MAILBAT_VERSION:-}" "$os_name" "$docker_version")
 
     curl -fsS --max-time 5 -H 'Content-Type: application/json' -d "$payload" "$TELEMETRY_URL" >/dev/null 2>&1 || true
 }
@@ -119,19 +127,33 @@ random_string() {
     head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$1"
 }
 
-set_env() {
-    # set_env KEY VALUE -> replaces the line (also a commented default) or appends it.
-    local key="$1" value="$2" file="$MAILBAT_DIR/.env"
-    sed -i -E "/^#? ?${key}=/d" "$file"
-    printf '%s="%s"\n' "$key" "$value" >> "$file"
+compose() {
+    docker compose --project-name mailbat --project-directory "$MAILBAT_DIR" -f "$MAILBAT_DIR/docker-compose.yml" "$@"
 }
 
 artisan() {
-    runuser -u "$WEB_USER" -- php "$MAILBAT_DIR/artisan" "$@"
+    compose exec -T app php artisan "$@"
 }
 
-in_app_dir() {
-    (cd "$MAILBAT_DIR" && "$@")
+git_ref_for_version() {
+    # A full version (1.4.0) has a matching git tag (v1.4.0); latest, edge and 1.4 follow the main branch.
+    if [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$ ]]; then
+        echo "v$1"
+    else
+        echo "main"
+    fi
+}
+
+set_compose_variable() {
+    # set_compose_variable KEY VALUE -> in the .env file that docker compose reads.
+    local key="$1" value="$2" file="$MAILBAT_DIR/.env"
+    touch "$file"
+    sed -i -E "/^${key}=/d" "$file"
+    printf '%s=%s\n' "$key" "$value" >> "$file"
+}
+
+installed_version() {
+    grep -E '^MAILBAT_VERSION=' "$MAILBAT_DIR/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- || true
 }
 
 # ---------------------------------------------------------------------------
@@ -142,264 +164,167 @@ check_system() {
     step "Checking the system"
 
     [ "$(id -u)" -eq 0 ] || fail "Run the installer as root (sudo)."
+    [ "$(uname -s)" = "Linux" ] || fail "The installer runs on Linux only."
     [ -r /etc/os-release ] || fail "Unsupported system: /etc/os-release is missing."
-
-    # shellcheck disable=SC1091
-    . /etc/os-release
-
-    case "${ID}-${VERSION_ID}" in
-        ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13) ;;
-        *) fail "Unsupported system ${PRETTY_NAME:-unknown}. Supported: Ubuntu 22.04/24.04, Debian 12/13." ;;
-    esac
 
     case "$(uname -m)" in
         x86_64|aarch64) ;;
-        *) fail "Unsupported architecture $(uname -m)." ;;
+        *) fail "Unsupported architecture $(uname -m). Supported: x86_64 and aarch64 (arm64)." ;;
     esac
 
     if [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 900 ]; then
-        warn "Less than 1 GB of RAM: building the frontend may run out of memory. Add swap if it does."
+        warn "Less than 1 GB of RAM: MySQL may run out of memory. Add swap if it does."
     fi
+}
+
+check_ports() {
+    command -v ss >/dev/null 2>&1 || return 0
+
+    local port
+    for port in 80 443; do
+        if ss -ltnH "sport = :${port}" 2>/dev/null | grep -q .; then
+            fail "Port ${port} is already in use (by nginx, Apache or another web server?). Mailbat needs ports 80 and 443; stop that service first."
+        fi
+    done
 }
 
 # ---------------------------------------------------------------------------
 # Install steps
 # ---------------------------------------------------------------------------
 
-install_packages() {
-    step "Installing system packages"
-
-    apt-get update -y
-    apt-get install -y ca-certificates curl gnupg git unzip lsb-release apt-transport-https \
-        nginx mariadb-server supervisor cron openssl
-
-    local php_version=""
-    for candidate in 8.4 8.3; do
-        if apt-cache show "php${candidate}-fpm" >/dev/null 2>&1; then
-            php_version="$candidate"
-            break
-        fi
-    done
-
-    if [ -z "$php_version" ]; then
-        step "Adding the PHP package repository"
-        # shellcheck disable=SC1091
-        . /etc/os-release
-        if [ "$ID" = "ubuntu" ]; then
-            apt-get install -y software-properties-common
-            add-apt-repository -y ppa:ondrej/php
-        else
-            curl -fsSL https://packages.sury.org/php/apt.gpg -o /etc/apt/trusted.gpg.d/sury-php.gpg
-            echo "deb https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/sury-php.list
-        fi
-        apt-get update -y
-        php_version="8.3"
-    fi
-
-    PHP_VERSION="$php_version"
-
-    step "Installing PHP ${PHP_VERSION}"
-    apt-get install -y "php${PHP_VERSION}-fpm" "php${PHP_VERSION}-cli" "php${PHP_VERSION}-mysql" \
-        "php${PHP_VERSION}-sqlite3" "php${PHP_VERSION}-mbstring" "php${PHP_VERSION}-xml" \
-        "php${PHP_VERSION}-curl" "php${PHP_VERSION}-zip" "php${PHP_VERSION}-intl" \
-        "php${PHP_VERSION}-gd" "php${PHP_VERSION}-bcmath"
-
-    update-alternatives --set php "/usr/bin/php${PHP_VERSION}" >/dev/null 2>&1 || true
-
-    cat > "/etc/php/${PHP_VERSION}/fpm/conf.d/99-mailbat.ini" <<'INI'
-upload_max_filesize = 20M
-post_max_size = 20M
-memory_limit = 256M
-INI
-    systemctl restart "php${PHP_VERSION}-fpm"
-}
-
-install_node() {
-    if command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]; then
+install_docker() {
+    if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+        systemctl enable --now docker >/dev/null 2>&1 || true
         return 0
     fi
 
-    step "Installing Node.js ${NODE_MAJOR} (needed to build the frontend)"
-    mkdir -p /etc/apt/keyrings
-    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
-    apt-get update -y
-    apt-get install -y nodejs
-}
-
-install_composer() {
-    if command -v composer >/dev/null 2>&1; then
-        return 0
+    if command -v docker >/dev/null 2>&1; then
+        fail "Docker is installed without the Compose plugin. Install it (package docker-compose-plugin), then run the installer again."
     fi
 
-    step "Installing Composer"
-    local expected actual
-    expected="$(curl -fsSL https://composer.github.io/installer.sig)"
-    curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
-    actual="$(php -r "echo hash_file('sha384', '/tmp/composer-setup.php');")"
-    [ "$expected" = "$actual" ] || fail "The Composer installer signature does not match."
-    php /tmp/composer-setup.php --quiet --install-dir=/usr/local/bin --filename=composer
-    rm -f /tmp/composer-setup.php
+    step "Installing Docker"
+    local script
+    script="$(mktemp)"
+    curl -fsSL https://get.docker.com -o "$script"
+    sh "$script"
+    rm -f "$script"
+
+    systemctl enable --now docker
+    docker compose version >/dev/null 2>&1 || fail "Docker Compose is not available after installing Docker."
 }
 
-create_database() {
-    step "Creating the database"
+download_files() {
+    local ref
+    ref="$(git_ref_for_version "$MAILBAT_VERSION")"
 
-    DB_NAME="mailbat"
-    DB_USER="mailbat"
-    DB_PASSWORD="$(random_string 32)"
+    step "Downloading the Mailbat configuration (${ref})"
 
-    systemctl enable --now mariadb
-    mysql <<SQL
-CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASSWORD}';
-ALTER USER '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASSWORD}';
-GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';
-FLUSH PRIVILEGES;
-SQL
+    mkdir -p "$MAILBAT_DIR"
+    curl -fsSL "${RAW_URL}/${ref}/docker-compose.yml" -o "$MAILBAT_DIR/docker-compose.yml.new"
+    curl -fsSL "${RAW_URL}/${ref}/install.sh" -o "$MAILBAT_DIR/install.sh.new"
+
+    mv "$MAILBAT_DIR/docker-compose.yml.new" "$MAILBAT_DIR/docker-compose.yml"
+    mv "$MAILBAT_DIR/install.sh.new" "$MAILBAT_DIR/install.sh"
+    chmod 700 "$MAILBAT_DIR/install.sh"
 }
 
-fetch_code() {
-    step "Downloading Mailbat (${MAILBAT_REF})"
-
-    mkdir -p "$(dirname "$MAILBAT_DIR")"
-    git clone --depth 1 --branch "$MAILBAT_REF" "$REPO_URL" "$MAILBAT_DIR"
-}
-
-build_app() {
-    step "Installing PHP dependencies"
-    in_app_dir composer install --no-dev --optimize-autoloader --no-interaction
-
-    step "Building the frontend"
-    in_app_dir npm ci --no-audit --no-fund
-    in_app_dir npm run build
-}
-
-write_env() {
+write_config() {
     step "Writing the configuration"
 
-    cp "$MAILBAT_DIR/.env.example" "$MAILBAT_DIR/.env"
-
-    local scheme="http" host="${MAILBAT_DOMAIN:-$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')}"
-
-    set_env APP_ENV production
-    set_env APP_DEBUG false
-    set_env APP_URL "${scheme}://${host}"
-    set_env LOG_LEVEL warning
-    set_env DB_CONNECTION mysql
-    set_env DB_HOST 127.0.0.1
-    set_env DB_PORT 3306
-    set_env DB_DATABASE "$DB_NAME"
-    set_env DB_USERNAME "$DB_USER"
-    set_env DB_PASSWORD "$DB_PASSWORD"
-    set_env QUEUE_CONNECTION database
-    set_env SESSION_DRIVER database
-    set_env CACHE_STORE database
-
-    chown -R "$WEB_USER:$WEB_USER" "$MAILBAT_DIR"
-    chmod 640 "$MAILBAT_DIR/.env"
-
-    artisan key:generate --force
-}
-
-prepare_app() {
-    step "Running the migrations"
-    artisan migrate --force
-    artisan db:seed --class=PermissionSeeder --force
-    artisan storage:link --force
-    artisan optimize
-}
-
-configure_nginx() {
-    step "Configuring nginx"
-
-    local server_name="${MAILBAT_DOMAIN:-_}"
-
-    cat > /etc/nginx/sites-available/mailbat <<NGINX
-server {
-    listen 80;
-    listen [::]:80;
-    server_name ${server_name};
-    root ${MAILBAT_DIR}/public;
-    index index.php;
-    charset utf-8;
-    client_max_body_size 20M;
-
-    add_header X-Frame-Options "SAMEORIGIN";
-    add_header X-Content-Type-Options "nosniff";
-
-    location / {
-        try_files \$uri \$uri/ /index.php?\$query_string;
-    }
-
-    location ~ \.php\$ {
-        fastcgi_pass unix:/run/php/php${PHP_VERSION}-fpm.sock;
-        fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
-        include fastcgi_params;
-    }
-
-    location ~ /\.(?!well-known).* {
-        deny all;
-    }
-}
-NGINX
-
-    rm -f /etc/nginx/sites-enabled/default
-    ln -sf /etc/nginx/sites-available/mailbat /etc/nginx/sites-enabled/mailbat
-    nginx -t
-    systemctl enable --now nginx
-    systemctl reload nginx
-}
-
-configure_background_processes() {
-    step "Configuring the queue worker and the scheduler"
-
-    cat > /etc/supervisor/conf.d/mailbat-worker.conf <<SUPERVISOR
-[program:mailbat-worker]
-command=php ${MAILBAT_DIR}/artisan queue:work --max-time=3600
-user=${WEB_USER}
-autostart=true
-autorestart=true
-stopwaitsecs=3600
-redirect_stderr=true
-stdout_logfile=${MAILBAT_DIR}/storage/logs/worker.log
-SUPERVISOR
-
-    systemctl enable --now supervisor
-    supervisorctl reread >/dev/null
-    supervisorctl update >/dev/null
-
-    cat > /etc/cron.d/mailbat <<CRON
-* * * * * ${WEB_USER} cd ${MAILBAT_DIR} && php artisan schedule:run >> /dev/null 2>&1
-CRON
-    chmod 644 /etc/cron.d/mailbat
-}
-
-configure_ssl() {
-    APP_SCHEME="http"
-
-    if [ -z "${MAILBAT_DOMAIN:-}" ]; then
-        warn "No domain given, so no SSL certificate was requested. The site runs on plain HTTP."
-        return 0
-    fi
-
-    step "Requesting a Let's Encrypt certificate"
-    apt-get install -y certbot python3-certbot-nginx
-
-    local email_option="--register-unsafely-without-email"
-    if [ -n "${MAILBAT_EMAIL:-}" ]; then
-        email_option="--email ${MAILBAT_EMAIL}"
-    fi
-
-    # shellcheck disable=SC2086
-    if certbot --nginx --non-interactive --agree-tos --redirect $email_option -d "$MAILBAT_DOMAIN"; then
-        APP_SCHEME="https"
-        set_env APP_URL "https://${MAILBAT_DOMAIN}"
-        artisan optimize
+    local app_url server_name caddy_options="" host db_password app_key
+    if [ -n "$MAILBAT_DOMAIN" ]; then
+        app_url="https://${MAILBAT_DOMAIN}"
+        server_name="$MAILBAT_DOMAIN"
+        if [ -n "${MAILBAT_EMAIL:-}" ]; then
+            caddy_options="email ${MAILBAT_EMAIL}"
+        fi
     else
-        warn "The certificate request failed. Check that the DNS A record of ${MAILBAT_DOMAIN} points to this server, then run: certbot --nginx -d ${MAILBAT_DOMAIN}"
-        warn "After that, set APP_URL to https://${MAILBAT_DOMAIN} in ${MAILBAT_DIR}/.env and run: php artisan optimize"
+        host="$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
+        app_url="http://${host}"
+        server_name=":80"
     fi
+
+    db_password="$(random_string 32)"
+    app_key="base64:$(head -c 32 /dev/urandom | base64)"
+
+    cat > "$MAILBAT_DIR/.env" <<ENV
+# Read by docker compose only (the image version). The application settings are in .env.production.
+MAILBAT_VERSION=${MAILBAT_VERSION}
+ENV
+
+    (umask 077 && cat > "$MAILBAT_DIR/.env.production" <<ENV
+# Mailbat configuration, written by the installer. After a change run:
+#   cd ${MAILBAT_DIR} && docker compose up -d
+
+APP_NAME=Mailbat
+APP_ENV=production
+APP_DEBUG=false
+APP_LOCALE=en
+LOG_CHANNEL=stderr
+LOG_LEVEL=warning
+
+# The exact public address. Unsubscribe, confirmation and tracking links are signed
+# URLs tied to it; if it changes later, the links of emails already sent stop working.
+APP_URL=${app_url}
+
+# The domain Caddy serves with a Let's Encrypt certificate, or ":80" for plain HTTP.
+SERVER_NAME=${server_name}
+CADDY_GLOBAL_OPTIONS=${caddy_options}
+
+# Do not change it: it also encrypts the stored passwords and keys. Back it up.
+APP_KEY=${app_key}
+
+DB_CONNECTION=mysql
+DB_HOST=db
+DB_PORT=3306
+DB_DATABASE=mailbat
+DB_USERNAME=mailbat
+DB_PASSWORD=${db_password}
+
+MYSQL_DATABASE=mailbat
+MYSQL_USER=mailbat
+MYSQL_PASSWORD=${db_password}
+MYSQL_RANDOM_ROOT_PASSWORD=yes
+
+QUEUE_CONNECTION=database
+SESSION_DRIVER=database
+CACHE_STORE=database
+FILESYSTEM_DISK=local
+
+# A fallback only: the SMTP settings are entered in the interface.
+MAIL_MAILER=smtp
+ENV
+    )
+}
+
+start_containers() {
+    step "Downloading the Mailbat image (${MAILBAT_VERSION})"
+    compose pull
+
+    step "Starting Mailbat"
+    compose up -d --remove-orphans
+}
+
+wait_until_healthy() {
+    step "Waiting for Mailbat to start (migrations included)"
+
+    local waited=0 container status
+    while [ "$waited" -lt "$HEALTH_TIMEOUT_SECONDS" ]; do
+        container="$(compose ps -q app 2>/dev/null || true)"
+        status=""
+        if [ -n "$container" ]; then
+            status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || true)"
+        fi
+
+        if [ "$status" = "healthy" ]; then
+            return 0
+        fi
+
+        sleep 5
+        waited=$((waited + 5))
+    done
+
+    fail "Mailbat did not start in $((HEALTH_TIMEOUT_SECONDS / 60)) minutes. See the output with: cd ${MAILBAT_DIR} && docker compose logs app db"
 }
 
 create_admin() {
@@ -419,13 +344,13 @@ create_admin() {
 
     # The password is asked for on the terminal, also when the script itself is piped into bash.
     if [ -z "${MAILBAT_ADMIN_PASSWORD:-}" ] && [ -r /dev/tty ]; then
-        artisan mailbat:create-admin "${options[@]}" < /dev/tty && ADMIN_CREATED="true"
+        compose exec app php artisan mailbat:create-admin "${options[@]}" < /dev/tty && ADMIN_CREATED="true"
     else
         artisan mailbat:create-admin --no-interaction "${options[@]}" && ADMIN_CREATED="true"
     fi
 
     if [ "$ADMIN_CREATED" != "true" ]; then
-        warn "The admin could not be created. Create it in the browser with the setup address below, or later with: php artisan mailbat:create-admin"
+        warn "The admin could not be created. Create it in the browser with the setup address below, or later with: cd ${MAILBAT_DIR} && docker compose exec app php artisan mailbat:create-admin"
     fi
 }
 
@@ -436,10 +361,16 @@ create_admin() {
 run_install() {
     check_system
 
-    if [ -e "$MAILBAT_DIR/.env" ]; then
-        fail "Mailbat is already installed in ${MAILBAT_DIR}. To upgrade it, run: bash install.sh update"
+    if [ -e "$MAILBAT_DIR/docker-compose.yml" ]; then
+        fail "Mailbat is already installed in ${MAILBAT_DIR}. To upgrade it, run: sudo bash ${MAILBAT_DIR}/install.sh update"
     fi
-    [ ! -e "$MAILBAT_DIR" ] || [ -z "$(ls -A "$MAILBAT_DIR")" ] || fail "${MAILBAT_DIR} exists and is not empty."
+    if [ -e "$NATIVE_DIR/.env" ]; then
+        fail "Mailbat is already installed without Docker in ${NATIVE_DIR}. Update it with: sudo bash ${NATIVE_DIR}/install-native.sh update"
+    fi
+
+    check_ports
+
+    MAILBAT_VERSION="${REQUESTED_VERSION:-${MAILBAT_VERSION:-latest}}"
 
     ask MAILBAT_DOMAIN "Domain name pointing to this server (e.g. newsletter.example.com), empty to use the IP address:"
     if [ -n "$MAILBAT_DOMAIN" ]; then
@@ -449,23 +380,17 @@ run_install() {
 
     send_ping "install_started"
 
-    install_packages
-    install_node
-    install_composer
-    create_database
-    fetch_code
-    build_app
-    write_env
-    prepare_app
-    configure_nginx
-    configure_background_processes
-    configure_ssl
+    install_docker
+    download_files
+    write_config
+    start_containers
+    wait_until_healthy
     create_admin
 
     send_ping "install_succeeded"
 
     local url
-    url="$(grep '^APP_URL=' "$MAILBAT_DIR/.env" | cut -d'"' -f2)"
+    url="$(grep '^APP_URL=' "$MAILBAT_DIR/.env.production" | cut -d= -f2-)"
 
     printf '\n%sMailbat is installed.%s\n\n' "$BOLD" "$RESET"
     if [ "$ADMIN_CREATED" = "true" ]; then
@@ -473,41 +398,43 @@ run_install() {
     else
         # The wizard only opens from this address: it carries the secret setup token.
         printf '  Open this address to create the first admin account (keep it secret):\n'
-        printf '  %s%s%s\n' "$BOLD" "$(artisan mailbat:setup-url | grep -o 'http[^ ]*setup?token=[^ ]*')" "$RESET"
-        printf '  Print it again later with: php %s/artisan mailbat:setup-url\n' "$MAILBAT_DIR"
+        printf '  %s%s%s\n' "$BOLD" "$(artisan mailbat:setup-url | grep -o 'http[^ ]*setup?token=[^ ]*' || true)" "$RESET"
+        printf '  Print it again later with: cd %s && docker compose exec app php artisan mailbat:setup-url\n' "$MAILBAT_DIR"
     fi
-    printf '  Application: %s\n' "$MAILBAT_DIR"
-    printf '  Update later: sudo bash %s/install.sh update\n\n' "$MAILBAT_DIR"
-    printf 'Outgoing mail is configured in the interface (Settings), not in .env.\n'
-    printf 'Make sure the firewall allows ports 80 and 443.\n'
+    printf '  Configuration: %s/.env.production (back it up: it holds the APP_KEY)\n' "$MAILBAT_DIR"
+    printf '  Logs:          cd %s && docker compose logs -f app worker\n' "$MAILBAT_DIR"
+    printf '  Update later:  sudo bash %s/install.sh update\n\n' "$MAILBAT_DIR"
+    printf 'Outgoing mail is configured in the interface (Settings), not in .env.production.\n'
+    if [ -n "$MAILBAT_DOMAIN" ]; then
+        printf 'The certificate is requested on the first visit: the DNS record of %s must point to this server.\n' "$MAILBAT_DOMAIN"
+    fi
+    printf 'Make sure the firewall of your provider allows ports 80 and 443.\n'
 }
 
 run_update() {
     check_system
-    [ -e "$MAILBAT_DIR/.env" ] || fail "No Mailbat installation found in ${MAILBAT_DIR}."
+    [ -e "$MAILBAT_DIR/docker-compose.yml" ] || fail "No Mailbat installation found in ${MAILBAT_DIR}."
+
+    MAILBAT_VERSION="${REQUESTED_VERSION:-$(installed_version)}"
+    MAILBAT_VERSION="${MAILBAT_VERSION:-latest}"
 
     send_ping "update_started"
 
-    step "Downloading the new version"
-    git -c safe.directory="$MAILBAT_DIR" -C "$MAILBAT_DIR" fetch --depth 1 origin "$MAILBAT_REF"
-    git -c safe.directory="$MAILBAT_DIR" -C "$MAILBAT_DIR" reset --hard FETCH_HEAD
+    install_docker
+    download_files
+    set_compose_variable MAILBAT_VERSION "$MAILBAT_VERSION"
+    start_containers
+    wait_until_healthy
 
-    artisan down --retry=60 || true
-    build_app
-    chown -R "$WEB_USER:$WEB_USER" "$MAILBAT_DIR"
-
-    step "Migrating"
-    artisan migrate --force
-    artisan optimize
-    artisan queue:restart
-    artisan up
+    step "Removing the old images"
+    docker image prune -f >/dev/null || true
 
     send_ping "update_succeeded"
-    info "Mailbat is up to date."
+    info "Mailbat is up to date (${MAILBAT_VERSION})."
 }
 
 case "$MODE" in
     install) run_install ;;
     update) run_update ;;
-    *) fail "Unknown command '${MODE}'. Use: install (default) or update." ;;
+    *) fail "Unknown command '${MODE}'. Use: install (default) or update [version]." ;;
 esac

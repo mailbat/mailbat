@@ -41,3 +41,5 @@ yarn-error.log
 /docs/tasks
 /docs/roadmap
 .DS_Store
+/tests/Browser/Screenshots
+/docs/features.md
