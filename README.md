@@ -44,7 +44,7 @@ An installation that already has a user counts as set up. More users are invited
 | `APP_URL` | `https://newsletter.example.com` | **The exact public address.** Unsubscribe, confirmation and tracking links are signed URLs tied to this address, and emails contain it. If it changes later, the links of emails already sent stop working. |
 | `APP_LOCALE` | `hu` | The language of the interface. |
 | `APP_KEY` | `php artisan key:generate` | Also encrypts the stored passwords and keys, so do not change it in production. |
-| `DB_CONNECTION` | `mysql` (default) or `pgsql` | Also set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. |
+| `DB_CONNECTION` | `mysql` (default), `mariadb` (the Docker setup) or `pgsql` | Also set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. |
 | `QUEUE_CONNECTION` | `database` or `redis` | Emails are sent and imports run in the background, so the queue has to work (see below). |
 | `SESSION_DRIVER`, `CACHE_STORE` | `database` or `redis` | |
 | `FILESYSTEM_DISK` | `local` | The image library uses the `public` disk (see Deploy). |
@@ -75,7 +75,7 @@ On a fresh Linux server (x86_64 or arm64), as root:
 curl -fsSL https://mailbat.dev/install.sh | sudo bash
 ```
 
-The script installs Docker when it is missing, writes the configuration to `/opt/mailbat` and starts the prebuilt image from the GitHub Container Registry: the web server (FrankenPHP, with an automatic Let's Encrypt certificate when you give it a domain), the queue worker, the scheduler and MySQL 8.4. Nothing is built on the server. Ports 80 and 443 must be free: do not run it on a server that already has nginx or Apache. It asks for the email address of the first admin and creates it on the command line; leave it empty to create the admin in the browser, from the setup address the script prints at the end.
+The script installs Docker when it is missing, writes the configuration to `/opt/mailbat` and starts the prebuilt image from the GitHub Container Registry: the web server (FrankenPHP, with an automatic Let's Encrypt certificate when you give it a domain), the queue worker, the scheduler and MariaDB 11.4. Nothing is built on the server. Ports 80 and 443 must be free: do not run it on a server that already has nginx or Apache. It asks for the email address of the first admin and creates it on the command line; leave it empty to create the admin in the browser, from the setup address the script prints at the end.
 
 Settings can be passed as environment variables to skip the questions: `MAILBAT_DOMAIN`, `MAILBAT_EMAIL`, `MAILBAT_VERSION` (`latest`, `edge` for the main branch, `1.4` or `1.4.0`), `MAILBAT_DIR`, and for the first admin `MAILBAT_ADMIN_EMAIL`, `MAILBAT_ADMIN_NAME` and `MAILBAT_ADMIN_PASSWORD`.
 
@@ -88,7 +88,9 @@ sudo bash /opt/mailbat/install.sh update 1.4.0    # a given version
 
 Going back to an older version only works when the newer one added no migrations; restore the database backup otherwise.
 
-The configuration is in `/opt/mailbat/.env.production` (after a change: `cd /opt/mailbat && docker compose up -d`). Back it up together with the `db-data` and `storage` volumes: it holds the `APP_KEY`.
+Older installations ran MySQL 8.4. The first update to a version with MariaDB moves the data on its own: it stops Mailbat, dumps the MySQL database to `/opt/mailbat/backups/`, loads it into MariaDB and starts Mailbat again. The MySQL data stays in the `db-data` volume until you remove it (the installer prints the command). Going back to a version with MySQL is then refused.
+
+The configuration is in `/opt/mailbat/.env.production` (after a change: `cd /opt/mailbat && docker compose up -d`). Back it up together with the `mariadb-data` and `storage` volumes: it holds the `APP_KEY`.
 
 **Without Docker.** `install-native.sh` installs nginx, PHP-FPM, MariaDB, Supervisor (queue worker), the scheduler cron entry and, when you give it a domain, a Let's Encrypt certificate on a fresh Ubuntu 22.04/24.04 or Debian 12/13 server. It builds the application on the server, so it needs at least 1 GB of RAM. Settings as above, with `MAILBAT_REF` (branch or tag) instead of `MAILBAT_VERSION`; the default directory is `/var/www/mailbat`.
 
@@ -101,7 +103,7 @@ sudo bash /var/www/mailbat/install-native.sh update   # to upgrade
 
 ### Installing with Docker (by hand)
 
-The installer above does these steps on its own. One image (`ghcr.io/mailbat/mailbat`) runs the web server (FrankenPHP with automatic HTTPS), the queue worker and the scheduler; MySQL 8.4 runs in its own container. You only need Docker with the Compose plugin on the server.
+The installer above does these steps on its own. One image (`ghcr.io/mailbat/mailbat`) runs the web server (FrankenPHP with automatic HTTPS), the queue worker and the scheduler; MariaDB 11.4 runs in its own container, tuned to fit a small server (1 CPU, 1 GB RAM). You only need Docker with the Compose plugin on the server.
 
 ```bash
 mkdir mailbat && cd mailbat
@@ -119,6 +121,8 @@ On start the web container runs the migrations, seeds the permissions and links 
 
 Behind your own reverse proxy, set `SERVER_NAME=:80` and proxy to port 80 of the `app` container.
 
+MariaDB keeps at most 128 MB of data in memory. On a server with more RAM raise it with `DB_BUFFER_POOL_SIZE=512M` in the `.env` file next to `docker-compose.yml`.
+
 To update:
 
 ```bash
@@ -128,7 +132,22 @@ docker compose up -d
 
 To run an image built from the source: `docker build -t mailbat .` in the repository, then `MAILBAT_IMAGE=mailbat` in the `.env` file next to `docker-compose.yml`.
 
-Data lives in named volumes: `db-data` (database), `storage` (uploaded images and the generated key) and `caddy-data` (certificates). Back up `db-data` and `storage` together.
+Data lives in named volumes: `mariadb-data` (database), `storage` (uploaded images and the generated key) and `caddy-data` (certificates). Back up `mariadb-data` and `storage` together.
+
+**Moving from MySQL by hand.** Versions before MariaDB kept the database in the `db-data` volume. A new `docker-compose.yml` starts MariaDB on an empty `mariadb-data` volume, so copy the data over before you start it (`sudo bash install.sh update` does these steps on its own):
+
+```bash
+docker compose stop
+# 1. With the old docker-compose.yml: dump the MySQL database.
+docker compose up -d db
+docker compose exec -T db sh -c 'exec mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction --no-tablespaces "$MYSQL_DATABASE"' \
+    | sed 's/utf8mb4_0900_ai_ci/utf8mb4_unicode_ci/g' > mysql.sql
+docker compose stop db
+# 2. Download the new docker-compose.yml, set DB_CONNECTION=mariadb in .env.production, then load the dump.
+docker compose up -d db   # wait until "docker compose ps" shows it healthy
+docker compose exec -T db sh -c 'exec mariadb -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < mysql.sql
+docker compose up -d --remove-orphans
+```
 
 **Publishing the image.** The `docker` workflow builds the image for amd64 and arm64 and pushes it to `ghcr.io/mailbat/mailbat`: a `v1.4.0` tag publishes `1.4.0`, `1.4` and `latest`, the main branch publishes `edge`. The package has to be public on GitHub, so that servers can pull it without signing in.
 

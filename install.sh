@@ -7,12 +7,15 @@
 # Installs Docker (when it is missing), writes the configuration to /opt/mailbat
 # and starts the prebuilt Mailbat image: the web server (FrankenPHP, with an
 # automatic Let's Encrypt certificate when a domain is given), the queue worker,
-# the scheduler and MySQL. Nothing is built on the server.
+# the scheduler and MariaDB. Nothing is built on the server.
 #
 # Upgrade, or move to a given version (also back to an older one):
 #
 #   sudo bash /opt/mailbat/install.sh update            # the newest image of the installed version tag
 #   sudo bash /opt/mailbat/install.sh update 1.4.0      # a given version
+#
+# Installations from before the move to MariaDB have their MySQL data copied over on
+# the first update: the old MySQL volume (db-data) and a dump in backups/ are kept.
 #
 # Optional environment variables (they skip the matching question):
 #   MAILBAT_DOMAIN     public domain name, e.g. newsletter.example.com
@@ -127,6 +130,12 @@ random_string() {
     head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$1"
 }
 
+# Named volumes of the compose project: the MySQL data of older versions, and the MariaDB data.
+MYSQL_VOLUME="mailbat_db-data"
+MARIADB_VOLUME="mailbat_mariadb-data"
+# Written once the MySQL data is loaded into MariaDB: from then on the MySQL volume is only a backup.
+MARIADB_MOVED_MARKER="${MAILBAT_DIR}/.moved-to-mariadb"
+
 compose() {
     docker compose --project-name mailbat --project-directory "$MAILBAT_DIR" -f "$MAILBAT_DIR/docker-compose.yml" "$@"
 }
@@ -173,7 +182,7 @@ check_system() {
     esac
 
     if [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 900 ]; then
-        warn "Less than 1 GB of RAM: MySQL may run out of memory. Add swap if it does."
+        warn "Less than 1 GB of RAM: Mailbat may run out of memory. Add swap if it does."
     fi
 }
 
@@ -222,10 +231,24 @@ download_files() {
     mkdir -p "$MAILBAT_DIR"
     curl -fsSL "${RAW_URL}/${ref}/docker-compose.yml" -o "$MAILBAT_DIR/docker-compose.yml.new"
     curl -fsSL "${RAW_URL}/${ref}/install.sh" -o "$MAILBAT_DIR/install.sh.new"
+}
 
+apply_files() {
     mv "$MAILBAT_DIR/docker-compose.yml.new" "$MAILBAT_DIR/docker-compose.yml"
     mv "$MAILBAT_DIR/install.sh.new" "$MAILBAT_DIR/install.sh"
     chmod 700 "$MAILBAT_DIR/install.sh"
+}
+
+discard_files() {
+    rm -f "$MAILBAT_DIR/docker-compose.yml.new" "$MAILBAT_DIR/install.sh.new"
+}
+
+volume_exists() {
+    docker volume inspect "$1" >/dev/null 2>&1
+}
+
+downloaded_version_uses_mariadb() {
+    grep -q 'mariadb-data' "$MAILBAT_DIR/docker-compose.yml.new"
 }
 
 write_config() {
@@ -274,7 +297,7 @@ CADDY_GLOBAL_OPTIONS=${caddy_options}
 # Do not change it: it also encrypts the stored passwords and keys. Back it up.
 APP_KEY=${app_key}
 
-DB_CONNECTION=mysql
+DB_CONNECTION=mariadb
 DB_HOST=db
 DB_PORT=3306
 DB_DATABASE=mailbat
@@ -305,12 +328,11 @@ start_containers() {
     compose up -d --remove-orphans
 }
 
-wait_until_healthy() {
-    step "Waiting for Mailbat to start (migrations included)"
-
-    local waited=0 container status
+wait_for_service() {
+    # wait_for_service SERVICE -> returns once the health check of the service passes.
+    local service="$1" waited=0 container status
     while [ "$waited" -lt "$HEALTH_TIMEOUT_SECONDS" ]; do
-        container="$(compose ps -q app 2>/dev/null || true)"
+        container="$(compose ps -q "$service" 2>/dev/null || true)"
         status=""
         if [ -n "$container" ]; then
             status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || true)"
@@ -324,7 +346,72 @@ wait_until_healthy() {
         waited=$((waited + 5))
     done
 
+    return 1
+}
+
+wait_until_healthy() {
+    step "Waiting for Mailbat to start (migrations included)"
+
+    wait_for_service app && return 0
+
     fail "Mailbat did not start in $((HEALTH_TIMEOUT_SECONDS / 60)) minutes. See the output with: cd ${MAILBAT_DIR} && docker compose logs app db"
+}
+
+# ---------------------------------------------------------------------------
+# Moving the data of older versions from MySQL to MariaDB
+# ---------------------------------------------------------------------------
+
+env_value() {
+    # env_value KEY -> its value in .env.production, without surrounding quotes.
+    grep -E "^$1=" "$MAILBAT_DIR/.env.production" | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'
+}
+
+dump_mysql() {
+    # A temporary MySQL container reads the old volume, whichever docker-compose.yml is in place.
+    step "Copying the MySQL data for the move to MariaDB"
+
+    compose stop
+
+    local export_container="mailbat-mysql-export" waited=0
+    docker rm -f "$export_container" >/dev/null 2>&1 || true
+    docker run -d --name "$export_container" -v "${MYSQL_VOLUME}:/var/lib/mysql" \
+        -e MYSQL_USER="$(env_value MYSQL_USER)" -e MYSQL_PASSWORD="$(env_value MYSQL_PASSWORD)" \
+        -e MYSQL_DATABASE="$(env_value MYSQL_DATABASE)" mysql:8.4 >/dev/null
+
+    until docker exec "$export_container" mysqladmin ping -h 127.0.0.1 --silent >/dev/null 2>&1; do
+        [ "$waited" -lt "$HEALTH_TIMEOUT_SECONDS" ] || fail "MySQL did not start. See: docker logs ${export_container}"
+        sleep 2
+        waited=$((waited + 2))
+    done
+
+    mkdir -p "$MAILBAT_DIR/backups"
+    MYSQL_DUMP="$MAILBAT_DIR/backups/mysql-$(date +%Y%m%d-%H%M%S).sql"
+
+    # The password goes in an option file, so that it is not on the command line.
+    # MariaDB older than 11.4.5 does not know the MySQL 8 default collation.
+    (umask 077 && docker exec "$export_container" sh -c 'printf "[client]\nuser=%s\npassword=%s\n" "$MYSQL_USER" "$MYSQL_PASSWORD" > /tmp/dump.cnf \
+            && mysqldump --defaults-extra-file=/tmp/dump.cnf --single-transaction --quick --hex-blob --no-tablespaces \
+                --set-gtid-purged=OFF "$MYSQL_DATABASE"; status=$?; rm -f /tmp/dump.cnf; exit $status' \
+        | sed 's/utf8mb4_0900_ai_ci/utf8mb4_unicode_ci/g' > "$MYSQL_DUMP")
+
+    docker rm -f "$export_container" >/dev/null
+
+    grep -q 'CREATE TABLE' "$MYSQL_DUMP" || fail "The MySQL dump is empty (${MYSQL_DUMP}). Nothing was changed: start the old version again with: cd ${MAILBAT_DIR} && docker compose up -d"
+}
+
+restore_into_mariadb() {
+    # Runs with the new docker-compose.yml: MariaDB starts on an empty volume and creates the database and the user.
+    step "Loading the data into MariaDB"
+
+    sed -i -E 's/^DB_CONNECTION=mysql$/DB_CONNECTION=mariadb/' "$MAILBAT_DIR/.env.production"
+
+    compose up -d --remove-orphans db
+    wait_for_service db || fail "MariaDB did not start. The MySQL data is kept in the ${MYSQL_VOLUME} volume and in ${MYSQL_DUMP}. See: cd ${MAILBAT_DIR} && docker compose logs db"
+
+    compose exec -T db sh -c 'exec mariadb --user="$MYSQL_USER" --password="$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < "$MYSQL_DUMP" \
+        || fail "The data could not be loaded into MariaDB. The MySQL data is kept in the ${MYSQL_VOLUME} volume and in ${MYSQL_DUMP}."
+
+    touch "$MARIADB_MOVED_MARKER"
 }
 
 create_admin() {
@@ -382,6 +469,7 @@ run_install() {
 
     install_docker
     download_files
+    apply_files
     write_config
     start_containers
     wait_until_healthy
@@ -422,9 +510,35 @@ run_update() {
 
     install_docker
     download_files
+
+    local move_to_mariadb="false"
+    if volume_exists "$MARIADB_VOLUME" && ! downloaded_version_uses_mariadb; then
+        discard_files
+        fail "Version ${MAILBAT_VERSION} still uses MySQL, but this installation has moved to MariaDB. Going back to it is not supported."
+    fi
+    if volume_exists "$MYSQL_VOLUME" && [ ! -e "$MARIADB_MOVED_MARKER" ] && downloaded_version_uses_mariadb; then
+        if volume_exists "$MARIADB_VOLUME"; then
+            discard_files
+            fail "An earlier move to MariaDB did not finish. The MySQL data is intact in the ${MYSQL_VOLUME} volume. Remove the incomplete MariaDB data, then run the update again: cd ${MAILBAT_DIR} && docker compose rm -sf db && docker volume rm ${MARIADB_VOLUME}  (if you moved the data yourself, run instead: touch ${MARIADB_MOVED_MARKER})"
+        fi
+        move_to_mariadb="true"
+        dump_mysql
+    fi
+
+    apply_files
     set_compose_variable MAILBAT_VERSION "$MAILBAT_VERSION"
+
+    if [ "$move_to_mariadb" = "true" ]; then
+        restore_into_mariadb
+    fi
+
     start_containers
     wait_until_healthy
+
+    if [ "$move_to_mariadb" = "true" ]; then
+        info "The data has moved to MariaDB. The old MySQL data is kept until you remove it:"
+        info "  docker volume rm ${MYSQL_VOLUME} && rm ${MYSQL_DUMP}"
+    fi
 
     step "Removing the old images"
     docker image prune -f >/dev/null || true
