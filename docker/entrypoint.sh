@@ -23,7 +23,6 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
 
     php artisan migrate --force
     php artisan db:seed --class=PermissionSeeder --force
-    php artisan storage:link --force
     php artisan optimize
 
     # With MAILBAT_ADMIN_EMAIL set, the first start creates the super admin and completes the setup, so the

@@ -61,10 +61,12 @@ COPY --from=vendor /var/www/html ./
 COPY --from=assets /app/public/build ./public/build
 
 # Run as a regular user; the binary may bind ports 80 and 443 without root.
+# public/ belongs to root, so the public/storage link is made here, not at start.
 RUN setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
     && mkdir -p storage/app/public storage/app/private storage/framework/cache/data \
         storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
         /data/caddy /config/caddy \
+    && ln -s /var/www/html/storage/app/public public/storage \
     && chown -R www-data:www-data storage bootstrap/cache /data/caddy /config/caddy
 
 USER www-data
