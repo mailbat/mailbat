@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/images/m-mailbat-logo-light.png">
+  <img alt="Mailbat" src="public/images/m-mailbat-logo-dark.png" width="240">
+</picture>
+
 # Mailbat
 
 A self-hosted newsletter application: mailing lists, subscription forms (with double opt-in), campaigns and drip sequences, open and click tracking, bounce handling and roles. Built with Laravel 13, Livewire and Tailwind.
