@@ -16,6 +16,7 @@ use App\Models\Subscriber;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 
 /*
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Mail;
 |--------------------------------------------------------------------------
 |
 | Run with: vendor/bin/pest tests/Browser
+| The README images only: vendor/bin/pest tests/Browser --filter="readme screenshot"
 |
 | The pages are opened in an English interface with English demo content, and the screenshots are saved to
 | tests/Browser/Screenshots. The data is made up here (not by the factories' faker, which follows APP_FAKER_LOCALE).
@@ -237,6 +239,21 @@ function visitInColorScheme(string $url, string $colorScheme): mixed
 }
 
 foreach (['light', 'dark'] as $colorScheme) {
+    test("readme screenshot: dashboard ({$colorScheme})", function () use ($colorScheme) {
+        visitInColorScheme(route('dashboard'), $colorScheme)
+            ->resize(1440, 1000)
+            ->assertSee('Dashboard')
+            ->wait(1)
+            ->screenshot(fullPage: false, filename: "readme-dashboard-{$colorScheme}");
+
+        $readmeImage = base_path("docs/images/dashboard-{$colorScheme}.png");
+
+        File::ensureDirectoryExists(dirname($readmeImage));
+        File::copy(base_path("tests/Browser/Screenshots/readme-dashboard-{$colorScheme}.png"), $readmeImage);
+
+        expect($readmeImage)->toBeFile();
+    });
+
     test("screenshot: dashboard ({$colorScheme})", function () use ($colorScheme) {
         visitInColorScheme(route('dashboard'), $colorScheme)
             ->resize(1440, 1000)
