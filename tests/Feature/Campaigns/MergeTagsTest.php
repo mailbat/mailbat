@@ -144,7 +144,7 @@ describe('the editor', function () {
             ->call('sendTestMail')
             ->assertHasNoErrors();
 
-        Mail::assertSent(CampaignMail::class, fn (CampaignMail $mail): bool => $mail->envelope()->subject === '[Teszt] Szia Anna!'
+        Mail::assertSent(CampaignMail::class, fn (CampaignMail $mail): bool => $mail->envelope()->subject === __('campaigns.test_mail.subject_prefix').' Szia Anna!'
             && str_contains($mail->render(), 'Üdv Szeged-ből'));
     });
 });

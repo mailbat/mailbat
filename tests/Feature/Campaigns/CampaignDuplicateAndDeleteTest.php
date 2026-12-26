@@ -35,7 +35,7 @@ test('a copy is a draft with the same type, lists and emails, but nothing of the
         ->assertRedirect(route('campaigns.show', $copy = Campaign::query()->latest('id')->first()));
 
     expect($copy)
-        ->name->toBe('Őszi akció (másolat)')
+        ->name->toBe(__('campaigns.duplicate.name', ['name' => 'Őszi akció']))
         ->type->toBe(CampaignType::Broadcast)
         ->status->toBe(CampaignStatus::Draft)
         ->started_at->toBeNull();

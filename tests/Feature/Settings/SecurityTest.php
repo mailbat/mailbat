@@ -70,7 +70,7 @@ test('security settings page renders without two factor when feature is disabled
         ->get(route('security.edit'))
         ->assertOk()
         ->assertSee(__('account_settings.security.password.heading'))
-        ->assertDontSee(__('account_settings.security.passkeys.heading'))
+        ->assertDontSee(__('account_settings.security.passkeys.description'))
         ->assertDontSee(__('account_settings.security.two_factor.heading'));
 });
 
