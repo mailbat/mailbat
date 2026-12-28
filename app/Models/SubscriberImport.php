@@ -6,11 +6,14 @@ use App\Concerns\ReadsCsvFiles;
 use App\Enums\ConsentSource;
 use App\Enums\ImportColumnTarget;
 use App\Enums\ImportDuplicateStrategy;
+use App\Enums\SettingField;
 use App\Enums\SubscriberImportStatus;
 use App\Enums\SubscriberStatus;
 use Database\Factories\SubscriberImportFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -53,7 +56,7 @@ use Illuminate\Support\Facades\Storage;
 class SubscriberImport extends Model
 {
     /** @use HasFactory<SubscriberImportFactory> */
-    use HasFactory, ReadsCsvFiles;
+    use HasFactory, MassPrunable, ReadsCsvFiles;
 
     /**
      * The disk the uploaded files wait on until they are imported.
@@ -335,5 +338,22 @@ class SubscriberImport extends Model
         }
 
         return $details;
+    }
+
+    /**
+     * The imports that finished (or failed) before the retention setting, deleted every night (see mailbat:prune).
+     * Their files are deleted when they finish, and the subscribers they imported stay.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        $cutoff = Setting::retentionCutoff(SettingField::RetentionSubscriberImports);
+
+        return static::query()
+            ->whereIn('status', [SubscriberImportStatus::Completed, SubscriberImportStatus::Failed])
+            // Kept forever when the setting is emptied: the query matches nothing.
+            ->when(is_null($cutoff), fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->when(! is_null($cutoff), fn (Builder $query) => $query->where('finished_at', '<', $cutoff));
     }
 }

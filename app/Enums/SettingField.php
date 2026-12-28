@@ -34,6 +34,11 @@ enum SettingField: string
     case BouncesMailgunSigningKey = 'bounces.mailgun_signing_key';
     case BouncesSendgridVerificationKey = 'bounces.sendgrid_verification_key';
 
+    case RetentionWebhookDeliveries = 'retention.webhook_deliveries';
+    case RetentionBounceEvents = 'retention.bounce_events';
+    case RetentionSubscriberImports = 'retention.subscriber_imports';
+    case RetentionFailedJobs = 'retention.failed_jobs';
+
     /**
      * The group the setting belongs to, e.g. "site".
      */
@@ -75,7 +80,8 @@ enum SettingField: string
         return match ($this) {
             self::SiteContactEmail, self::MailFromAddress => 'email',
             self::SiteUrl, self::SitePrivacyPolicyUrl => 'url',
-            self::MailPort, self::SendingPerMinute, self::SendingPerHour => 'number',
+            self::MailPort, self::SendingPerMinute, self::SendingPerHour, self::RetentionWebhookDeliveries,
+            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs => 'number',
             self::MailPassword => 'password',
             self::MailEncryption, self::SiteTimezone, self::TrackingOpens => 'select',
             self::FooterAddress, self::FooterDetails => 'textarea',
@@ -125,6 +131,9 @@ enum SettingField: string
             self::TrackingOpens => 'enabled',
             self::MailPort => 587,
             self::MailEncryption => 'tls',
+            self::RetentionWebhookDeliveries, self::RetentionFailedJobs => 30,
+            self::RetentionSubscriberImports => 90,
+            self::RetentionBounceEvents => 365,
             default => null,
         };
     }
@@ -140,6 +149,8 @@ enum SettingField: string
             self::SiteContactEmail, self::MailFromAddress => ['nullable', 'email', 'max:255'],
             self::MailPort => ['nullable', 'integer', 'between:1,65535'],
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
+            self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
+            self::RetentionFailedJobs => ['nullable', 'integer', 'between:1,36500'],
             self::MailEncryption, self::TrackingOpens => ['required', 'in:'.implode(',', array_keys($this->options()))],
             self::SiteTimezone => ['required', 'timezone:all'],
             self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],

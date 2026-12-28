@@ -31,6 +31,10 @@ return [
             'label' => 'Bounces',
             'description' => 'Mailgun and SendGrid sign their notifications; if you enter their key, only signed notifications are accepted. Without it, the secret token of the webhook address protects it.',
         ],
+        'retention' => [
+            'label' => 'Data retention',
+            'description' => 'Old log records are deleted every night, so the database does not grow without limit. Enter the number of days to keep them; leave a field empty to keep those records forever. Campaign statistics (sent, opened, clicked, top links) are never deleted.',
+        ],
     ],
     'fields' => [
         'site' => [
@@ -64,6 +68,12 @@ return [
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (the public key).'],
+        ],
+        'retention' => [
+            'webhook_deliveries' => ['label' => 'Webhook log (days)', 'help' => 'The finished calls of the outgoing webhooks. Calls still waiting to be retried are kept.'],
+            'bounce_events' => ['label' => 'Bounce events (days)', 'help' => 'The bounce and complaint notifications of the mail providers. The status of the subscribers does not change when they are deleted.'],
+            'subscriber_imports' => ['label' => 'Import history (days)', 'help' => 'Finished and failed CSV imports, counted from when they finished. The imported subscribers stay.'],
+            'failed_jobs' => ['label' => 'Failed jobs (days)', 'help' => 'Failed background jobs. After deletion they can no longer be retried.'],
         ],
     ],
     'options' => [

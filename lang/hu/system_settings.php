@@ -31,6 +31,10 @@ return [
             'label' => 'Visszapattanások',
             'description' => 'A Mailgun és a SendGrid aláírja az értesítéseit; ha megadod a kulcsukat, csak az aláírt értesítéseket fogadjuk el. Nélküle a webhook-cím titkos tokenje véd.',
         ],
+        'retention' => [
+            'label' => 'Adatmegőrzés',
+            'description' => 'A régi naplóadatok minden éjjel törlődnek, hogy az adatbázis ne nőjön korlátlanul. Add meg, hány napig maradjanak meg; ha üresen hagysz egy mezőt, azok az adatok örökre megmaradnak. A kampánystatisztika (kiküldött, megnyitott, kattintott levelek, legtöbbet kattintott linkek) sosem törlődik.',
+        ],
     ],
     'fields' => [
         'site' => [
@@ -64,6 +68,12 @@ return [
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (a nyilvános kulcs).'],
+        ],
+        'retention' => [
+            'webhook_deliveries' => ['label' => 'Webhook-napló (nap)', 'help' => 'A kimenő webhookok lezárult hívásai. Az újrapróbálásra váró hívások megmaradnak.'],
+            'bounce_events' => ['label' => 'Visszapattanási események (nap)', 'help' => 'A levelezőszolgáltatók visszapattanási és panaszértesítései. A törlésük nem változtat a feliratkozók státuszán.'],
+            'subscriber_imports' => ['label' => 'Importálási előzmények (nap)', 'help' => 'A befejezett és a sikertelen CSV-importok, a befejezésüktől számítva. Az importált feliratkozók megmaradnak.'],
+            'failed_jobs' => ['label' => 'Sikertelen jobok (nap)', 'help' => 'A sikertelen háttérfeladatok. Törlés után már nem indíthatók újra.'],
         ],
     ],
     'options' => [
