@@ -14,6 +14,14 @@
 #   sudo bash /opt/mailbat/install.sh update            # the newest image of the installed version tag
 #   sudo bash /opt/mailbat/install.sh update 1.4.0      # a given version
 #
+# A backup is made before every update (skip it with MAILBAT_SKIP_BACKUP=1), and
+# every night while the daily backup is on (System settings). The backups are in
+# /opt/mailbat/backups. Restore one, also on a new server installed with the same
+# domain:
+#
+#   sudo bash /opt/mailbat/install.sh restore mailbat-2026-12-28-023000.zip
+#   sudo bash /opt/mailbat/install.sh restore /root/mailbat-2026-12-28-023000.zip
+#
 # Installations from before the move to MariaDB have their MySQL data copied over on
 # the first update: the old MySQL volume (db-data) and a dump in backups/ are kept.
 #
@@ -54,6 +62,10 @@ HEALTH_TIMEOUT_SECONDS=300
 CURRENT_STEP="start"
 MODE="${1:-install}"
 REQUESTED_VERSION="${2:-}"
+# The containers run as www-data, whose user id is 33 in the image.
+CONTAINER_UID=33
+BACKUPS_DIR="${MAILBAT_DIR}/backups"
+CONTAINER_BACKUPS_DIR="/var/www/html/storage/backups"
 
 if [ -t 1 ]; then
     BOLD=$'\033[1m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; RESET=$'\033[0m'
@@ -414,6 +426,44 @@ restore_into_mariadb() {
     touch "$MARIADB_MOVED_MARKER"
 }
 
+# ---------------------------------------------------------------------------
+# Backups
+# ---------------------------------------------------------------------------
+
+prepare_backups_dir() {
+    # Mounted into the containers; Docker would create it for root, whom the containers do not run as.
+    mkdir -p "$BACKUPS_DIR"
+    chown "$CONTAINER_UID:$CONTAINER_UID" "$BACKUPS_DIR"
+    chmod 700 "$BACKUPS_DIR"
+}
+
+app_is_running() {
+    [ -n "$(compose ps -q --status running app 2>/dev/null || true)" ]
+}
+
+can_back_up() {
+    artisan list --raw 2>/dev/null | grep -q '^mailbat:backup '
+}
+
+backup_before_update() {
+    if [ "${MAILBAT_SKIP_BACKUP:-}" = "1" ]; then
+        warn "No backup is made before the update (MAILBAT_SKIP_BACKUP=1)."
+        return 0
+    fi
+    if ! app_is_running; then
+        warn "Mailbat is not running, so no backup is made before the update."
+        return 0
+    fi
+    if ! can_back_up; then
+        warn "The installed version cannot make backups yet, so none is made before this update."
+        return 0
+    fi
+
+    step "Backing up the data before the update"
+    artisan mailbat:backup \
+        || fail "The backup failed (see above), so nothing was updated. To update without a backup: sudo MAILBAT_SKIP_BACKUP=1 bash ${MAILBAT_DIR}/install.sh update"
+}
+
 create_admin() {
     ADMIN_CREATED="false"
 
@@ -471,6 +521,7 @@ run_install() {
     download_files
     apply_files
     write_config
+    prepare_backups_dir
     start_containers
     wait_until_healthy
     create_admin
@@ -489,7 +540,8 @@ run_install() {
         printf '  %s%s%s\n' "$BOLD" "$(artisan mailbat:setup-url | grep -o 'http[^ ]*setup?token=[^ ]*' || true)" "$RESET"
         printf '  Print it again later with: cd %s && docker compose exec app php artisan mailbat:setup-url\n' "$MAILBAT_DIR"
     fi
-    printf '  Configuration: %s/.env.production (back it up: it holds the APP_KEY)\n' "$MAILBAT_DIR"
+    printf '  Configuration: %s/.env.production (it holds the APP_KEY)\n' "$MAILBAT_DIR"
+    printf '  Backups:       %s (every night; copy them off this server regularly)\n' "$BACKUPS_DIR"
     printf '  Logs:          cd %s && docker compose logs -f app worker\n' "$MAILBAT_DIR"
     printf '  Update later:  sudo bash %s/install.sh update\n\n' "$MAILBAT_DIR"
     printf 'Outgoing mail is configured in the interface (Settings), not in .env.production.\n'
@@ -509,6 +561,7 @@ run_update() {
     send_ping "update_started"
 
     install_docker
+    backup_before_update
     download_files
 
     local move_to_mariadb="false"
@@ -527,6 +580,7 @@ run_update() {
 
     apply_files
     set_compose_variable MAILBAT_VERSION "$MAILBAT_VERSION"
+    prepare_backups_dir
 
     if [ "$move_to_mariadb" = "true" ]; then
         restore_into_mariadb
@@ -547,8 +601,71 @@ run_update() {
     info "Mailbat is up to date (${MAILBAT_VERSION})."
 }
 
+run_restore() {
+    local source="$REQUESTED_VERSION" name key_output backup_key
+
+    check_system
+    [ -e "$MAILBAT_DIR/docker-compose.yml" ] || fail "No Mailbat installation found in ${MAILBAT_DIR}. On a new server install Mailbat first, with the same domain, then restore the backup into it."
+    [ -n "$source" ] || fail "Name the backup to restore: sudo bash ${MAILBAT_DIR}/install.sh restore <file>"
+    app_is_running || fail "Mailbat is not running. Start it first: cd ${MAILBAT_DIR} && docker compose up -d"
+    can_back_up || fail "The installed version cannot restore backups. Update it first: sudo bash ${MAILBAT_DIR}/install.sh update"
+
+    prepare_backups_dir
+
+    # The containers only see the backups folder: a backup from elsewhere is copied into it.
+    if [ -f "$source" ]; then
+        name="$(basename "$source")"
+        if [ "$(realpath "$source")" != "$(realpath -m "$BACKUPS_DIR/$name")" ]; then
+            cp "$source" "$BACKUPS_DIR/$name"
+        fi
+    elif [ -f "$BACKUPS_DIR/$source" ]; then
+        name="$source"
+    else
+        fail "The backup ${source} was not found (nor in ${BACKUPS_DIR})."
+    fi
+    chown "$CONTAINER_UID:$CONTAINER_UID" "$BACKUPS_DIR/$name"
+    chmod 600 "$BACKUPS_DIR/$name"
+
+    step "Reading the backup"
+    if ! key_output="$(artisan mailbat:restore "${CONTAINER_BACKUPS_DIR}/${name}" --app-key)"; then
+        printf '%s\n' "$key_output" >&2
+        fail "${name} cannot be restored (see above). Nothing was changed."
+    fi
+    backup_key="$(printf '%s\n' "$key_output" | tail -n 1 | tr -d '\r')"
+
+    if [ -r /dev/tty ] && [ "${MAILBAT_ASSUME_YES:-}" != "1" ]; then
+        local answer=""
+        read -r -p "The current data of Mailbat is replaced with the backup ${name}. Continue? [y/N] " answer < /dev/tty || true
+        [[ "$answer" =~ ^[Yy]$ ]] || fail "Nothing was changed."
+    fi
+
+    step "Stopping the queue worker and the scheduler"
+    compose stop worker scheduler
+
+    # The restore backs up the current data first, still under the current APP_KEY.
+    step "Restoring ${name}"
+    if ! artisan mailbat:restore "${CONTAINER_BACKUPS_DIR}/${name}" --force; then
+        fail "The restore failed (see above). The queue worker and the scheduler stay stopped; start them once it is fixed: cd ${MAILBAT_DIR} && docker compose start worker scheduler"
+    fi
+
+    if [ "$backup_key" != "$(env_value APP_KEY)" ]; then
+        step "Switching to the APP_KEY of the backup"
+        cp -p "$MAILBAT_DIR/.env.production" "$MAILBAT_DIR/.env.production.before-restore"
+        sed -i -E "s|^APP_KEY=.*$|APP_KEY=${backup_key}|" "$MAILBAT_DIR/.env.production"
+        info "The previous configuration is kept in ${MAILBAT_DIR}/.env.production.before-restore"
+    fi
+
+    # Recreates the containers whose configuration changed, and starts the stopped ones.
+    step "Starting Mailbat"
+    compose up -d --remove-orphans
+    wait_until_healthy
+
+    info "The backup ${name} was restored."
+}
+
 case "$MODE" in
     install) run_install ;;
     update) run_update ;;
-    *) fail "Unknown command '${MODE}'. Use: install (default) or update [version]." ;;
+    restore) run_restore ;;
+    *) fail "Unknown command '${MODE}'. Use: install (default), update [version] or restore <backup>." ;;
 esac

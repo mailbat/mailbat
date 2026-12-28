@@ -108,6 +108,22 @@ class Setting extends Model
     }
 
     /**
+     * Whether the database and the files are backed up every night (see mailbat:backup).
+     */
+    public static function backsUpDaily(): bool
+    {
+        return self::getValue(SettingField::BackupsDaily->value, SettingField::BackupsDaily->default()) !== 'disabled';
+    }
+
+    /**
+     * How many of the newest backups are kept; the older ones are deleted after each backup.
+     */
+    public static function backupsToKeep(): int
+    {
+        return max(1, (int) self::getValue(SettingField::BackupsKeep->value, SettingField::BackupsKeep->default()));
+    }
+
+    /**
      * How many days the records of a retention setting are kept; null when they are kept forever (the setting was
      * emptied).
      */

@@ -39,6 +39,9 @@ enum SettingField: string
     case RetentionSubscriberImports = 'retention.subscriber_imports';
     case RetentionFailedJobs = 'retention.failed_jobs';
 
+    case BackupsDaily = 'backups.daily';
+    case BackupsKeep = 'backups.keep';
+
     /**
      * The group the setting belongs to, e.g. "site".
      */
@@ -81,9 +84,9 @@ enum SettingField: string
             self::SiteContactEmail, self::MailFromAddress => 'email',
             self::SiteUrl, self::SitePrivacyPolicyUrl => 'url',
             self::MailPort, self::SendingPerMinute, self::SendingPerHour, self::RetentionWebhookDeliveries,
-            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs => 'number',
+            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::BackupsKeep => 'number',
             self::MailPassword => 'password',
-            self::MailEncryption, self::SiteTimezone, self::TrackingOpens => 'select',
+            self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::BackupsDaily => 'select',
             self::FooterAddress, self::FooterDetails => 'textarea',
             default => 'text',
         };
@@ -110,7 +113,7 @@ enum SettingField: string
                 'ssl' => 'SSL',
                 'none' => __('system_settings.options.none'),
             ],
-            self::TrackingOpens => [
+            self::TrackingOpens, self::BackupsDaily => [
                 'enabled' => __('system_settings.options.enabled'),
                 'disabled' => __('system_settings.options.disabled'),
             ],
@@ -128,7 +131,8 @@ enum SettingField: string
             self::SiteName => config('app.name'),
             self::SiteUrl => config('app.url'),
             self::SiteTimezone => 'Europe/Budapest',
-            self::TrackingOpens => 'enabled',
+            self::TrackingOpens, self::BackupsDaily => 'enabled',
+            self::BackupsKeep => 7,
             self::MailPort => 587,
             self::MailEncryption => 'tls',
             self::RetentionWebhookDeliveries, self::RetentionFailedJobs => 30,
@@ -151,7 +155,8 @@ enum SettingField: string
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
             self::RetentionFailedJobs => ['nullable', 'integer', 'between:1,36500'],
-            self::MailEncryption, self::TrackingOpens => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::MailEncryption, self::TrackingOpens, self::BackupsDaily => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::BackupsKeep => ['required', 'integer', 'between:1,365'],
             self::SiteTimezone => ['required', 'timezone:all'],
             self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],
             self::FooterAddress, self::FooterDetails => ['nullable', 'string', 'max:500'],

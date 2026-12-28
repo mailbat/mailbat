@@ -37,7 +37,7 @@ sudo bash /opt/mailbat/install.sh update          # the newest image of the inst
 sudo bash /opt/mailbat/install.sh update 1.4.0    # a given version
 ```
 
-The configuration is in `/opt/mailbat/.env.production`. Back it up together with the `mariadb-data` and `storage` volumes: it holds the `APP_KEY`.
+The configuration is in `/opt/mailbat/.env.production`, and the backups are in `/opt/mailbat/backups` (see [Backups](#backups)).
 
 ### Without Docker (native)
 
@@ -70,6 +70,21 @@ Environment variables skip the matching questions:
 | `MAILBAT_TELEMETRY` | `off` disables the anonymous install counter (it never sends the domain, an email address or a password) |
 
 If no admin was created, open the setup address the installer prints at the end (or print it again with `php artisan mailbat:setup-url`). The SMTP server, sender, sending limits and footer are set in the interface, under **System settings**.
+
+### Backups
+
+Every night at 02:30 UTC, and before every update, Mailbat saves the database, the uploaded images and the `APP_KEY` into one file: `/opt/mailbat/backups` with Docker, `/var/www/mailbat/storage/backups` without it. The last 7 are kept; both can be changed under **System settings → Backups**. Make one by hand with `php artisan mailbat:backup` (with Docker: `cd /opt/mailbat && docker compose exec app php artisan mailbat:backup`).
+
+The backups stay on the server, so copy them somewhere else regularly (e.g. with `rsync` or the snapshots of your provider). They hold the `APP_KEY`, which decrypts the stored SMTP password: keep them as safe as the server.
+
+To restore one, also on a new server installed with the same domain:
+
+```bash
+sudo bash /opt/mailbat/install.sh restore /root/mailbat-2026-12-28-023000.zip               # with Docker
+sudo bash /var/www/mailbat/install-native.sh restore /root/mailbat-2026-12-28-023000.zip    # without Docker
+```
+
+The data before the restore is backed up first, and the `APP_KEY` of the backup is put into the configuration. A backup made by a newer version of Mailbat is refused: update first. Set `MAILBAT_SKIP_BACKUP=1` to update without a backup.
 
 ## License
 
