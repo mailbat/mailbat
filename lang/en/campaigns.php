@@ -48,6 +48,7 @@ return [
         'stopped' => 'Stopped',
     ],
     'delivery_statuses' => [
+        'sending' => 'Sending',
         'sent' => 'Sent',
         'failed' => 'Failed',
     ],

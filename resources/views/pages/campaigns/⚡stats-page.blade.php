@@ -488,7 +488,7 @@ new class extends Component
                                     <td class="px-5 py-3 text-neutral-900 dark:text-neutral-100">{{ $delivery->recipient?->subscriber?->email }}</td>
                                     <td class="max-w-xs truncate px-5 py-3 text-neutral-600 dark:text-neutral-300">{{ $delivery->subject }}</td>
                                     <td class="px-5 py-3">
-                                        <x-badge :color="$delivery->status === \App\Enums\CampaignDeliveryStatus::Sent ? 'green' : 'red'" :title="$delivery->error">{{ $delivery->status->label() }}</x-badge>
+                                        <x-badge :color="match ($delivery->status) { \App\Enums\CampaignDeliveryStatus::Sent => 'green', \App\Enums\CampaignDeliveryStatus::Sending => 'neutral', \App\Enums\CampaignDeliveryStatus::Failed => 'red' }" :title="$delivery->error">{{ $delivery->status->label() }}</x-badge>
                                     </td>
                                     <td class="px-5 py-3 whitespace-nowrap">
                                         @if ($delivery->wasOpened())

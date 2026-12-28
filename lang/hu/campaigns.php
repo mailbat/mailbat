@@ -48,6 +48,7 @@ return [
         'stopped' => 'Leállítva',
     ],
     'delivery_statuses' => [
+        'sending' => 'Küldés alatt',
         'sent' => 'Elküldve',
         'failed' => 'Sikertelen',
     ],

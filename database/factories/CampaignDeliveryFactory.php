@@ -42,6 +42,16 @@ class CampaignDeliveryFactory extends Factory
     }
 
     /**
+     * Indicate that the email is being handed over to the mail server, or that the attempt was interrupted while it was.
+     */
+    public function sending(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => CampaignDeliveryStatus::Sending,
+        ]);
+    }
+
+    /**
      * Indicate that the email could not be sent.
      */
     public function failed(): static
