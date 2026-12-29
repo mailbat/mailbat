@@ -99,9 +99,10 @@ test('loading a dump recreates the database first, so no table of a newer versio
 });
 
 test('a database other than MariaDB or MySQL cannot be backed up', function () {
+    config(['database.connections.backup-test' => ['driver' => 'sqlite', 'database' => ':memory:']]);
     Process::fake();
 
-    expect(fn () => app(DatabaseDump::class)->create('/backups/database.sql'))
+    expect(fn () => (new DatabaseDump('backup-test'))->create('/backups/database.sql'))
         ->toThrow(RuntimeException::class, 'Backups need a MariaDB or MySQL database');
 
     Process::assertNothingRan();
