@@ -418,4 +418,8 @@ return [
         'sequence_locked' => 'A befejezett kampány levélsora már nem módosítható.',
         'email_locked' => 'A már kiküldött levelek nem módosíthatók, és elébük sem tehető levél.',
     ],
+    'web_view' => [
+        'link' => 'Megnyitás böngészőben',
+        'text' => 'Ha a levél nem jelenik meg jól, nyisd meg böngészőben:',
+    ],
 ];

@@ -418,4 +418,8 @@ return [
         'sequence_locked' => 'The email sequence of a completed campaign can no longer be changed.',
         'email_locked' => 'Emails that have already gone out cannot be changed, and no email can be placed before them.',
     ],
+    'web_view' => [
+        'link' => 'View in browser',
+        'text' => 'If this email does not display correctly, view it in your browser:',
+    ],
 ];

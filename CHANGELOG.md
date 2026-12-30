@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Daily database backups with a restore process, related commands and settings.
 - Data retention settings for logs, with a pruning command.
 - A `sending` status for campaign deliveries.
+- A "View in browser" link at the top of campaign emails, which opens the recipient's email on a signed web page.
 - Dashboard screenshots and responsive logo images in the README.
 
 ### Changed
