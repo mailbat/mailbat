@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\SettingField;
 use App\Enums\WebhookDeliveryStatus;
 use Database\Factories\WebhookDeliveryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -32,7 +35,7 @@ use Illuminate\Support\Carbon;
 class WebhookDelivery extends Model
 {
     /** @use HasFactory<WebhookDeliveryFactory> */
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, MassPrunable;
 
     /**
      * The default values of the attributes.
@@ -102,5 +105,22 @@ class WebhookDelivery extends Model
     public function uniqueIds(): array
     {
         return ['uuid'];
+    }
+
+    /**
+     * The finished calls older than the retention setting, deleted every night (see mailbat:prune). A call still
+     * waiting for a retry is kept.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        $cutoff = Setting::retentionCutoff(SettingField::RetentionWebhookDeliveries);
+
+        return static::query()
+            ->whereNot('status', WebhookDeliveryStatus::Pending)
+            // Kept forever when the setting is emptied: the query matches nothing.
+            ->when(is_null($cutoff), fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->when(! is_null($cutoff), fn (Builder $query) => $query->where('created_at', '<', $cutoff));
     }
 }

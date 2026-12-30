@@ -21,6 +21,5 @@ test('a wrong password is shown as an error on the confirm password screen', fun
         ->post(route('password.confirm.store'), ['password' => 'wrong-password']);
 
     $response->assertOk()
-        ->assertSee(__('The provided password was incorrect.'))
-        ->assertDontSee('The provided password was incorrect.');
+        ->assertSee(__('The provided password was incorrect.'));
 });

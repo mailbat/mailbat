@@ -48,6 +48,7 @@ return [
         'stopped' => 'Leállítva',
     ],
     'delivery_statuses' => [
+        'sending' => 'Küldés alatt',
         'sent' => 'Elküldve',
         'failed' => 'Sikertelen',
     ],
@@ -416,5 +417,9 @@ return [
         'adding_locked' => 'Az elindított kampányhoz már nem adható új levél.',
         'sequence_locked' => 'A befejezett kampány levélsora már nem módosítható.',
         'email_locked' => 'A már kiküldött levelek nem módosíthatók, és elébük sem tehető levél.',
+    ],
+    'web_view' => [
+        'link' => 'Megnyitás böngészőben',
+        'text' => 'Ha a levél nem jelenik meg jól, nyisd meg böngészőben:',
     ],
 ];

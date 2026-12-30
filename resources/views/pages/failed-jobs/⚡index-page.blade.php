@@ -172,7 +172,7 @@ new class extends Component
                 <x-table.row :key="$job->uuid">
                     <x-table.cell variant="strong">{{ $job->name }}</x-table.cell>
                     <x-table.cell>{{ $job->queue }}</x-table.cell>
-                    <x-table.cell>{{ \Illuminate\Support\Carbon::parse($job->failed_at)->translatedFormat('Y. m. d. H:i') }}</x-table.cell>
+                    <x-table.cell>{{ \Illuminate\Support\Carbon::parse($job->failed_at)->translatedFormat(__('formats.datetime')) }}</x-table.cell>
                     <x-table.cell>
                         <details>
                             <summary class="cursor-pointer break-words">{{ $job->error }}</summary>

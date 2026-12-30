@@ -51,6 +51,11 @@ ENV APP_ENV=production \
     APP_DEBUG=false \
     SERVER_NAME=:80
 
+# The client tools of MariaDB: mailbat:backup dumps the database with mariadb-dump, mailbat:restore loads it with mariadb.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends mariadb-client \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/99-mailbat.ini"
 COPY docker/Caddyfile /etc/caddy/Caddyfile
@@ -64,10 +69,11 @@ COPY --from=assets /app/public/build ./public/build
 # public/ belongs to root, so the public/storage link is made here, not at start.
 RUN setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
     && mkdir -p storage/app/public storage/app/private storage/framework/cache/data \
-        storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+        storage/framework/sessions storage/framework/views storage/logs storage/backups bootstrap/cache \
         /data/caddy /config/caddy \
     && ln -s /var/www/html/storage/app/public public/storage \
-    && chown -R www-data:www-data storage bootstrap/cache /data/caddy /config/caddy
+    && chown -R www-data:www-data storage bootstrap/cache /data/caddy /config/caddy \
+    && chmod 700 storage/backups
 
 USER www-data
 

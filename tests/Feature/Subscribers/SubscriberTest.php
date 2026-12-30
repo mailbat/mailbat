@@ -76,6 +76,6 @@ test('the seeder creates subscribers in every status', function () {
         ->toBe(['bounced', 'subscribed', 'unconfirmed', 'unsubscribed']);
 });
 
-test('statuses have hungarian labels', function () {
-    expect(SubscriberStatus::Unsubscribed->label())->toBe('Leiratkozott');
+test('statuses have translated labels', function () {
+    expect(SubscriberStatus::Unsubscribed->label())->toBe(__('subscribers.statuses.unsubscribed'));
 });

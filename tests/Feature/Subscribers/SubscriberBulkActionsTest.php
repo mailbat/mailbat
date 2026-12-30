@@ -35,7 +35,7 @@ test('the bar shows how many subscribers are selected', function () {
     $this->actingAs(superAdmin());
     [$anna, $bela] = Subscriber::factory()->count(2)->create();
 
-    bulkPage($anna, $bela)->assertSeeHtml('data-test="bulk-bar"')->assertSee('2 feliratkozó kijelölve');
+    bulkPage($anna, $bela)->assertSeeHtml('data-test="bulk-bar"')->assertSee(__('subscribers.bulk.selected', ['count' => 2]));
 });
 
 test('the page can be selected, and then every subscriber matching the filter', function () {
@@ -48,7 +48,7 @@ test('the page can be selected, and then every subscriber matching the filter', 
         ->assertSeeHtml('data-test="select-all-matching"')
         ->call('selectAllMatching')
         ->assertSet('selectsAllMatching', true)
-        ->assertSee('30 feliratkozó kijelölve')
+        ->assertSee(__('subscribers.bulk.selected', ['count' => 30]))
         ->call('togglePage')
         ->assertSet('selectsAllMatching', false)
         ->assertSet('selected', []);

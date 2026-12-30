@@ -256,7 +256,7 @@ new class extends Component
                             <span class="text-neutral-400 dark:text-neutral-500">{{ __('mailing_lists.double_opt_in.not_required') }}</span>
                         @endif
                     </x-table.cell>
-                    <x-table.cell>{{ $mailingList->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
+                    <x-table.cell>{{ $mailingList->created_at?->translatedFormat(__('formats.date')) }}</x-table.cell>
                     <x-table.cell align="end">
                         <div class="flex items-center justify-end gap-1">
                             <x-button size="sm" variant="ghost" icon="user-group" :href="route('lists.subscribers', $mailingList)" wire:navigate>

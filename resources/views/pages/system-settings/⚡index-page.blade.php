@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\CheckSenderDomain;
+use App\Actions\ListBackups;
 use App\Enums\BounceProvider;
 use App\Enums\LogoVariant;
 use App\Enums\Permission;
@@ -121,6 +122,17 @@ new class extends Component
     public function canUpdate(): bool
     {
         return (bool) auth()->user()?->can(Permission::SettingsUpdate->value);
+    }
+
+    /**
+     * The backups on the server, newest first.
+     *
+     * @return list<array{name: string, size: int, created_at: \Illuminate\Support\Carbon}>
+     */
+    #[Computed]
+    public function backups(): array
+    {
+        return app(ListBackups::class)();
     }
 
     /**
@@ -509,6 +521,34 @@ new class extends Component
             <p class="mt-5 border-t border-neutral-200 pt-4 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
                 {{ __('system_settings.logo.usage_help', ['types' => 'JPG, PNG, GIF, WebP', 'size' => $this::LOGO_MAX_KILOBYTES / 1024]) }}
             </p>
+        </x-card>
+    @endif
+
+    @if ($group === 'backups')
+        <x-card icon="arrow-down-tray" :heading="__('system_settings.backups.heading')" :description="__('system_settings.backups.description')" data-test="backups-card">
+            <x-table>
+                <x-table.columns>
+                    <x-table.column>{{ __('system_settings.backups.columns.name') }}</x-table.column>
+                    <x-table.column>{{ __('system_settings.backups.columns.created_at') }}</x-table.column>
+                    <x-table.column align="end">{{ __('system_settings.backups.columns.size') }}</x-table.column>
+                </x-table.columns>
+
+                <x-table.rows>
+                    @forelse ($this->backups as $backup)
+                        <x-table.row :key="$backup['name']">
+                            <x-table.cell variant="strong" class="font-mono text-xs">{{ $backup['name'] }}</x-table.cell>
+                            <x-table.cell>{{ $backup['created_at']->translatedFormat(__('formats.datetime')) }}</x-table.cell>
+                            <x-table.cell align="end" class="tabular-nums">{{ \Illuminate\Support\Number::fileSize($backup['size'], precision: 1) }}</x-table.cell>
+                        </x-table.row>
+                    @empty
+                        <x-table.empty colspan="3">{{ __('system_settings.backups.empty') }}</x-table.empty>
+                    @endforelse
+                </x-table.rows>
+            </x-table>
+
+            <x-slot:footer>
+                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('system_settings.backups.restore_help') }}</p>
+            </x-slot:footer>
         </x-card>
     @endif
 

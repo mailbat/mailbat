@@ -11,6 +11,14 @@
 #
 #   sudo bash install-native.sh update
 #
+# A backup is made before every update (skip it with MAILBAT_SKIP_BACKUP=1), and
+# every night while the daily backup is on (System settings). The backups are in
+# storage/backups of the installation. Restore one, also on a new server
+# installed with the same domain:
+#
+#   sudo bash /var/www/mailbat/install-native.sh restore mailbat-2026-12-28-023000.zip
+#   sudo bash /var/www/mailbat/install-native.sh restore /root/mailbat-2026-12-28-023000.zip
+#
 # Optional environment variables (they skip the matching question):
 #   MAILBAT_DOMAIN     public domain name, e.g. newsletter.example.com
 #   MAILBAT_EMAIL      email for Let's Encrypt expiry notices
@@ -42,6 +50,8 @@ NODE_MAJOR="22"
 
 CURRENT_STEP="start"
 MODE="${1:-install}"
+REQUESTED_BACKUP="${2:-}"
+BACKUPS_DIR="${MAILBAT_DIR}/storage/backups"
 
 export DEBIAN_FRONTEND=noninteractive
 export COMPOSER_ALLOW_SUPERUSER=1
@@ -134,6 +144,40 @@ artisan() {
 
 in_app_dir() {
     (cd "$MAILBAT_DIR" && "$@")
+}
+
+env_value() {
+    # env_value KEY -> its value in .env, without surrounding quotes.
+    grep -E "^$1=" "$MAILBAT_DIR/.env" | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'
+}
+
+# ---------------------------------------------------------------------------
+# Backups
+# ---------------------------------------------------------------------------
+
+prepare_backups_dir() {
+    mkdir -p "$BACKUPS_DIR"
+    chown "$WEB_USER:$WEB_USER" "$BACKUPS_DIR"
+    chmod 700 "$BACKUPS_DIR"
+}
+
+can_back_up() {
+    artisan list --raw 2>/dev/null | grep -q '^mailbat:backup '
+}
+
+backup_before_update() {
+    if [ "${MAILBAT_SKIP_BACKUP:-}" = "1" ]; then
+        warn "No backup is made before the update (MAILBAT_SKIP_BACKUP=1)."
+        return 0
+    fi
+    if ! can_back_up; then
+        warn "The installed version cannot make backups yet, so none is made before this update."
+        return 0
+    fi
+
+    step "Backing up the data before the update"
+    artisan mailbat:backup \
+        || fail "The backup failed (see above), so nothing was updated. To update without a backup: sudo MAILBAT_SKIP_BACKUP=1 bash ${MAILBAT_DIR}/install-native.sh update"
 }
 
 # ---------------------------------------------------------------------------
@@ -462,6 +506,7 @@ run_install() {
     fetch_code
     build_app
     write_env
+    prepare_backups_dir
     prepare_app
     configure_nginx
     configure_background_processes
@@ -494,6 +539,8 @@ run_update() {
 
     send_ping "update_started"
 
+    backup_before_update
+
     step "Downloading the new version"
     git -c safe.directory="$MAILBAT_DIR" -C "$MAILBAT_DIR" fetch --depth 1 origin "$MAILBAT_REF"
     git -c safe.directory="$MAILBAT_DIR" -C "$MAILBAT_DIR" reset --hard FETCH_HEAD
@@ -501,6 +548,7 @@ run_update() {
     artisan down --retry=60 || true
     build_app
     chown -R "$WEB_USER:$WEB_USER" "$MAILBAT_DIR"
+    prepare_backups_dir
 
     step "Migrating"
     artisan migrate --force
@@ -512,8 +560,72 @@ run_update() {
     info "Mailbat is up to date."
 }
 
+run_restore() {
+    local source="$REQUESTED_BACKUP" name key_output backup_key
+
+    check_system
+    [ -e "$MAILBAT_DIR/.env" ] || fail "No Mailbat installation found in ${MAILBAT_DIR}. On a new server install Mailbat first, with the same domain, then restore the backup into it."
+    [ -n "$source" ] || fail "Name the backup to restore: sudo bash ${MAILBAT_DIR}/install-native.sh restore <file>"
+    can_back_up || fail "The installed version cannot restore backups. Update it first: sudo bash ${MAILBAT_DIR}/install-native.sh update"
+
+    prepare_backups_dir
+
+    # The application reads the backup as the web user: a backup from elsewhere is copied among the others.
+    if [ -f "$source" ]; then
+        name="$(basename "$source")"
+        if [ "$(realpath "$source")" != "$(realpath -m "$BACKUPS_DIR/$name")" ]; then
+            cp "$source" "$BACKUPS_DIR/$name"
+        fi
+    elif [ -f "$BACKUPS_DIR/$source" ]; then
+        name="$source"
+    else
+        fail "The backup ${source} was not found (nor in ${BACKUPS_DIR})."
+    fi
+    chown "$WEB_USER:$WEB_USER" "$BACKUPS_DIR/$name"
+    chmod 600 "$BACKUPS_DIR/$name"
+
+    step "Reading the backup"
+    if ! key_output="$(artisan mailbat:restore "${BACKUPS_DIR}/${name}" --app-key)"; then
+        printf '%s\n' "$key_output" >&2
+        fail "${name} cannot be restored (see above). Nothing was changed."
+    fi
+    backup_key="$(printf '%s\n' "$key_output" | tail -n 1 | tr -d '\r')"
+
+    if [ -r /dev/tty ] && [ "${MAILBAT_ASSUME_YES:-}" != "1" ]; then
+        local answer=""
+        read -r -p "The current data of Mailbat is replaced with the backup ${name}. Continue? [y/N] " answer < /dev/tty || true
+        [[ "$answer" =~ ^[Yy]$ ]] || fail "Nothing was changed."
+    fi
+
+    step "Stopping the queue worker"
+    supervisorctl stop mailbat-worker >/dev/null || true
+
+    # The restore backs up the current data first, still under the current APP_KEY.
+    step "Restoring ${name}"
+    if ! artisan mailbat:restore "${BACKUPS_DIR}/${name}" --force; then
+        fail "The restore failed (see above). The queue worker stays stopped; start it once it is fixed: supervisorctl start mailbat-worker"
+    fi
+
+    if [ "$backup_key" != "$(env_value APP_KEY)" ]; then
+        step "Switching to the APP_KEY of the backup"
+        cp -p "$MAILBAT_DIR/.env" "$MAILBAT_DIR/.env.before-restore"
+        set_env APP_KEY "$backup_key"
+        chown "$WEB_USER:$WEB_USER" "$MAILBAT_DIR/.env"
+        chmod 640 "$MAILBAT_DIR/.env"
+        info "The previous configuration is kept in ${MAILBAT_DIR}/.env.before-restore"
+    fi
+
+    step "Starting Mailbat"
+    artisan optimize
+    systemctl reload 'php*-fpm.service' >/dev/null 2>&1 || true
+    supervisorctl start mailbat-worker >/dev/null
+
+    info "The backup ${name} was restored."
+}
+
 case "$MODE" in
     install) run_install ;;
     update) run_update ;;
-    *) fail "Unknown command '${MODE}'. Use: install (default) or update." ;;
+    restore) run_restore ;;
+    *) fail "Unknown command '${MODE}'. Use: install (default), update or restore <backup>." ;;
 esac

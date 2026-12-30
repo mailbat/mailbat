@@ -2,6 +2,7 @@
 # by hand:
 #
 #   cp .env.docker.example .env.production   # then edit it
+#   mkdir -m 700 backups && chown 33:33 backups   # the containers run as www-data (uid 33)
 #   docker compose up -d
 #
 # The image comes from the GitHub Container Registry. MAILBAT_VERSION (in the .env
@@ -15,6 +16,8 @@ x-mailbat: &mailbat
     restart: unless-stopped
     volumes:
         - storage:/var/www/html/storage
+        # The backups of mailbat:backup, in a folder of the host: outside the volumes they back up.
+        - ./backups:/var/www/html/storage/backups
 
 services:
     app:
@@ -27,6 +30,7 @@ services:
             - "443:443/udp"
         volumes:
             - storage:/var/www/html/storage
+            - ./backups:/var/www/html/storage/backups
             - caddy-data:/data/caddy
             - caddy-config:/config/caddy
         depends_on:

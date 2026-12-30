@@ -148,7 +148,7 @@ new class extends Component
                     </x-table.cell>
                     <x-table.cell>{{ number_format($segment->subscribers_count, 0, ',', ' ') }}</x-table.cell>
                     <x-table.cell>{{ $segment->campaigns_count }}</x-table.cell>
-                    <x-table.cell>{{ $segment->updated_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
+                    <x-table.cell>{{ $segment->updated_at?->translatedFormat(__('formats.date')) }}</x-table.cell>
                     <x-table.cell align="end">
                         @can(\App\Enums\Permission::SegmentsUpdate->value)
                             <x-button size="sm" variant="ghost" icon="pencil-square" :href="route('segments.edit', $segment)" wire:navigate>

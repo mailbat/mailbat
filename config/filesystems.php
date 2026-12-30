@@ -47,6 +47,15 @@ return [
             'report' => false,
         ],
 
+        // The backups of mailbat:backup. Outside storage/app, so no route ever serves them: they hold the APP_KEY.
+        // The Docker installation mounts a folder of the host here (see docker-compose.yml).
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('backups'),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

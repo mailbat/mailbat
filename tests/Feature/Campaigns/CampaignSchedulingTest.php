@@ -162,7 +162,7 @@ test('the campaigns list shows the scheduled start', function () {
 
     Livewire::test('pages::campaigns.index-page')
         ->assertSee(__('campaigns.schedule.badge'))
-        ->assertSee('2027. 03. 04. 09:30 (Europe/Budapest)');
+        ->assertSee('Mar 4, 2027 09:30 (Europe/Budapest)');
 });
 
 test('the timezone is a setting with a sensible default and only accepts real timezones', function () {

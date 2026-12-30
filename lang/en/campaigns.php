@@ -48,6 +48,7 @@ return [
         'stopped' => 'Stopped',
     ],
     'delivery_statuses' => [
+        'sending' => 'Sending',
         'sent' => 'Sent',
         'failed' => 'Failed',
     ],
@@ -416,5 +417,9 @@ return [
         'adding_locked' => 'New emails can no longer be added to a started campaign.',
         'sequence_locked' => 'The email sequence of a completed campaign can no longer be changed.',
         'email_locked' => 'Emails that have already gone out cannot be changed, and no email can be placed before them.',
+    ],
+    'web_view' => [
+        'link' => 'View in browser',
+        'text' => 'If this email does not display correctly, view it in your browser:',
     ],
 ];

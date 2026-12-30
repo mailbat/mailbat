@@ -4,10 +4,13 @@ namespace App\Models;
 
 use App\Enums\BounceProvider;
 use App\Enums\BounceType;
+use App\Enums\SettingField;
 use Carbon\CarbonInterface;
 use Database\Factories\BounceEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -34,7 +37,7 @@ use Illuminate\Support\Facades\DB;
 class BounceEvent extends Model
 {
     /** @use HasFactory<BounceEventFactory> */
-    use HasFactory;
+    use HasFactory, MassPrunable;
 
     /**
      * @return array<string, string>
@@ -93,5 +96,22 @@ class BounceEvent extends Model
     public function subscriber(): BelongsTo
     {
         return $this->belongsTo(Subscriber::class);
+    }
+
+    /**
+     * The events received before the retention setting, deleted every night (see mailbat:prune). The status they gave
+     * the subscribers stays. Providers retry a notification only for a few days, so the old ones are not needed to
+     * ignore a repeated one either.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        $cutoff = Setting::retentionCutoff(SettingField::RetentionBounceEvents);
+
+        return static::query()
+            // Kept forever when the setting is emptied: the query matches nothing.
+            ->when(is_null($cutoff), fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->when(! is_null($cutoff), fn (Builder $query) => $query->where('created_at', '<', $cutoff));
     }
 }

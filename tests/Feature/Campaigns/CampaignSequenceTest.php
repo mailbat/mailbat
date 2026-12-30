@@ -59,8 +59,8 @@ test('the emails are shown in order with their waits and the time passed since t
         ->assertSeeInOrder([
             __('campaigns.timeline.start'),
             __('campaigns.timeline.immediately'), __('campaigns.timeline.sent_at_start'), 'Welcome',
-            '2 nap várakozás', __('campaigns.timeline.sent_at', ['offset' => '2 nap']), 'Tips',
-            '90 perc várakozás', __('campaigns.timeline.sent_at', ['offset' => '2 nap 1 óra 30 perc']), 'Offer',
+            __('campaigns.timeline.wait', ['delay' => DelayUnit::Days->describe(2)]), __('campaigns.timeline.sent_at', ['offset' => DelayUnit::Days->describe(2)]), 'Tips',
+            __('campaigns.timeline.wait', ['delay' => DelayUnit::Minutes->describe(90)]), __('campaigns.timeline.sent_at', ['offset' => DelayUnit::describeMinutes(2970)]), 'Offer',
             __('campaigns.timeline.end'),
         ])
         ->assertDontSee(__('campaigns.email.add'));

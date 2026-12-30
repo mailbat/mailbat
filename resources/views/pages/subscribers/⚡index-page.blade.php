@@ -580,7 +580,7 @@ new class extends Component
                             @endif
                         </div>
                     </x-table.cell>
-                    <x-table.cell>{{ $subscriber->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
+                    <x-table.cell>{{ $subscriber->created_at?->translatedFormat(__('formats.date')) }}</x-table.cell>
                     <x-table.cell align="end">
                         <div class="flex items-center justify-end gap-1">
                             @can(\App\Enums\Permission::SubscribersUpdate->value)

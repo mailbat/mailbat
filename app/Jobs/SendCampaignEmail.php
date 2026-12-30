@@ -6,6 +6,7 @@ use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
 use App\Mail\CampaignMail;
+use App\Models\CampaignDelivery;
 use App\Models\CampaignEmail;
 use App\Models\CampaignRecipient;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,6 +14,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Backoff;
 use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Queue\Attributes\Tries;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Throwable;
@@ -27,6 +29,11 @@ use Throwable;
 class SendCampaignEmail implements ShouldQueue
 {
     use Queueable;
+
+    /**
+     * Kept as the error of a delivery an interrupted attempt left unfinished: the outcome of its sending is not known.
+     */
+    private const string INTERRUPTED_SENDING_NOTE = 'The sending was interrupted before its outcome was recorded. It is taken as sent and not sent again, so the subscriber does not get it twice.';
 
     public function __construct(public CampaignRecipient $recipient) {}
 
@@ -60,17 +67,33 @@ class SendCampaignEmail implements ShouldQueue
 
         $email = $recipient->nextEmail;
 
-        // The email was deleted or already delivered (e.g. a retried job): pick the right one instead.
-        if (is_null($email) || $recipient->deliveries()->where('campaign_email_id', $email->id)->exists()) {
+        // The email was deleted: pick the right one instead.
+        if (is_null($email)) {
             $recipient->scheduleNextEmail();
             $campaign->completeIfFinished();
 
             return;
         }
 
-        Mail::to($recipient->subscriber->email)->send(new CampaignMail($email, $recipient));
+        $delivery = $this->startDelivery($email, CampaignDeliveryStatus::Sending);
 
-        $this->recordDelivery($email, CampaignDeliveryStatus::Sent);
+        // An earlier attempt got this far already (e.g. a retried job).
+        if (! $delivery->wasRecentlyCreated) {
+            $this->continueAfterEarlierAttempt($delivery);
+
+            return;
+        }
+
+        try {
+            Mail::to($recipient->subscriber->email)->send(new CampaignMail($email, $recipient));
+        } catch (Throwable $exception) {
+            // The mail server did not take it: the next attempt may send it again.
+            $delivery->delete();
+
+            throw $exception;
+        }
+
+        $this->finishDelivery($delivery, CampaignDeliveryStatus::Sent);
     }
 
     /**
@@ -87,14 +110,27 @@ class SendCampaignEmail implements ShouldQueue
             return;
         }
 
-        $this->recordDelivery($email, CampaignDeliveryStatus::Failed, $exception?->getMessage());
+        $error = $exception?->getMessage();
+        $delivery = $this->startDelivery($email, CampaignDeliveryStatus::Failed, $error);
+
+        if (! $delivery->wasRecentlyCreated) {
+            $this->continueAfterEarlierAttempt($delivery);
+
+            return;
+        }
+
+        $this->finishDelivery($delivery, CampaignDeliveryStatus::Failed, $error);
     }
 
-    private function recordDelivery(CampaignEmail $email, CampaignDeliveryStatus $status, ?string $error = null): void
+    /**
+     * The delivery is recorded before the email is sent. The unique index of the recipient and the email lets only one
+     * attempt create it, so two jobs running at the same time cannot both send the email either.
+     */
+    private function startDelivery(CampaignEmail $email, CampaignDeliveryStatus $status, ?string $error = null): CampaignDelivery
     {
         $recipient = $this->recipient;
 
-        $recipient->deliveries()->firstOrCreate(['campaign_email_id' => $email->id], [
+        return $recipient->deliveries()->createOrFirst(['campaign_email_id' => $email->id], [
             'campaign_id' => $recipient->campaign_id,
             'subject' => $email->subjectFor($recipient),
             'subject_variant' => $email->testedSubjectVariantFor($recipient),
@@ -102,9 +138,42 @@ class SendCampaignEmail implements ShouldQueue
             'error' => is_null($error) ? null : Str::limit($error, 1000),
             'sent_at' => now(),
         ]);
+    }
 
-        $recipient->update(['waiting_since' => now(), 'last_sent_at' => now()]);
-        $recipient->scheduleNextEmail();
+    /**
+     * The email was already recorded by an earlier attempt. One that stopped while sending it (the worker was killed,
+     * or the database failed after the mail server took it) may well have reached the subscriber: it is taken as sent,
+     * as getting a newsletter twice is worse than a missing statistic. Otherwise only the next email is scheduled.
+     */
+    private function continueAfterEarlierAttempt(CampaignDelivery $delivery): void
+    {
+        if ($delivery->status === CampaignDeliveryStatus::Sending) {
+            $this->finishDelivery($delivery, CampaignDeliveryStatus::Sent, self::INTERRUPTED_SENDING_NOTE);
+
+            return;
+        }
+
+        $this->recipient->scheduleNextEmail();
+        $this->recipient->campaign->completeIfFinished();
+    }
+
+    /**
+     * The outcome and the recipient's next email are saved together, so a failure in between cannot leave the
+     * recipient waiting for an email they already got.
+     */
+    private function finishDelivery(CampaignDelivery $delivery, CampaignDeliveryStatus $status, ?string $error = null): void
+    {
+        $recipient = $this->recipient;
+
+        DB::transaction(function () use ($delivery, $status, $error, $recipient): void {
+            $delivery->update([
+                'status' => $status,
+                'error' => is_null($error) ? null : Str::limit($error, 1000),
+            ]);
+
+            $recipient->update(['waiting_since' => $delivery->sent_at, 'last_sent_at' => $delivery->sent_at]);
+            $recipient->scheduleNextEmail();
+        });
 
         // The last email of the last recipient completes the campaign.
         $recipient->campaign->completeIfFinished();

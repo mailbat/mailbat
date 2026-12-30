@@ -20,9 +20,9 @@ use Throwable;
 /**
  * One email of a campaign. Sent from the SendCampaignEmail job, so it is not queued itself.
  *
- * Every email carries an unsubscribe link and the sender's company details (see SenderDetails) in its footer, and in the List-Unsubscribe headers, so mail clients can offer
+ * Every email starts with a link that opens it in a browser (see inBrowser()), and carries an unsubscribe link and the sender's company details (see SenderDetails) in its footer, and in the List-Unsubscribe headers, so mail clients can offer
  * their own (one-click) unsubscribe button. The HTML ones also carry an invisible tracking image that tells when they
- * were opened, and their web links (except the unsubscribe link) lead through the click tracking route, which records
+ * were opened, and their web links (except the browser and the unsubscribe links) lead through the click tracking route, which records
  * the click and redirects. A plain text email has neither.
  *
  * The content is put into its layout (see EmailLayout), or into the mail theme when there is none. An HTML email written
@@ -44,6 +44,11 @@ class CampaignMail extends Mailable
      * Whether the merge tags show made-up data (see MergeTags::sample()): a preview without a subscriber picked.
      */
     public bool $usesSampleData = false;
+
+    /**
+     * Whether the email is shown in a browser (see inBrowser()): it has no link to open it in a browser.
+     */
+    public bool $isWebView = false;
 
     public function __construct(public CampaignEmail $campaignEmail, public ?CampaignRecipient $recipient)
     {
@@ -77,11 +82,39 @@ class CampaignMail extends Mailable
             return '<p style="font-family: sans-serif; color: #b91c1c;">'.e(__('campaigns.editor.preview_failed')).'</p>';
         }
 
+        return self::asDocument($email, $rendered);
+    }
+
+    /**
+     * A rendered email as an HTML document: a plain text one is shown preformatted.
+     */
+    private static function asDocument(CampaignEmail $email, string $rendered): string
+    {
         if ($email->format === EmailFormat::Text) {
             return '<pre style="margin: 0; padding: 24px; white-space: pre-wrap; font: 14px/1.6 ui-monospace, Menlo, monospace; color: #18181b;">'.e($rendered).'</pre>';
         }
 
         return $rendered;
+    }
+
+    /**
+     * The email of a recipient as the link at its top opens it in a browser: tracked like the sent one, so loading its
+     * tracking image counts as an opening and its links count as clicks.
+     */
+    public static function inBrowser(CampaignEmail $email, CampaignRecipient $recipient): self
+    {
+        $mail = new self($email, $recipient);
+        $mail->isWebView = true;
+
+        return $mail;
+    }
+
+    /**
+     * The email rendered as an HTML document for a browser: a plain text email is shown preformatted.
+     */
+    public function browserDocument(): string
+    {
+        return self::asDocument($this->campaignEmail, $this->render());
     }
 
     /**
@@ -122,6 +155,7 @@ class CampaignMail extends Mailable
         $data = [
             'contentText' => $emailContent->text(),
             'unsubscribeUrl' => $this->unsubscribeUrl(),
+            'webViewUrl' => $this->webViewUrl(),
             'senderDetails' => SenderDetails::lines(),
             'openTrackingUrl' => $this->isPreview() || ! $this->campaignEmail->campaign->tracksOpensNow() ? null : URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
         ];
@@ -134,7 +168,7 @@ class CampaignMail extends Mailable
             return new Content(
                 text: 'mail.campaign-text',
                 with: $data,
-                htmlString: $this->trackLinks($this->withFooter($emailContent->html(), $data)),
+                htmlString: $this->trackLinks($this->withHeader($this->withFooter($emailContent->html(), $data))),
             );
         }
 
@@ -142,7 +176,7 @@ class CampaignMail extends Mailable
             return new Content(
                 text: 'mail.campaign-text',
                 with: $data,
-                htmlString: $this->trackLinks($this->withFooter($layout->wrap($emailContent->html(), $this->mergeTags()), $data)),
+                htmlString: $this->trackLinks($this->withHeader($this->withFooter($layout->wrap($emailContent->html(), $this->mergeTags()), $data))),
             );
         }
 
@@ -162,7 +196,7 @@ class CampaignMail extends Mailable
     {
         $render = parent::buildMarkdownHtml($viewData);
 
-        return fn (array $data): HtmlString => new HtmlString($this->trackLinks((string) $render($data)));
+        return fn (array $data): HtmlString => new HtmlString($this->trackLinks($this->withHeader((string) $render($data))));
     }
 
     /**
@@ -176,8 +210,8 @@ class CampaignMail extends Mailable
     }
 
     /**
-     * Point the web links of the HTML at the click tracking route. The unsubscribe link is left as it is, so
-     * unsubscribing does not count as a click; a preview is left as it is too.
+     * Point the web links of the HTML at the click tracking route. The browser and the unsubscribe links are left as
+     * they are, so neither counts as a click; a preview is left as it is too.
      */
     public function trackLinks(string $html): string
     {
@@ -185,14 +219,14 @@ class CampaignMail extends Mailable
             return $html;
         }
 
-        $unsubscribeUrl = $this->unsubscribeUrl();
+        $untrackedUrls = array_filter([$this->unsubscribeUrl(), $this->webViewUrl()]);
 
         return (string) preg_replace_callback(
             '~(<a\s[^>]*?\bhref\s*=\s*)(["\'])(.*?)\2~is',
-            function (array $match) use ($unsubscribeUrl): string {
+            function (array $match) use ($untrackedUrls): string {
                 $url = html_entity_decode($match[3], ENT_QUOTES | ENT_HTML5);
 
-                if (! preg_match('~^https?://~i', $url) || $url === $unsubscribeUrl) {
+                if (! preg_match('~^https?://~i', $url) || in_array($url, $untrackedUrls, true)) {
                     return $match[0];
                 }
 
@@ -221,6 +255,40 @@ class CampaignMail extends Mailable
     private function unsubscribeUrl(): string
     {
         return $this->isPreview() ? '#' : $this->subscriber->unsubscribeUrl();
+    }
+
+    /**
+     * The address of the email in a browser: null in the browser itself, which needs no such link, and '#' in a preview.
+     */
+    private function webViewUrl(): ?string
+    {
+        if ($this->isWebView) {
+            return null;
+        }
+
+        return $this->isPreview() ? '#' : URL::signedRoute('campaigns.web-view', $this->trackingParameters());
+    }
+
+    /**
+     * Put the link that opens the email in a browser at the top of the body of an HTML document.
+     */
+    private function withHeader(string $document): string
+    {
+        $webViewUrl = $this->webViewUrl();
+
+        if (is_null($webViewUrl)) {
+            return $document;
+        }
+
+        $header = view('mail.campaign-header', ['webViewUrl' => $webViewUrl])->render();
+
+        if (! preg_match('~<body\b[^>]*>~i', $document, $match, PREG_OFFSET_CAPTURE)) {
+            return $header.$document;
+        }
+
+        $bodyStart = $match[0][1] + strlen($match[0][0]);
+
+        return substr($document, 0, $bodyStart).$header.substr($document, $bodyStart);
     }
 
     /**

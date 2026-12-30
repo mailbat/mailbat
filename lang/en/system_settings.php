@@ -31,6 +31,14 @@ return [
             'label' => 'Bounces',
             'description' => 'Mailgun and SendGrid sign their notifications; if you enter their key, only signed notifications are accepted. Without it, the secret token of the webhook address protects it.',
         ],
+        'retention' => [
+            'label' => 'Data retention',
+            'description' => 'Old log records are deleted every night, so the database does not grow without limit. Enter the number of days to keep them; leave a field empty to keep those records forever. Campaign statistics (sent, opened, clicked, top links) are never deleted.',
+        ],
+        'backups' => [
+            'label' => 'Backups',
+            'description' => 'Every night at 02:30 UTC the database, the uploaded images and the APP_KEY are saved into one file, and the installers make one before every update too. The backups are on this server: copy them somewhere else regularly, as they do not help if the server itself is lost. They hold the APP_KEY, which decrypts the stored SMTP password: keep them as safe as the server.',
+        ],
     ],
     'fields' => [
         'site' => [
@@ -64,6 +72,16 @@ return [
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (the public key).'],
+        ],
+        'retention' => [
+            'webhook_deliveries' => ['label' => 'Webhook log (days)', 'help' => 'The finished calls of the outgoing webhooks. Calls still waiting to be retried are kept.'],
+            'bounce_events' => ['label' => 'Bounce events (days)', 'help' => 'The bounce and complaint notifications of the mail providers. The status of the subscribers does not change when they are deleted.'],
+            'subscriber_imports' => ['label' => 'Import history (days)', 'help' => 'Finished and failed CSV imports, counted from when they finished. The imported subscribers stay.'],
+            'failed_jobs' => ['label' => 'Failed jobs (days)', 'help' => 'Failed background jobs. After deletion they can no longer be retried.'],
+        ],
+        'backups' => [
+            'daily' => ['label' => 'Daily backup'],
+            'keep' => ['label' => 'Backups to keep', 'help' => 'After each backup, the older ones over this number are deleted.'],
         ],
     ],
     'options' => [
@@ -118,6 +136,13 @@ return [
             'body' => 'This email was sent from the system settings of :site to check the mail settings. If you received it, everything is fine.',
             'details' => 'Sent by: :user, :time',
         ],
+    ],
+    'backups' => [
+        'heading' => 'Backups on this server',
+        'description' => 'The files are in the backups folder of the installation: /opt/mailbat/backups with Docker, storage/backups otherwise.',
+        'columns' => ['name' => 'File', 'created_at' => 'Made at', 'size' => 'Size'],
+        'empty' => 'There is no backup yet. The first one is made tonight, or run: php artisan mailbat:backup',
+        'restore_help' => 'To restore one, run on the server: sudo bash /opt/mailbat/install.sh restore <file> (Docker) or sudo bash /var/www/mailbat/install-native.sh restore <file>. The current data is backed up first.',
     ],
     'save' => 'Save',
     'saved' => 'The settings were saved.',

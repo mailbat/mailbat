@@ -261,7 +261,7 @@ new class extends Component
                     <x-table.cell>
                         <x-badge :color="$subscriber->status->color()">{{ $subscriber->status->label() }}</x-badge>
                     </x-table.cell>
-                    <x-table.cell>{{ $subscriber->pivot?->created_at?->translatedFormat('Y. m. d. H:i') }}</x-table.cell>
+                    <x-table.cell>{{ $subscriber->pivot?->created_at?->translatedFormat(__('formats.datetime')) }}</x-table.cell>
                     <x-table.cell align="end">
                         @if ($this->canUpdate)
                             <x-button

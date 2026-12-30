@@ -31,6 +31,14 @@ return [
             'label' => 'Visszapattanások',
             'description' => 'A Mailgun és a SendGrid aláírja az értesítéseit; ha megadod a kulcsukat, csak az aláírt értesítéseket fogadjuk el. Nélküle a webhook-cím titkos tokenje véd.',
         ],
+        'retention' => [
+            'label' => 'Adatmegőrzés',
+            'description' => 'A régi naplóadatok minden éjjel törlődnek, hogy az adatbázis ne nőjön korlátlanul. Add meg, hány napig maradjanak meg; ha üresen hagysz egy mezőt, azok az adatok örökre megmaradnak. A kampánystatisztika (kiküldött, megnyitott, kattintott levelek, legtöbbet kattintott linkek) sosem törlődik.',
+        ],
+        'backups' => [
+            'label' => 'Mentések',
+            'description' => 'Minden éjjel 02:30-kor (UTC) az adatbázis, a feltöltött képek és az APP_KEY egy fájlba mentődik, és a telepítők minden frissítés előtt is készítenek egyet. A mentések ezen a szerveren vannak: rendszeresen másold őket máshová is, mert ha maga a szerver vész el, ezek sem segítenek. Az APP_KEY-t is tartalmazzák, amellyel a tárolt SMTP-jelszó visszafejthető, ezért ugyanúgy vigyázz rájuk, mint a szerverre.',
+        ],
     ],
     'fields' => [
         'site' => [
@@ -64,6 +72,16 @@ return [
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (a nyilvános kulcs).'],
+        ],
+        'retention' => [
+            'webhook_deliveries' => ['label' => 'Webhook-napló (nap)', 'help' => 'A kimenő webhookok lezárult hívásai. Az újrapróbálásra váró hívások megmaradnak.'],
+            'bounce_events' => ['label' => 'Visszapattanási események (nap)', 'help' => 'A levelezőszolgáltatók visszapattanási és panaszértesítései. A törlésük nem változtat a feliratkozók státuszán.'],
+            'subscriber_imports' => ['label' => 'Importálási előzmények (nap)', 'help' => 'A befejezett és a sikertelen CSV-importok, a befejezésüktől számítva. Az importált feliratkozók megmaradnak.'],
+            'failed_jobs' => ['label' => 'Sikertelen jobok (nap)', 'help' => 'A sikertelen háttérfeladatok. Törlés után már nem indíthatók újra.'],
+        ],
+        'backups' => [
+            'daily' => ['label' => 'Napi mentés'],
+            'keep' => ['label' => 'Megtartott mentések száma', 'help' => 'Minden mentés után a régebbiek közül az e fölöttiek törlődnek.'],
         ],
     ],
     'options' => [
@@ -118,6 +136,13 @@ return [
             'body' => 'Ezt a levelet a(z) :site rendszerbeállításaiból küldték, hogy ellenőrizzék a levelezési beállításokat. Ha megkaptad, minden rendben van.',
             'details' => 'Küldte: :user, :time',
         ],
+    ],
+    'backups' => [
+        'heading' => 'Mentések ezen a szerveren',
+        'description' => 'A fájlok a telepítés backups mappájában vannak: Dockerrel az /opt/mailbat/backups, egyébként a storage/backups mappában.',
+        'columns' => ['name' => 'Fájl', 'created_at' => 'Készült', 'size' => 'Méret'],
+        'empty' => 'Még nincs mentés. Az első ma éjjel készül el, vagy futtasd: php artisan mailbat:backup',
+        'restore_help' => 'Visszaállításhoz futtasd a szerveren: sudo bash /opt/mailbat/install.sh restore <fájl> (Docker), vagy sudo bash /var/www/mailbat/install-native.sh restore <fájl>. A jelenlegi adatokról előbb mentés készül.',
     ],
     'save' => 'Mentés',
     'saved' => 'A beállítások mentve.',

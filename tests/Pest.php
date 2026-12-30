@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\CheckSetupStatus;
+use App\Actions\DatabaseDump;
 use App\Enums\Permission;
 use App\Enums\SystemRole;
 use App\Models\Role;
@@ -79,4 +80,41 @@ function userWithPermissions(Permission ...$permissions): User
         ->givePermissionTo(array_map(fn (Permission $permission): string => $permission->value, $permissions));
 
     return User::factory()->create()->assignRole($role);
+}
+
+/**
+ * Swap the database tools of the backups for a fake: a dump holds the given SQL, and a loaded dump is recorded instead
+ * of replacing the test database. With a failure, loading throws it.
+ */
+function fakeDatabaseDump(string $sql = "-- dump\n", ?Throwable $loadFailure = null): DatabaseDump
+{
+    $fake = new class($sql, $loadFailure) extends DatabaseDump
+    {
+        /**
+         * The contents of the dumps loaded, in order.
+         *
+         * @var list<string>
+         */
+        public array $loadedDumps = [];
+
+        public function __construct(private string $sql, private ?Throwable $loadFailure) {}
+
+        public function create(string $path): void
+        {
+            file_put_contents($path, $this->sql);
+        }
+
+        public function load(string $path): void
+        {
+            if (! is_null($this->loadFailure)) {
+                throw $this->loadFailure;
+            }
+
+            $this->loadedDumps[] = (string) file_get_contents($path);
+        }
+    };
+
+    app()->instance(DatabaseDump::class, $fake);
+
+    return $fake;
 }

@@ -32,7 +32,7 @@ test('users with the view permission see the campaigns with their lists, emails 
     $this->get(route('campaigns.index'))
         ->assertOk()
         ->assertSee('<title>'.__('campaigns.meta.title').' - '.config('app.name').'</title>', false)
-        ->assertSeeInOrder(['Üdvözlő sorozat', 'Hírlevél', __('campaigns.emails_count', ['count' => 2]), '2 nap 3 óra'])
+        ->assertSeeInOrder(['Üdvözlő sorozat', 'Hírlevél', __('campaigns.emails_count', ['count' => 2]), DelayUnit::describeMinutes(3060)])
         ->assertSee(route('campaigns.show', $campaign))
         ->assertDontSee(route('campaigns.create'))
         ->assertDontSee(route('campaigns.edit', $campaign));

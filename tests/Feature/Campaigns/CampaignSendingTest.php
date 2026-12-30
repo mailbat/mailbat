@@ -10,11 +10,13 @@ use App\Enums\SubscriberStatus;
 use App\Jobs\SendCampaignEmail;
 use App\Mail\CampaignMail;
 use App\Models\Campaign;
+use App\Models\CampaignDelivery;
 use App\Models\CampaignEmail;
 use App\Models\MailingList;
 use App\Models\Subscriber;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 beforeEach(function () {
     Mail::fake();
@@ -172,6 +174,38 @@ test('a retried job does not send the same email twice', function () {
     Mail::assertSentCount(1);
     expect($campaign->deliveries()->count())->toBe(1)
         ->and($recipient->fresh()->nextEmail->subject)->toBe('Day two');
+});
+
+test('an email whose sending was interrupted is taken as sent and not sent again', function (Closure $runJob) {
+    Queue::fake();
+    [$campaign] = runningCampaign();
+    $this->artisan('campaigns:send-due');
+    $recipient = $campaign->recipients()->sole();
+    CampaignDelivery::factory()->sending()->for($recipient, 'recipient')->create(['campaign_email_id' => $recipient->next_campaign_email_id]);
+
+    $runJob(new SendCampaignEmail($recipient));
+
+    Mail::assertNothingSent();
+    expect($campaign->deliveries()->sole())
+        ->status->toBe(CampaignDeliveryStatus::Sent)
+        ->error->toContain('interrupted')
+        ->and($recipient->fresh()->nextEmail->subject)->toBe('Day two');
+})->with([
+    'retried' => fn (SendCampaignEmail $job) => $job->handle(),
+    'out of attempts' => fn (SendCampaignEmail $job) => $job->failed(new RuntimeException('Job has timed out')),
+]);
+
+test('an email the mail server refused is left to the next attempt', function () {
+    Queue::fake();
+    [$campaign] = runningCampaign();
+    $this->artisan('campaigns:send-due');
+    $recipient = $campaign->recipients()->sole();
+    Mail::shouldReceive('to->send')->once()->andThrow(new TransportException('Connection refused'));
+
+    expect(fn () => (new SendCampaignEmail($recipient))->handle())->toThrow(TransportException::class, 'Connection refused');
+
+    expect($campaign->deliveries()->count())->toBe(0)
+        ->and($recipient->fresh()->nextEmail->subject)->toBe('Welcome');
 });
 
 test('a drip campaign keeps running after everyone got every email, and new subscribers start from the beginning', function () {

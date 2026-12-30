@@ -230,14 +230,14 @@ new class extends Component
                         @if ($user->invitationHasExpired())
                             <span class="rounded-md bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-500/15 dark:text-red-400">{{ __('invitations.status.expired') }}</span>
                         @elseif ($user->hasPendingInvitation())
-                            <span class="rounded-md bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-400" title="{{ __('invitations.status.invited_at', ['date' => $user->invited_at->translatedFormat('Y. m. d. H:i')]) }}">{{ __('invitations.status.invited') }}</span>
+                            <span class="rounded-md bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-400" title="{{ __('invitations.status.invited_at', ['date' => $user->invited_at->translatedFormat(__('formats.datetime'))]) }}">{{ __('invitations.status.invited') }}</span>
                         @elseif ($user->hasVerifiedEmail())
                             <span class="rounded-md bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-500/15 dark:text-green-400">{{ __('users.status.verified') }}</span>
                         @else
                             <span class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">{{ __('users.status.unverified') }}</span>
                         @endif
                     </x-table.cell>
-                    <x-table.cell>{{ $user->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
+                    <x-table.cell>{{ $user->created_at?->translatedFormat(__('formats.date')) }}</x-table.cell>
                     <x-table.cell align="end">
                         @if ($user->hasPendingInvitation())
                             @can(\App\Enums\Permission::UsersCreate->value)

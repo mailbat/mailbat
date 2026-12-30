@@ -1,11 +1,8 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use App\Models\Setting;
 use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
-
 Schedule::command('campaigns:send-due')->everyMinute()->withoutOverlapping(10);
+Schedule::command('mailbat:backup')->dailyAt('02:30')->withoutOverlapping()->when(fn (): bool => Setting::backsUpDaily());
+Schedule::command('mailbat:prune')->dailyAt('03:00')->withoutOverlapping();

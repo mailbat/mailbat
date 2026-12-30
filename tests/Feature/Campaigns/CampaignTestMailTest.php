@@ -41,7 +41,7 @@ test('the email as it is in the editor goes to the given addresses, marked as a 
             && $mail->hasTo('colleague@example.com')
             && count($mail->to) === 2
             && $mail->isPreview()
-            && $mail->envelope()->subject === '[Teszt] Welcome back'
+            && $mail->envelope()->subject === __('campaigns.test_mail.subject_prefix').' Welcome back'
             && str_contains($rendered, 'Unsaved text')
             && ! str_contains($rendered, '/t/open/');
     });
@@ -62,7 +62,7 @@ test('the addresses are validated', function (string $recipients, string $error)
     Mail::assertNothingSent();
 })->with([
     'empty' => ['  ', ''],
-    'invalid' => ['me@example.com, not-an-address', 'Érvénytelen e-mail-cím: not-an-address'],
+    'invalid' => ['me@example.com, not-an-address', fn (): string => __('campaigns.test_mail.invalid_address', ['address' => 'not-an-address'])],
     'too many' => ['a@example.com, b@example.com, c@example.com, d@example.com, e@example.com, f@example.com', ''],
 ]);
 

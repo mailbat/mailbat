@@ -422,7 +422,7 @@ new class extends Component
                         <tr wire:key="consent-{{ $consent->id }}">
                             <td class="px-5 py-3 text-neutral-900 dark:text-neutral-100">{{ $mailingList->name }}</td>
                             <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">
-                                {{ $consent->created_at?->format('Y. m. d. H:i') ?? '–' }}
+                                {{ $consent->created_at?->translatedFormat(__('formats.datetime')) ?? '–' }}
                                 <span class="block font-mono text-xs">{{ $consent->ip_address ?? '–' }}</span>
                             </td>
                             <td class="px-5 py-3 text-neutral-600 dark:text-neutral-400">
@@ -433,7 +433,7 @@ new class extends Component
                             </td>
                             <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">
                                 @if ($consent->confirmed_at)
-                                    {{ $consent->confirmed_at->format('Y. m. d. H:i') }}
+                                    {{ $consent->confirmed_at->translatedFormat(__('formats.datetime')) }}
                                     <span class="block font-mono text-xs">{{ $consent->confirmed_ip_address ?? '–' }}</span>
                                 @else
                                     {{ $consent->requires_confirmation ? __('consent.not_confirmed') : __('consent.no_confirmation_needed') }}
@@ -479,7 +479,7 @@ new class extends Component
                 <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
                     @foreach ($this->bounceEvents as $bounceEvent)
                         <tr wire:key="bounce-{{ $bounceEvent->id }}">
-                            <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">{{ $bounceEvent->occurred_at->format('Y. m. d. H:i') }}</td>
+                            <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">{{ $bounceEvent->occurred_at->translatedFormat(__('formats.datetime')) }}</td>
                             <td class="px-5 py-3"><x-badge :color="$bounceEvent->type->color()">{{ $bounceEvent->type->label() }}</x-badge></td>
                             <td class="px-5 py-3 whitespace-nowrap text-neutral-600 dark:text-neutral-400">{{ $bounceEvent->provider->label() }}</td>
                             <td class="max-w-md px-5 py-3 break-words text-neutral-600 dark:text-neutral-400">{{ $bounceEvent->reason ?? '–' }}</td>

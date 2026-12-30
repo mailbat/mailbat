@@ -28,7 +28,7 @@ class TestMail extends Mailable
             markdown: 'mail.test-mail',
             with: [
                 'siteName' => $this->siteName(),
-                'sentAt' => now()->translatedFormat('Y. m. d. H:i'),
+                'sentAt' => now()->translatedFormat(__('formats.datetime')),
             ],
         );
     }

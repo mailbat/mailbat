@@ -281,8 +281,8 @@ new class extends Component
 
             $engagementPoints = array_map(fn (array $day): array => [
                 'key' => $day['date']->toDateString(),
-                'label' => $day['date']->format('m.d'),
-                'title' => $day['date']->translatedFormat('Y. M j.'),
+                'label' => $day['date']->translatedFormat(__('formats.chart_day')),
+                'title' => $day['date']->translatedFormat(__('formats.day')),
                 'values' => ['opened' => $day['opened'], 'clicked' => $day['clicked']],
             ], $this->dailyEngagement);
         @endphp
@@ -341,7 +341,7 @@ new class extends Component
                             <x-table.cell align="end" class="tabular-nums">{{ number_format($campaign->sent_count, 0, ',', ' ') }}</x-table.cell>
                             <x-table.cell align="end" class="tabular-nums">{{ $this->percentage($campaign->opened_count, $campaign->sent_count) }}%</x-table.cell>
                             <x-table.cell align="end" class="tabular-nums">{{ $this->percentage($campaign->clicked_count, $campaign->sent_count) }}%</x-table.cell>
-                            <x-table.cell>{{ $campaign->started_at?->translatedFormat('Y. m. d. H:i') ?? '–' }}</x-table.cell>
+                            <x-table.cell>{{ $campaign->started_at?->translatedFormat(__('formats.datetime')) ?? '–' }}</x-table.cell>
                             <x-table.cell align="end">
                                 <x-button size="sm" variant="ghost" icon="chart-bar" :href="route('campaigns.stats', $campaign)" wire:navigate :aria-label="__('dashboard.running.stats')" />
                             </x-table.cell>

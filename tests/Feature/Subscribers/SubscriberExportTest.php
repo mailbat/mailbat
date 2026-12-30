@@ -47,10 +47,10 @@ test('every subscriber is exported with the lists and a column per custom attrib
 
     $response->assertOk()
         ->assertHeader('Content-Type', 'text/csv; charset=UTF-8')
-        ->assertDownload('feliratkozok-2026-12-21.csv');
+        ->assertDownload(__('subscribers.export.file_name').'-2026-12-21.csv');
     expect($response->streamedContent())->toStartWith("\u{FEFF}");
     expect(csvRowsOf($response))->toBe([
-        ['E-mail', 'Vezetéknév', 'Keresztnév', 'Státusz', 'Listák', 'Létrehozva', 'city', 'plan', 'tags'],
+        [__('subscribers.export.columns.email'), __('subscribers.export.columns.last_name'), __('subscribers.export.columns.first_name'), __('subscribers.export.columns.status'), __('subscribers.export.columns.lists'), __('subscribers.export.columns.created_at'), 'city', 'plan', 'tags'],
         ['anna@example.com', 'Kovács', 'Anna', SubscriberStatus::Subscribed->label(), 'Newsletter, Offers', '2026-12-21 10:00:00', 'Szeged', '', '["a","b"]'],
         ['bela@example.com', '', '', SubscriberStatus::Unsubscribed->label(), '', '2026-12-21 10:00:00', '', 'pro', ''],
     ]);
@@ -89,7 +89,7 @@ test('a list is exported with its members and the date they were added', functio
 
     $response->assertOk()->assertDownload('havi-hirlevel-'.now()->format('Y-m-d').'.csv');
     $rows = csvRowsOf($response);
-    expect($rows[0])->toContain('Listára került')->not->toContain('Listák');
+    expect($rows[0])->toContain(__('subscribers.export.columns.added_to_list'))->not->toContain(__('subscribers.export.columns.lists'));
     expect($rows)->toHaveCount(2)
         ->and($rows[1][0])->toBe('anna@example.com')
         ->and($rows[1][4])->toBe('2026-12-01 08:30:00');

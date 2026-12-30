@@ -258,7 +258,7 @@ new class extends Component
         <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
             {{ __('campaigns.stats.heading') }}
             @if ($campaign->started_at)
-                · {{ __('campaigns.lifecycle.started_at', ['date' => $campaign->started_at->translatedFormat('Y. m. d. H:i')]) }}
+                · {{ __('campaigns.lifecycle.started_at', ['date' => $campaign->started_at->translatedFormat(__('formats.datetime'))]) }}
             @endif
         </p>
     </div>
@@ -366,7 +366,7 @@ new class extends Component
             <x-card wire:key="subject-test-{{ $testEmail->id }}" icon="chart-bar" :heading="__('campaigns.subject_test.stats_heading', ['position' => $test['position']])" :description="$metric ? __('campaigns.subject_test.stats_winner_description', ['percentage' => $testEmail->subject_test_percentage, 'hours' => $testEmail->subject_test_hours, 'metric' => mb_strtolower($metric->label())]) : __('campaigns.subject_test.stats_split_description')" flush data-test="subject-test-results">
                 @if ($winnerDueAt)
                     <x-slot:actions>
-                        <x-badge color="amber">{{ __('campaigns.subject_test.winner_due', ['date' => $winnerDueAt->translatedFormat('Y. m. d. H:i')]) }}</x-badge>
+                        <x-badge color="amber">{{ __('campaigns.subject_test.winner_due', ['date' => $winnerDueAt->translatedFormat(__('formats.datetime'))]) }}</x-badge>
                     </x-slot:actions>
                 @endif
                 <div class="overflow-x-auto">
@@ -447,8 +447,8 @@ new class extends Component
 
             $dailyBars = array_map(fn (array $day): array => [
                 'key' => $day['date']->toDateString(),
-                'label' => $day['date']->format('m.d'),
-                'title' => $day['date']->translatedFormat('M j.').': '.__('campaigns.stats.legend_sent').' '.$day['sent'].', '.__('campaigns.stats.legend_failed').' '.$day['failed'],
+                'label' => $day['date']->translatedFormat(__('formats.chart_day')),
+                'title' => $day['date']->translatedFormat(__('formats.month_day')).': '.__('campaigns.stats.legend_sent').' '.$day['sent'].', '.__('campaigns.stats.legend_failed').' '.$day['failed'],
                 'values' => ['sent' => $day['sent'], 'failed' => $day['failed']],
             ], $this->daily);
         @endphp
@@ -488,13 +488,13 @@ new class extends Component
                                     <td class="px-5 py-3 text-neutral-900 dark:text-neutral-100">{{ $delivery->recipient?->subscriber?->email }}</td>
                                     <td class="max-w-xs truncate px-5 py-3 text-neutral-600 dark:text-neutral-300">{{ $delivery->subject }}</td>
                                     <td class="px-5 py-3">
-                                        <x-badge :color="$delivery->status === \App\Enums\CampaignDeliveryStatus::Sent ? 'green' : 'red'" :title="$delivery->error">{{ $delivery->status->label() }}</x-badge>
+                                        <x-badge :color="match ($delivery->status) { \App\Enums\CampaignDeliveryStatus::Sent => 'green', \App\Enums\CampaignDeliveryStatus::Sending => 'neutral', \App\Enums\CampaignDeliveryStatus::Failed => 'red' }" :title="$delivery->error">{{ $delivery->status->label() }}</x-badge>
                                     </td>
                                     <td class="px-5 py-3 whitespace-nowrap">
                                         @if ($delivery->wasOpened())
                                             <span class="inline-flex items-center gap-1.5 text-neutral-700 dark:text-neutral-300" title="{{ __('campaigns.stats.open_count', ['count' => $delivery->open_count]) }}">
                                                 <x-icon.eye class="size-4 text-accent-content" />
-                                                {{ $delivery->opened_at->translatedFormat('Y. m. d. H:i') }}
+                                                {{ $delivery->opened_at->translatedFormat(__('formats.datetime')) }}
                                             </span>
                                             @if ($delivery->wasClicked())
                                                 <span class="ms-2 inline-flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400" title="{{ __('campaigns.stats.click_count', ['count' => $delivery->click_count]) }}" data-test="delivery-clicked">
@@ -506,7 +506,7 @@ new class extends Component
                                             <span class="text-neutral-400">–</span>
                                         @endif
                                     </td>
-                                    <td class="px-5 py-3 text-end whitespace-nowrap text-neutral-500 dark:text-neutral-400">{{ $delivery->sent_at->translatedFormat('Y. m. d. H:i') }}</td>
+                                    <td class="px-5 py-3 text-end whitespace-nowrap text-neutral-500 dark:text-neutral-400">{{ $delivery->sent_at->translatedFormat(__('formats.datetime')) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

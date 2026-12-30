@@ -1,3 +1,7 @@
+@if ($webViewUrl)
+{!! __('campaigns.web_view.text') !!} {!! $webViewUrl !!}
+
+@endif
 {!! $contentText !!}
 
 --

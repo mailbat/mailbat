@@ -100,4 +100,4 @@ test('a stored value that is not valid UTF-8 does not empty the data download', 
 
     expect(json_decode($response->getContent(), true)['subscriber'])
         ->toMatchArray(['email' => 'anna@example.com', 'first_name' => "Ann\u{FFFD}"]);
-});
+})->skip(fn (): bool => DB::connection()->getDriverName() !== 'sqlite', 'MariaDB and MySQL refuse to store a value that is not valid UTF-8.');

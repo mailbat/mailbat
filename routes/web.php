@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\BounceWebhookController;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
+use App\Http\Controllers\CampaignWebViewController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\SubscriberDataExportController;
 use App\Http\Controllers\SubscriberExportController;
@@ -65,6 +66,13 @@ Route::get('/t/open/{recipient}/{email}', CampaignOpenTrackingController::class)
 Route::get('/t/click/{recipient}/{email}', CampaignClickTrackingController::class)
     ->whereNumber(['recipient', 'email'])
     ->name('campaigns.track.click');
+
+// Public: the campaign email of a recipient in the browser, the link at the top of the email. The signature is checked
+// in the controller.
+Route::get('/v/{recipient}/{email}', CampaignWebViewController::class)
+    ->middleware('throttle:60,1')
+    ->whereNumber(['recipient', 'email'])
+    ->name('campaigns.web-view');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/dashboard', 'pages::dashboard-page')->name('dashboard');

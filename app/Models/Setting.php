@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\SettingValue;
 use App\Enums\LogoVariant;
 use App\Enums\SettingField;
+use Carbon\CarbonInterface;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -104,6 +105,43 @@ class Setting extends Model
     public static function tracksOpens(): bool
     {
         return self::getValue(SettingField::TrackingOpens->value, SettingField::TrackingOpens->default()) !== 'disabled';
+    }
+
+    /**
+     * Whether the database and the files are backed up every night (see mailbat:backup).
+     */
+    public static function backsUpDaily(): bool
+    {
+        return self::getValue(SettingField::BackupsDaily->value, SettingField::BackupsDaily->default()) !== 'disabled';
+    }
+
+    /**
+     * How many of the newest backups are kept; the older ones are deleted after each backup.
+     */
+    public static function backupsToKeep(): int
+    {
+        return max(1, (int) self::getValue(SettingField::BackupsKeep->value, SettingField::BackupsKeep->default()));
+    }
+
+    /**
+     * How many days the records of a retention setting are kept; null when they are kept forever (the setting was
+     * emptied).
+     */
+    public static function retentionDays(SettingField $field): ?int
+    {
+        $days = self::getValue($field->value, $field->default());
+
+        return is_numeric($days) && (int) $days > 0 ? (int) $days : null;
+    }
+
+    /**
+     * The time before which the records of a retention setting are deleted; null when they are kept forever.
+     */
+    public static function retentionCutoff(SettingField $field): ?CarbonInterface
+    {
+        $days = self::retentionDays($field);
+
+        return is_null($days) ? null : now()->subDays($days);
     }
 
     /**

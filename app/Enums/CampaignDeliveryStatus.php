@@ -8,6 +8,12 @@ namespace App\Enums;
 enum CampaignDeliveryStatus: string
 {
     /**
+     * Being handed over to the mail server: recorded before the sending, so a job retried after an interrupted attempt
+     * does not send the email again.
+     */
+    case Sending = 'sending';
+
+    /**
      * Handed over to the mail server.
      */
     case Sent = 'sent';

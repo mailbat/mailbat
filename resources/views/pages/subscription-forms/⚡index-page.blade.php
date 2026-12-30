@@ -151,7 +151,7 @@ new class extends Component
                         @endif
                     </x-table.cell>
                     <x-table.cell align="end" class="tabular-nums">{{ number_format($form->submissions_count, 0, ',', ' ') }}</x-table.cell>
-                    <x-table.cell>{{ $form->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
+                    <x-table.cell>{{ $form->created_at?->translatedFormat(__('formats.date')) }}</x-table.cell>
                     <x-table.cell align="end">
                         <div class="flex items-center justify-end gap-1">
                             @if ($form->type === \App\Enums\SubscriptionFormType::Hosted)
