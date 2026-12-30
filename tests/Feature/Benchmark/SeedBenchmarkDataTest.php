@@ -8,7 +8,7 @@ use App\Models\Subscriber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
-test('the benchmark data has the welcome series in its steady state and a broadcast ready to start', function () {
+test('the benchmark data has the welcome series in its steady state and a broadcast ready to start, calling no webhook', function () {
     $this->freezeTime();
     Queue::fake([SendWebhook::class]);
 
@@ -31,7 +31,7 @@ test('the benchmark data has the welcome series in its steady state and a broadc
         ->and($broadcast->status)->toBe(CampaignStatus::Draft)
         ->and($broadcast->start())->toBe($broadcastAudience)
         ->and($broadcastAudience)->toBeGreaterThan(0);
-    Queue::assertPushed(SendWebhook::class);
+    Queue::assertNotPushed(SendWebhook::class);
 });
 
 test('the benchmark data is not created on a database that has subscribers', function () {

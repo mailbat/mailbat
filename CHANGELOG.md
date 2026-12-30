@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `php artisan mailbat:benchmark-seed`: fills an empty database with the data of a large installation (100 thousand subscribers and about 1.6 million deliveries by default) for performance tests. It does not run in production or on a database that has subscribers.
+- `docker/benchmark.sh` and `docker-compose.benchmark.yml`: a performance test environment, the production stack built from the source on 1 CPU and 1 GB RAM, with MariaDB, a slow query log and Mailpit to catch the emails.
+- `docker/benchmark.sh measure`: times the main pages, `campaigns:send-due`, `mailbat:prune`, `mailbat:backup`, a 100 thousand row import and the sending of a broadcast in the performance test environment, and writes the results with the slowest queries to `docs/benchmarks`.
 
 ## [0.3.0] - 2026-12-30
 

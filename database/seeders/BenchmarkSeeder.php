@@ -473,7 +473,8 @@ class BenchmarkSeeder extends Seeder
 
     /**
      * A webhook of a CRM with a call for every tenth subscriber over the last 60 days: half of them older than the
-     * default 30 days of the data retention, for mailbat:prune.
+     * default 30 days of the data retention, for mailbat:prune. It is switched off, so the imports and the campaigns
+     * started during a measurement call nobody on the internet.
      */
     private function createWebhookLog(): void
     {
@@ -482,7 +483,7 @@ class BenchmarkSeeder extends Seeder
             'url' => 'https://crm.example.com/mailbat',
             'secret' => Webhook::generateSecret(),
             'events' => WebhookEvent::subscribableValues(),
-            'is_active' => true,
+            'is_active' => false,
         ]);
         $events = [WebhookEvent::SubscriberCreated, WebhookEvent::SubscriberSubscribed, WebhookEvent::SubscriberUnsubscribed, WebhookEvent::ListMemberAdded];
 

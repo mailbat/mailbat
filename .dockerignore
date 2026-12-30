@@ -32,3 +32,5 @@ Dockerfile
 docker-compose.yml
 install.sh
 install-native.sh
+docker-compose.benchmark.yml
+docker/benchmark*
