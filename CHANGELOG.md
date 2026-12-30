@@ -1,0 +1,60 @@
+# Changelog
+
+All notable changes to Mailbat are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Daily database backups with a restore process, related commands and settings.
+- Data retention settings for logs, with a pruning command.
+- A `sending` status for campaign deliveries.
+- Dashboard screenshots and responsive logo images in the README.
+
+### Changed
+
+- Updated Composer dependencies.
+- Campaign tests use translated strings.
+- CI runs the database backup tests on SQLite.
+
+## [0.2.0] - 2026-12-24
+
+### Changed
+
+- The database moved from MySQL to MariaDB in the Docker setup and the installer.
+
+## [0.1.1] - 2026-12-24
+
+### Fixed
+
+- The public storage link is created in the Dockerfile instead of at container startup.
+- CI uses SQLite for database tests.
+
+## [0.1.0] - 2026-12-24
+
+The first public release.
+
+### Added
+
+- Subscribers, mailing lists, segments and custom fields, with bulk actions, CSV import (in time-budgeted runs for large files) and CSV export.
+- Subscription forms with embedding, custom fields, double opt-in, privacy policy consent and consent tracking.
+- Campaigns and email sequences: block, HTML and plain text formats, email layouts and reusable blocks, merge tags, test emails, scheduling with time zones, A/B testing of subjects, duplication and deletion.
+- Open and click tracking, unsubscribe handling and bounce handling through mail provider webhooks.
+- A dashboard with subscriber, campaign and engagement statistics.
+- Sender domain checks (SPF, DKIM and DMARC) and sending limits.
+- An image library.
+- Users, roles and permissions, a protected super admin role and email invitations.
+- API tokens, webhooks (restricted to public addresses) and an API reference.
+- System settings, failed queue job monitoring and alerts.
+- A first-run setup wizard, a command line admin creation and setup tokens.
+- English and Hungarian interface, selectable per user.
+- Docker and native (Ubuntu and Debian) one-command installers, with an anonymous install ping (`MAILBAT_TELEMETRY=off` turns it off).
+- Subscriber data export and deletion for privacy requests.
+- A demo data seeder.
+
+[Unreleased]: https://github.com/mailbat/mailbat/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mailbat/mailbat/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/mailbat/mailbat/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/mailbat/mailbat/releases/tag/v0.1.0
