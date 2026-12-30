@@ -17,6 +17,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Version
+    |--------------------------------------------------------------------------
+    |
+    | The released version of Mailbat, shown at the bottom of the sidebar. It is
+    | raised together with CHANGELOG.md when a new version is tagged (v0.2.0).
+    |
+    */
+
+    'version' => '0.2.0',
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |

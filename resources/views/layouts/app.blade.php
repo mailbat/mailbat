@@ -167,6 +167,18 @@
                     </x-sidebar.item>
                 </x-sidebar.group>
             </nav>
+
+            <div class="shrink-0 px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">
+                <a
+                    href="https://github.com/mailbat/mailbat/releases/tag/v{{ config('app.version') }}"
+                    target="_blank"
+                    rel="noopener"
+                    class="hover:text-neutral-900 dark:hover:text-neutral-100"
+                    data-test="app-version"
+                >
+                    Mailbat v{{ config('app.version') }}
+                </a>
+            </div>
         </x-sidebar>
 
         {{-- Mobile backdrop --}}
