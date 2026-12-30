@@ -193,7 +193,19 @@
                     <x-app-logo class="[&_img]:w-28" />
                 </a>
 
-                <x-dropdown align="end" width="w-64" class="ms-auto">
+                <a
+                    href="https://mailbat.dev/sponsors"
+                    target="_blank"
+                    rel="noopener"
+                    class="ms-auto rounded-lg p-2 text-rose-500 hover:bg-rose-50 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                    title="{{ __('Support Mailbat') }}"
+                    aria-label="{{ __('Support Mailbat') }}"
+                    data-test="sponsor-link"
+                >
+                    <x-icon.heart />
+                </a>
+
+                <x-dropdown align="end" width="w-64">
                     <x-slot:trigger :aria-label="__('User menu')" class="p-1 sm:pe-2 hover:bg-neutral-100 dark:hover:bg-white/5" data-test="user-menu-button">
                         <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
                             {{ auth()->user()->initials() }}
