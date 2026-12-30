@@ -476,7 +476,7 @@ new class extends Component
                     </x-table.cell>
                     <x-table.cell>{{ __('campaigns.emails_count', ['count' => $campaign->emails_count]) }}</x-table.cell>
                     <x-table.cell>{{ $campaign->emails_count > 0 ? $this->durationOf($campaign) : '–' }}</x-table.cell>
-                    <x-table.cell>{{ $campaign->created_at?->translatedFormat('Y. m. d.') }}</x-table.cell>
+                    <x-table.cell>{{ $campaign->created_at?->translatedFormat(__('formats.date')) }}</x-table.cell>
                     <x-table.cell align="end">
                         <div class="flex items-center justify-end gap-1">
                             @if ($this->canSend)

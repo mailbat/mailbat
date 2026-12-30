@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Updated Composer dependencies.
 - Campaign tests use translated strings.
 - CI runs the database backup tests on SQLite.
+- Dates follow the language of the interface (for example `Dec 18, 2026` in English, `2026. 12. 18.` in Hungarian); the formats are in `lang/*/formats.php`.
 - The page navigation progress bar uses the accent color, set in the published Livewire config.
 
 ## [0.2.0] - 2026-12-24

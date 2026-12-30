@@ -290,7 +290,7 @@ class Campaign extends Model
 
         $timezone = Setting::timezone();
 
-        return $this->scheduled_at->copy()->setTimezone($timezone)->translatedFormat('Y. m. d. H:i').' ('.$timezone.')';
+        return $this->scheduled_at->copy()->setTimezone($timezone)->translatedFormat(__('formats.datetime')).' ('.$timezone.')';
     }
 
     /**

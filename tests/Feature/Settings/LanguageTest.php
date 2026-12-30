@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\Locale;
+use App\Enums\Permission;
+use App\Models\MailingList;
 use App\Models\User;
 use Livewire\Livewire;
 
@@ -41,6 +43,17 @@ test('the interface is shown in the language of the user', function () {
     $user->forceFill(['locale' => 'hu'])->save();
 
     $this->actingAs($user)->get(route('appearance.edit'))->assertSee('Válaszd ki, milyen nyelven jelenjen meg a felület');
+});
+
+test('the dates are shown in the format of the language of the user', function () {
+    $user = userWithPermissions(Permission::ListsView);
+    MailingList::factory()->create(['created_at' => '2026-12-18 14:08:00']);
+
+    $user->forceFill(['locale' => 'en'])->save();
+    $this->actingAs($user)->get(route('lists.index'))->assertSee('Dec 18, 2026');
+
+    $user->forceFill(['locale' => 'hu'])->save();
+    $this->actingAs($user)->get(route('lists.index'))->assertSee('2026. 12. 18.');
 });
 
 test('users without a chosen language get the default one', function () {

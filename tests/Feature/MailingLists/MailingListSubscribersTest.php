@@ -25,7 +25,7 @@ test('the members of a list are shown, newest first, and the list links to them'
         ->assertSee('Newsletter')
         ->assertSee(__('mailing_lists.members.count', ['count' => 2]))
         ->assertSeeInOrder(['newer@example.com', 'older@example.com'])
-        ->assertSee(now()->subDay()->translatedFormat('Y. m. d. H:i'))
+        ->assertSee(now()->subDay()->translatedFormat(__('formats.datetime')))
         ->assertDontSee('outsider@example.com')
         ->assertDontSee(__('mailing_lists.members.add.button'));
 });

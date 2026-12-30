@@ -88,6 +88,7 @@ function seedScreenshotData(): void
     }
 
     $recipients = $subscribers->where('status', SubscriberStatus::Subscribed)->values();
+    $clickedUrls = ['https://acme.example/pricing', 'https://acme.example/blog/weekly-reports', 'https://acme.example/getting-started', 'https://acme.example/webinars', 'https://acme.example/shop/gift-cards'];
 
     $welcome = campaignWithEmailsForScreenshots('Welcome series', CampaignType::Drip, CampaignStatus::Active, now()->subDays(12), $lists->first()[0], [
         ['Welcome to Acme Studio: here is what to expect', 0, DelayUnit::Minutes, 'Thanks for joining us! Over the next week we will show you around and share a few tips to get started.'],
@@ -145,22 +146,37 @@ function seedScreenshotData(): void
                 $failed = mt_rand(1, 100) <= 3;
                 $opened = ! $failed && mt_rand(1, 100) <= 46;
                 $clicked = $opened && mt_rand(1, 100) <= 28;
+                $clickCount = $clicked ? mt_rand(1, 2) : 0;
 
-                DB::table('campaign_deliveries')->insert([
+                // The A/B tested subject: the recipients get the variants in turns.
+                $subjects = [$email->subject, ...($email->alternative_subjects ?? [])];
+                $subjectVariant = count($subjects) > 1 ? $recipientId % count($subjects) : null;
+
+                $deliveryId = DB::table('campaign_deliveries')->insertGetId([
                     'campaign_id' => $campaign->id,
                     'campaign_recipient_id' => $recipientId,
                     'campaign_email_id' => $email->id,
-                    'subject' => $email->subject,
+                    'subject' => $subjects[$subjectVariant ?? 0],
+                    'subject_variant' => $subjectVariant,
                     'status' => ($failed ? CampaignDeliveryStatus::Failed : CampaignDeliveryStatus::Sent)->value,
                     'error' => $failed ? 'Mailbox unavailable' : null,
                     'sent_at' => $sentAt,
                     'opened_at' => $opened ? $sentAt->copy()->addMinutes(mt_rand(3, 2000)) : null,
                     'open_count' => $opened ? mt_rand(1, 3) : 0,
                     'clicked_at' => $clicked ? $sentAt->copy()->addMinutes(mt_rand(5, 2400)) : null,
-                    'click_count' => $clicked ? mt_rand(1, 2) : 0,
+                    'click_count' => $clickCount,
                     'created_at' => $sentAt,
                     'updated_at' => $sentAt,
                 ]);
+
+                for ($click = 0; $click < $clickCount; $click++) {
+                    DB::table('campaign_clicks')->insert([
+                        'campaign_id' => $campaign->id,
+                        'campaign_delivery_id' => $deliveryId,
+                        'url' => $clickedUrls[min(mt_rand(0, count($clickedUrls) - 1), mt_rand(0, count($clickedUrls) - 1))],
+                        'clicked_at' => $sentAt->copy()->addMinutes(mt_rand(5, 2400)),
+                    ]);
+                }
             }
         }
     }
@@ -278,6 +294,16 @@ foreach (['light', 'dark'] as $colorScheme) {
             ->assertSee('Welcome series')
             ->wait(1)
             ->screenshot(fullPage: false, filename: "campaign-email-sequence-{$colorScheme}");
+    });
+
+    test("screenshot: campaign statistics ({$colorScheme})", function () use ($colorScheme) {
+        $campaign = Campaign::where('name', 'Welcome series')->firstOrFail();
+
+        visitInColorScheme(route('campaigns.stats', $campaign), $colorScheme)
+            ->resize(1440, 1870)
+            ->assertSee(__('campaigns.stats.funnel'))
+            ->wait(1)
+            ->screenshot(fullPage: false, filename: "campaign-statistics-{$colorScheme}");
     });
 
     test("screenshot: template library ({$colorScheme})", function () use ($colorScheme) {

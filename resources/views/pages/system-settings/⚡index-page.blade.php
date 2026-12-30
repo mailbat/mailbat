@@ -537,7 +537,7 @@ new class extends Component
                     @forelse ($this->backups as $backup)
                         <x-table.row :key="$backup['name']">
                             <x-table.cell variant="strong" class="font-mono text-xs">{{ $backup['name'] }}</x-table.cell>
-                            <x-table.cell>{{ $backup['created_at']->translatedFormat('Y. m. d. H:i') }}</x-table.cell>
+                            <x-table.cell>{{ $backup['created_at']->translatedFormat(__('formats.datetime')) }}</x-table.cell>
                             <x-table.cell align="end" class="tabular-nums">{{ \Illuminate\Support\Number::fileSize($backup['size'], precision: 1) }}</x-table.cell>
                         </x-table.row>
                     @empty

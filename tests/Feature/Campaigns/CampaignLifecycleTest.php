@@ -253,7 +253,7 @@ test('the emails of a broadcast that have gone out can no longer be changed or p
     $first->update(['dispatched_at' => now()]);
 
     $component = Livewire::test('pages::campaigns.sequence-page', ['campaign' => $campaign->fresh()])
-        ->assertSee(__('campaigns.timeline.dispatched_at', ['date' => now()->translatedFormat('Y. m. d. H:i')]))
+        ->assertSee(__('campaigns.timeline.dispatched_at', ['date' => now()->translatedFormat(__('formats.datetime'))]))
         ->assertSee(__('campaigns.timeline.locked'));
 
     $component->call('openEmailDialog', $first->id)->assertNotDispatched('open-modal');

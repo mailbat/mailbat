@@ -485,7 +485,7 @@ new class extends Component
                             @endif
                         </x-table.cell>
                         <x-table.cell>
-                            <span title="{{ $subscriberImport->user?->name }}">{{ $subscriberImport->created_at?->translatedFormat('Y. m. d. H:i') }}</span>
+                            <span title="{{ $subscriberImport->user?->name }}">{{ $subscriberImport->created_at?->translatedFormat(__('formats.datetime')) }}</span>
                         </x-table.cell>
                     </x-table.row>
                 @empty

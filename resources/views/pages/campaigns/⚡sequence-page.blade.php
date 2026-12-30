@@ -603,7 +603,7 @@ new class extends Component
                         · <span data-test="scheduled-at">{{ __('campaigns.schedule.starts_at', ['date' => $campaign->scheduledAtLabel()]) }}</span>
                     @endif
                     @if ($campaign->started_at)
-                        · {{ __('campaigns.lifecycle.started_at', ['date' => $campaign->started_at->translatedFormat('Y. m. d. H:i')]) }}
+                        · {{ __('campaigns.lifecycle.started_at', ['date' => $campaign->started_at->translatedFormat(__('formats.datetime'))]) }}
                     @endif
                 </p>
             </div>
@@ -691,13 +691,13 @@ new class extends Component
         @if ($campaign->status === \App\Enums\CampaignStatus::Paused)
             <div class="mt-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
                 <x-icon.pause class="mt-0.5 size-4 shrink-0" />
-                {{ __('campaigns.lifecycle.paused_at', ['date' => $campaign->paused_at?->translatedFormat('Y. m. d. H:i')]) }}
+                {{ __('campaigns.lifecycle.paused_at', ['date' => $campaign->paused_at?->translatedFormat(__('formats.datetime'))]) }}
             </div>
         @elseif ($campaign->status === \App\Enums\CampaignStatus::Completed)
             <div class="mt-4 flex items-start gap-3 rounded-lg border border-accent/20 bg-accent/5 px-4 py-3 text-sm text-accent-content" data-test="campaign-completed">
                 <x-icon.flag class="mt-0.5 size-4 shrink-0" />
                 <div>
-                    <p class="font-medium">{{ __('campaigns.lifecycle.completed_at', ['date' => $campaign->completed_at?->translatedFormat('Y. m. d. H:i')]) }}</p>
+                    <p class="font-medium">{{ __('campaigns.lifecycle.completed_at', ['date' => $campaign->completed_at?->translatedFormat(__('formats.datetime'))]) }}</p>
                     <p class="mt-0.5 opacity-80">{{ __('campaigns.lifecycle.completed_help') }}</p>
                 </div>
             </div>
@@ -705,7 +705,7 @@ new class extends Component
             <div class="mt-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300" data-test="campaign-stopped">
                 <x-icon.stop class="mt-0.5 size-4 shrink-0" />
                 <div>
-                    <p class="font-medium">{{ __('campaigns.lifecycle.stopped_at', ['date' => $campaign->stopped_at?->translatedFormat('Y. m. d. H:i')]) }}</p>
+                    <p class="font-medium">{{ __('campaigns.lifecycle.stopped_at', ['date' => $campaign->stopped_at?->translatedFormat(__('formats.datetime'))]) }}</p>
                     <p class="mt-0.5 opacity-80">{{ __('campaigns.lifecycle.stopped_help') }}</p>
                 </div>
             </div>
@@ -810,12 +810,12 @@ new class extends Component
                                             <span aria-hidden="true">·</span>
                                             <span class="inline-flex items-center gap-1 font-medium text-green-700 dark:text-green-400">
                                                 <x-icon.check class="size-3" />
-                                                {{ __('campaigns.timeline.dispatched_at', ['date' => $email->dispatched_at->translatedFormat('Y. m. d. H:i')]) }}
+                                                {{ __('campaigns.timeline.dispatched_at', ['date' => $email->dispatched_at->translatedFormat(__('formats.datetime'))]) }}
                                             </span>
                                         @elseif ($isBroadcast && $isStarted && ! $campaign->status->hasEnded())
                                             <span aria-hidden="true">·</span>
                                             <span class="font-medium text-neutral-700 dark:text-neutral-300">
-                                                {{ __('campaigns.timeline.scheduled_for', ['date' => $campaign->broadcastTimeOf($email)?->translatedFormat('Y. m. d. H:i')]) }}
+                                                {{ __('campaigns.timeline.scheduled_for', ['date' => $campaign->broadcastTimeOf($email)?->translatedFormat(__('formats.datetime'))]) }}
                                             </span>
                                         @endif
                                     </div>

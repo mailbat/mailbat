@@ -269,7 +269,7 @@ new class extends Component
                             @endif
                             {{ $image->sizeForHumans() }}
                         </p>
-                        <p class="text-xs text-neutral-500 dark:text-neutral-400" title="{{ $image->user?->name }}">{{ $image->created_at?->translatedFormat('Y. m. d.') }}</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400" title="{{ $image->user?->name }}">{{ $image->created_at?->translatedFormat(__('formats.date')) }}</p>
 
                         {{-- The URL sits in x-data: Blade directives such as @js are not compiled in the attributes of a component tag (x-button). --}}
                         <div class="mt-auto flex items-center justify-end gap-0.5 pt-2" x-data="{ copied: false, imageUrl: @js($image->url()) }">
