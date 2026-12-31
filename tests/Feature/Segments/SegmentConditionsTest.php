@@ -131,6 +131,23 @@ test('subscribers can be told apart by what they did with a campaign', function 
         ->and(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::NotClicked, $campaign->uuid)]))->toBe(['ignorer@example.com', 'opener@example.com']);
 });
 
+test('a condition on a deleted campaign matches nobody, not even with "not"', function () {
+    $campaign = Campaign::factory()->create();
+    $ignorer = Subscriber::factory()->create(['email' => 'ignorer@example.com', 'first_name' => 'Anna']);
+    deliverTo($campaign, $ignorer);
+    $uuid = $campaign->uuid;
+    $campaign->delete();
+
+    expect(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::Opened, $uuid)]))->toBe([])
+        ->and(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::NotOpened, $uuid)]))->toBe([])
+        ->and(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::NotClicked, $uuid)]))->toBe([])
+        // In "any" mode the other conditions still count.
+        ->and(segmentEmails([
+            condition(SegmentField::Campaign, SegmentOperator::NotOpened, $uuid),
+            condition(SegmentField::FirstName, SegmentOperator::Equals, 'Anna'),
+        ], matchAny: true))->toBe(['ignorer@example.com']);
+});
+
 test('the conditions combine with all or any', function () {
     Subscriber::factory()->create(['email' => 'anna@example.com', 'first_name' => 'Anna']);
     Subscriber::factory()->create(['email' => 'anna@test.hu', 'first_name' => 'Anna']);

@@ -71,6 +71,21 @@ test('starting enrolls the subscribed members of the lists and schedules their f
     });
 });
 
+test('starting enrolls the members of a large list far apart in it, and a later run only the new ones', function () {
+    [$campaign, $mailingList] = draftCampaign();
+    $subscribers = collect([1, 9_999, 10_000, 10_001, 25_000])
+        ->map(fn (int $id): Subscriber => Subscriber::factory()->create(['id' => $id]));
+    $mailingList->subscribers()->attach($subscribers->pluck('id'));
+
+    $enrolledAtStart = $campaign->start();
+    $joinedLater = Subscriber::factory()->create(['id' => 40_000]);
+    $mailingList->subscribers()->attach($joinedLater);
+
+    expect($enrolledAtStart)->toBe(5)
+        ->and($campaign->enrollNewSubscribers())->toBe(1)
+        ->and($campaign->recipients()->pluck('subscriber_id')->sort()->values()->all())->toBe([1, 9_999, 10_000, 10_001, 25_000, 40_000]);
+});
+
 test('a campaign cannot be started without an email, a list, or with an email without content', function () {
     $this->actingAs(superAdmin());
     $withoutEmails = Campaign::factory()->create();

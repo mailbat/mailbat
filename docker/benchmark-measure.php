@@ -7,17 +7,19 @@
  *
  *   php docker/benchmark-measure.php [--repeat=5] [--import-rows=100000] [--send-window=120] [--only=pages]
  *
+ * The worker and the scheduler are stopped, except while a step needs them.
+ *
  * The steps, in this order (the read-only ones first):
  *   pages      the main pages of the interface, each loaded --repeat times after a first warm-up load
  *   send-due   campaigns:send-due with nothing new to do, --repeat times
  *   prune      mailbat:prune, which deletes the webhook log older than 30 days
  *   backup     mailbat:backup, with the size of the backup
  *   import     a CSV of --import-rows rows (a fifth of them already subscribed) through the queue worker
- *   broadcast  starting the benchmark broadcast, the campaigns:send-due that queues it, and the sending speed of the
- *              worker into Mailpit over --send-window seconds
+ *   broadcast  starting the benchmark broadcast, the first campaigns:send-due that queues it, and the sending speed
+ *              of the worker into Mailpit over --send-window seconds, with the scheduler queueing the rest
  *
  * The artisan commands are timed in the app container, in a PHP process that boots the application the way artisan
- * does; their peak memory is that of the process. The worker and the scheduler are stopped, except while a step needs the worker.
+ * does; their peak memory is that of the process.
  */
 
 const PROJECT = 'mailbat-benchmark';
@@ -41,8 +43,13 @@ $database = new PDO(
 
 $broadcast = $database->query("SELECT id, uuid, status FROM campaigns WHERE name = 'Benchmark broadcast'")->fetch();
 
-if ($broadcast === false || $broadcast['status'] !== 'draft') {
-    fail('The benchmark broadcast was already started (or the data is missing): run docker/benchmark.sh seed first.');
+if ($broadcast === false) {
+    fail('The benchmark data is missing: run docker/benchmark.sh seed first.');
+}
+
+// Sending the broadcast changes the data, so the other steps can be measured again without a new seed.
+if (runs('broadcast', $onlySteps) && $broadcast['status'] !== 'draft') {
+    fail('The benchmark broadcast was already started: run docker/benchmark.sh seed first, or leave out the broadcast step with --only.');
 }
 
 $results = [
@@ -440,12 +447,13 @@ function measureBroadcast(PDO $database, int $campaignId, int $sendWindow): arra
     $startResult = commandResult('Starting the benchmark broadcast', $start, 30.0, 128);
 
     $queue = artisan('campaigns:send-due');
-    $queueResult = commandResult('campaigns:send-due queueing the broadcast', $queue, 30.0, 128);
+    $queueResult = commandResult('campaigns:send-due queueing the broadcast (first run)', $queue, 30.0, 128);
 
     $sentCount = fn (): int => (int) $database->query("SELECT COUNT(*) FROM campaign_deliveries WHERE campaign_id = {$campaignId} AND status = 'sent'")->fetchColumn();
     $queuedJobs = fn (): int => (int) $database->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
 
-    compose(['start', 'worker']);
+    // The scheduler queues the rest of the broadcast minute by minute, as on a server.
+    compose(['start', 'worker', 'scheduler']);
     sleep(10);
     $sentBefore = $sentCount();
     $windowStarted = microtime(true);
@@ -461,7 +469,7 @@ function measureBroadcast(PDO $database, int $campaignId, int $sendWindow): arra
 
     $sent = $sentCount() - $sentBefore;
     $minutes = (microtime(true) - $windowStarted) / 60;
-    compose(['stop', 'worker']);
+    compose(['stop', 'worker', 'scheduler']);
     fwrite(STDERR, PHP_EOL);
 
     $perMinute = $sent / $minutes;

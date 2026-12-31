@@ -4,6 +4,7 @@ use App\Enums\CampaignStatus;
 use App\Enums\SubscriberStatus;
 use App\Jobs\SendWebhook;
 use App\Models\Campaign;
+use App\Models\CampaignRecipient;
 use App\Models\Subscriber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -25,6 +26,7 @@ test('the benchmark data has the welcome series in its steady state and a broadc
             ->whereNull('mailing_list_subscriber.unsubscribed_at'))
         ->count();
     expect(Subscriber::query()->count())->toBe(300)
+        ->and(CampaignRecipient::query()->whereNotNull('queued_at')->count())->toBe(0)
         ->and(Campaign::query()->where('status', CampaignStatus::Completed)->count())->toBe(3)
         ->and($welcomeSeries->status)->toBe(CampaignStatus::Active)
         ->and($welcomeSeries->enrollNewSubscribers())->toBe(0)

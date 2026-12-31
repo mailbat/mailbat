@@ -14,6 +14,8 @@ use App\Models\Setting;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use RuntimeException;
 
 /**
@@ -24,6 +26,10 @@ use RuntimeException;
  * pile of them at once when it starts again:
  * - per minute: at most that many emails are waiting in the queue after a run;
  * - per hour: the emails sent in the last hour and the ones waiting in the queue are at most that many.
+ *
+ * Without limits the queue is still only filled as far as the workers can follow (see queueRoom()): a broadcast to a
+ * large list goes into the queue over several runs, not as one job per recipient at once. So a run stays short, and
+ * a campaign paused or stopped meanwhile has not much left in the queue.
  */
 #[Signature('campaigns:send-due')]
 #[Description('Enroll the new subscribers of the running campaigns and queue the emails that are due')]
@@ -34,6 +40,22 @@ class SendDueCampaignEmails extends Command
      * not hold back the limits for good.
      */
     private const int QUEUED_EMAILS_COUNTED_FOR_HOURS = 24;
+
+    /**
+     * The fewest emails the queue is filled up to, whatever the workers sent in the last minute.
+     */
+    public const int MIN_QUEUE_SIZE = 1000;
+
+    /**
+     * The queue is filled up to this many times the emails the workers sent in the last minute, so they do not run dry
+     * before the next run, and the queue of workers that keep up grows from run to run.
+     */
+    public const int QUEUE_SIZE_IN_MINUTES_OF_SENDING = 2;
+
+    /**
+     * How many due recipients are claimed and queued together.
+     */
+    private const int CLAIM_BATCH_SIZE = 500;
 
     public function handle(): int
     {
@@ -53,15 +75,24 @@ class SendDueCampaignEmails extends Command
             $campaign->releaseDueBroadcastEmail();
         }
 
-        $sendingBudget = $this->sendingBudget();
-        $queuedCount = $this->queueDueEmails($sendingBudget);
+        $waitingInQueue = CampaignRecipient::query()
+            ->where('queued_at', '>=', now()->subHours(self::QUEUED_EMAILS_COUNTED_FOR_HOURS))
+            ->count();
+        $limitBudget = $this->sendingLimitBudget($waitingInQueue);
+        $queueRoom = $this->queueRoom($waitingInQueue);
+        $budget = is_null($limitBudget) ? $queueRoom : min($limitBudget, $queueRoom);
+        $queuedCount = $this->queueDueEmails($budget);
 
         foreach ($campaigns as $campaign) {
             // E.g. the last recipients dropped out, or the emails they waited for were deleted.
             $campaign->completeIfFinished();
         }
 
-        $heldBack = is_null($sendingBudget) || $queuedCount < $sendingBudget ? '' : ' (sending limit reached)';
+        $heldBack = match (true) {
+            $queuedCount < $budget => '',
+            ! is_null($limitBudget) && $limitBudget <= $queueRoom => ' (sending limit reached)',
+            default => ' (queue full)',
+        };
         $this->components->info("Enrolled: {$enrolledCount}, queued: {$queuedCount}{$heldBack}.");
 
         return self::SUCCESS;
@@ -89,15 +120,15 @@ class SendDueCampaignEmails extends Command
     }
 
     /**
-     * Queue the due emails of the running campaigns, the longest due first, at most $budget of them (null: all).
+     * Queue the due emails of the running campaigns, the longest due first, at most $budget of them.
      */
-    private function queueDueEmails(?int $budget): int
+    private function queueDueEmails(int $budget): int
     {
         $queuedCount = 0;
 
         // Every recipient fetched leaves the due ones (it is claimed, here or by a concurrent run), so each round
         // takes the next ones from the top; paging would skip some.
-        while (is_null($budget) || $queuedCount < $budget) {
+        while ($queuedCount < $budget) {
             $recipients = CampaignRecipient::query()
                 ->whereIn('campaign_id', Campaign::query()->where('status', CampaignStatus::Active)->select('id'))
                 ->where('status', CampaignRecipientStatus::Active)
@@ -105,35 +136,53 @@ class SendDueCampaignEmails extends Command
                 ->where('next_send_at', '<=', now())
                 ->orderBy('next_send_at')
                 ->orderBy('id')
-                ->limit(is_null($budget) ? 500 : min(500, $budget - $queuedCount))
+                ->limit(min(self::CLAIM_BATCH_SIZE, $budget - $queuedCount))
                 ->get();
 
             if ($recipients->isEmpty()) {
                 break;
             }
 
-            foreach ($recipients as $recipient) {
-                // Claiming the recipient (next_send_at = null) first keeps a concurrent run from queueing it twice.
-                $isClaimed = CampaignRecipient::query()
-                    ->whereKey($recipient->id)
-                    ->whereNotNull('next_send_at')
-                    ->update(['next_send_at' => null, 'queued_at' => now()]) === 1;
+            $claimedIds = array_flip($this->claim($recipients->modelKeys()));
+            $claimed = $recipients->filter(fn (CampaignRecipient $recipient): bool => isset($claimedIds[$recipient->id]));
 
-                if ($isClaimed) {
-                    $recipient->forceFill(['next_send_at' => null, 'queued_at' => now()])->syncOriginal();
-                    SendCampaignEmail::dispatch($recipient);
-                    $queuedCount++;
-                }
-            }
+            $claimed->each(fn (CampaignRecipient $recipient) => $recipient->forceFill(['next_send_at' => null, 'queued_at' => now()])->syncOriginal());
+            Queue::bulk($claimed->map(fn (CampaignRecipient $recipient): SendCampaignEmail => new SendCampaignEmail($recipient))->values()->all());
+            $queuedCount += $claimed->count();
         }
 
         return $queuedCount;
     }
 
     /**
-     * How many emails may be queued now under the sending limits; null when there is no limit.
+     * Claim the recipients that are still due (next_send_at = null), so a concurrent run cannot queue them too. Their
+     * rows are locked first: a concurrent run claiming the same ones waits, then finds them claimed.
+     *
+     * @param  array<int, int|string>  $recipientIds
+     * @return array<int, mixed> The ids claimed here.
      */
-    private function sendingBudget(): ?int
+    private function claim(array $recipientIds): array
+    {
+        return DB::transaction(function () use ($recipientIds): array {
+            $dueIds = CampaignRecipient::query()
+                ->whereKey($recipientIds)
+                ->whereNotNull('next_send_at')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
+
+            if ($dueIds !== []) {
+                CampaignRecipient::query()->whereKey($dueIds)->update(['next_send_at' => null, 'queued_at' => now()]);
+            }
+
+            return $dueIds;
+        });
+    }
+
+    /**
+     * How many emails may be queued now under the sending limits of the system settings; null when there is none.
+     */
+    private function sendingLimitBudget(int $waitingInQueue): ?int
     {
         $perMinute = Setting::getValue(SettingField::SendingPerMinute->value);
         $perHour = Setting::getValue(SettingField::SendingPerHour->value);
@@ -141,10 +190,6 @@ class SendDueCampaignEmails extends Command
         if (is_null($perMinute) && is_null($perHour)) {
             return null;
         }
-
-        $waitingInQueue = CampaignRecipient::query()
-            ->where('queued_at', '>=', now()->subHours(self::QUEUED_EMAILS_COUNTED_FOR_HOURS))
-            ->count();
 
         $budgets = [];
 
@@ -159,5 +204,17 @@ class SendDueCampaignEmails extends Command
         }
 
         return max(0, min($budgets));
+    }
+
+    /**
+     * How many more emails fit in the queue: it is filled up to QUEUE_SIZE_IN_MINUTES_OF_SENDING times what the workers
+     * sent in the last minute, but at least to MIN_QUEUE_SIZE.
+     */
+    private function queueRoom(int $waitingInQueue): int
+    {
+        $sentInLastMinute = CampaignDelivery::query()->where('sent_at', '>', now()->subMinute())->count();
+        $queueSize = max(self::MIN_QUEUE_SIZE, self::QUEUE_SIZE_IN_MINUTES_OF_SENDING * $sentInLastMinute);
+
+        return max(0, $queueSize - $waitingInQueue);
     }
 }

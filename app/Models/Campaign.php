@@ -55,6 +55,16 @@ class Campaign extends Model
     use HasFactory, HasUuids;
 
     /**
+     * How many subscriber ids one query of enrollNewSubscribers() looks at.
+     */
+    private const int ENROLLMENT_ID_RANGE = 10_000;
+
+    /**
+     * How many recipients enrollNewSubscribers() inserts at once.
+     */
+    private const int ENROLLMENT_INSERT_SIZE = 500;
+
+    /**
      * The default values of the attributes.
      *
      * @var array<string, mixed>
@@ -551,23 +561,35 @@ class Campaign extends Model
         }
 
         $now = now();
+        $nextSendAt = $isBroadcast ? null : $now->copy()->addMinutes($firstEmail->delayInMinutes());
+        $lastSubscriberId = (int) Subscriber::query()->max('id');
         $enrolledCount = 0;
 
-        $this->eligibleSubscribers()
-            ->whereNotIn('id', $this->recipients()->select('subscriber_id'))
-            ->select('id')
-            ->chunkById(500, function (Collection $subscribers) use ($firstEmail, $isBroadcast, $now, &$enrolledCount): void {
-                $enrolledCount += CampaignRecipient::query()->insertOrIgnore($subscribers->map(fn (Subscriber $subscriber): array => [
+        // The subscribers are looked for in ranges of their ids: each query only weighs the subscribers of its range,
+        // so the whole run costs about one pass over them (paging with a limit ran the full query again for every page).
+        for ($fromId = 1; $fromId <= $lastSubscriberId; $fromId += self::ENROLLMENT_ID_RANGE) {
+            $subscriberIds = $this->eligibleSubscribers()
+                ->whereBetween('subscribers.id', [$fromId, $fromId + self::ENROLLMENT_ID_RANGE - 1])
+                ->whereNotExists(fn ($recipients) => $recipients
+                    ->from('campaign_recipients')
+                    ->whereColumn('campaign_recipients.subscriber_id', 'subscribers.id')
+                    ->where('campaign_recipients.campaign_id', $this->id))
+                ->pluck('subscribers.id')
+                ->all();
+
+            foreach (array_chunk($subscriberIds, self::ENROLLMENT_INSERT_SIZE) as $chunk) {
+                $enrolledCount += CampaignRecipient::query()->insertOrIgnore(array_map(fn (int $subscriberId): array => [
                     'campaign_id' => $this->id,
-                    'subscriber_id' => $subscriber->id,
+                    'subscriber_id' => $subscriberId,
                     'status' => CampaignRecipientStatus::Active->value,
                     'next_campaign_email_id' => $firstEmail->id,
-                    'next_send_at' => $isBroadcast ? null : $now->copy()->addMinutes($firstEmail->delayInMinutes()),
+                    'next_send_at' => $nextSendAt,
                     'waiting_since' => $now,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ])->all());
-            });
+                ], $chunk));
+            }
+        }
 
         return $enrolledCount;
     }

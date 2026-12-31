@@ -564,7 +564,8 @@ class BenchmarkSeeder extends Seeder
             'status' => $status->value,
             'next_campaign_email_id' => $nextEmail?->id,
             'next_send_at' => $this->time($nextSendAt),
-            'queued_at' => $this->time($lastSentAt),
+            // The worker clears it when it takes the job: a recipient whose email went out waits in no queue.
+            'queued_at' => null,
             'awaits_subject_winner' => false,
             'waiting_since' => $this->time($lastSentAt ?? $enrolledAt),
             'last_sent_at' => $this->time($lastSentAt),

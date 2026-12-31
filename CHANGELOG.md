@@ -10,7 +10,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `php artisan mailbat:benchmark-seed`: fills an empty database with the data of a large installation (100 thousand subscribers and about 1.6 million deliveries by default) for performance tests. It does not run in production or on a database that has subscribers.
 - `docker/benchmark.sh` and `docker-compose.benchmark.yml`: a performance test environment, the production stack built from the source on 1 CPU and 1 GB RAM, with MariaDB, a slow query log and Mailpit to catch the emails.
-- `docker/benchmark.sh measure`: times the main pages, `campaigns:send-due`, `mailbat:prune`, `mailbat:backup`, a 100 thousand row import and the sending of a broadcast in the performance test environment, and writes the results with the slowest queries to `docs/benchmarks`.
+- `docker/benchmark.sh measure`: times the main pages, `campaigns:send-due`, `mailbat:prune`, `mailbat:backup`, a 100 thousand row import and the sending of a broadcast in the performance test environment, and writes the results with the slowest queries to `docs/benchmarks`. With `--only` it measures just the steps named; the steps other than the broadcast can be measured again without a new seed.
+
+### Changed
+
+- `campaigns:send-due` fills the queue only as far as the workers keep up (twice what they sent in the last minute, at least 1000 emails), also without sending limits, and claims and queues the recipients in batches. A broadcast to a large list no longer puts a job for every recipient into the queue in one run (161 thousand jobs took 161 seconds at 100 thousand subscribers).
+- Enrolling the subscribers of a campaign (at its start, and every minute for the new ones) looks for them in ranges of their ids instead of running the whole query again for every page of 500, so a broadcast to a large list starts quickly (81 thousand recipients: 3 seconds instead of 38).
+- New indexes on the deliveries let the database count the sent, opened and clicked emails from the index alone, so the dashboard and the statistics of a campaign load in under a second with 1.6 million deliveries (they took 2–3 seconds). The migration rebuilds the indexes of the deliveries table, which takes a few seconds on a large installation.
+- A segment condition on a campaign ("opened", "did not open", "clicked", "did not click") looks up the campaign first, so the database finds the subscribers by the campaign's own recipients: the "did not open the last newsletter" preview takes 0.3 seconds instead of 1.8 at 100 thousand subscribers.
+
+### Fixed
+
+- The default application name, when `APP_NAME` is not set, is `Mailbat` instead of `Laravel`.
+
+## [0.3.1] - 2026-12-30
+
+The release of the changes listed under 0.3.0: the `v0.3.0` tag was put on the commit of 0.2.0 and never published, so 0.3.0 has no release of its own. Update from 0.2.0 straight to 0.3.1.
 
 ## [0.3.0] - 2026-12-30
 
@@ -67,8 +82,9 @@ The first public release.
 - Subscriber data export and deletion for privacy requests.
 - A demo data seeder.
 
-[Unreleased]: https://github.com/mailbat/mailbat/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/mailbat/mailbat/compare/v0.2.0...v0.3.0
+[Unreleased]: https://github.com/mailbat/mailbat/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mailbat/mailbat/compare/v0.2.0...v0.3.1
+[0.3.0]: https://github.com/mailbat/mailbat/compare/v0.2.0...v0.3.1
 [0.2.0]: https://github.com/mailbat/mailbat/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/mailbat/mailbat/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mailbat/mailbat/releases/tag/v0.1.0
