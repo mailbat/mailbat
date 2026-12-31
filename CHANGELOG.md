@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An `audit` workflow: `composer audit` and `npm audit` fail the build when a dependency has a known vulnerability, on every push and pull request and once a week.
 - `SECURITY.md`: how to report a vulnerability privately, and which versions get security fixes.
 - The README says what stays compatible within `1.x`: the REST API, the webhooks, the merge tags and the commands.
-- The subscriber's own preferences page, linked as *Manage your subscription* from the footer of every campaign email and from the unsubscribe page. The subscriber chooses which of their lists they receive (unticking every list unsubscribes them, ticking one again subscribes them to it, confirmed, with the new *Preferences page* source of consent), corrects their name, downloads their data and deletes it after a confirmation step. Only their own lists that are not archived are shown. The merge tag key `preferences_url` is kept free for a built-in tag.
+- The subscriber's own preferences page, linked as *Manage your subscription* from the footer of every campaign email and from the unsubscribe page. The subscriber chooses which of their lists they receive (unticking every list unsubscribes them, ticking one again subscribes them to it, confirmed, with the new *Preferences page* source of consent), corrects their name, downloads their data and deletes it after a confirmation step. Only their own lists that are not archived are shown.
+- The merge tags `{{ unsubscribe_url }}`, `{{ preferences_url }}` and `{{ webversion_url }}` give the recipient's unsubscribe, preferences and browser links, so an own template can put them where they belong. When the content or its layout uses one, the automatic link of the same kind is left out (the `List-Unsubscribe` header stays). They lead nowhere in a preview and are empty in the public archive.
 - A public archive of the newsletters at `/archive`, switched on for each campaign on its edit page. It lists the sent emails of the broadcasts put in it, newest first, each on a page of its own. The emails are personalised for nobody (a merge tag shows its fallback, or nothing), with the winning subject of a subject test, and without the unsubscribe, preferences and browser links or any tracking.
 
 ### Changed
@@ -24,7 +25,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The subscriber of a webhook call always has their `lists` (the lists they are on at the time of the event). They were left out unless the lists happened to be loaded already. The data of a webhook call is only built when a webhook listens to the event.
 - The API stores the email addresses in lower case, like the forms and the import, and the `email` filter finds them in any case: creating `Anna@Example.com` and then `anna@example.com` gave two subscribers on SQLite.
 - `GET /api/v1/lists` answers a `per_page` over 100 with `422`, like `GET /api/v1/subscribers` (it used 100 instead).
-- Custom fields cannot use the keys `unsubscribe_url` and `webversion_url`, which are kept for built-in merge tags.
 - `campaigns:send-due` fills the queue only as far as the workers keep up (twice what they sent in the last minute, at least 1000 emails), also without sending limits, and claims and queues the recipients in batches. A broadcast to a large list no longer puts a job for every recipient into the queue in one run (161 thousand jobs took 161 seconds at 100 thousand subscribers).
 - Enrolling the subscribers of a campaign (at its start, and every minute for the new ones) looks for them in ranges of their ids instead of running the whole query again for every page of 500, so a broadcast to a large list starts quickly (81 thousand recipients: 3 seconds instead of 38).
 - New indexes on the deliveries let the database count the sent, opened and clicked emails from the index alone, so the dashboard and the statistics of a campaign load in under a second with 1.6 million deliveries (they took 2–3 seconds). The migration rebuilds the indexes of the deliveries table, which takes a few seconds on a large installation.
@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A Markdown link whose address has a merge tag written with spaces, such as `[Shop](https://example.com/?email={{ email }})`, is a link again: the tag made the address invalid for the Markdown parser, which left the link as text.
 - The default application name, when `APP_NAME` is not set, is `Mailbat` instead of `Laravel`.
 
 ## [0.3.1] - 2026-12-30

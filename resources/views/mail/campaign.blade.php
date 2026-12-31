@@ -4,7 +4,7 @@
 @if ($unsubscribeUrl || $senderDetails !== [])
 <x-mail::subcopy>
 @if ($unsubscribeUrl)
-{{ __('subscriptions.unsubscribe.mail.reason') }} [{{ __('subscriptions.unsubscribe.mail.link') }}]({{ $unsubscribeUrl }}) · [{{ __('subscriptions.preferences.mail.link') }}]({{ $preferencesUrl }})
+{{ __('subscriptions.unsubscribe.mail.reason') }} [{{ __('subscriptions.unsubscribe.mail.link') }}]({{ $unsubscribeUrl }})@if ($preferencesUrl) · [{{ __('subscriptions.preferences.mail.link') }}]({{ $preferencesUrl }})@endif
 @endif
 @if ($senderDetails !== [])
 

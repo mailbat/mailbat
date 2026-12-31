@@ -20,19 +20,20 @@ use App\Models\Subscriber;
 final class MergeTags
 {
     /**
-     * The tags every email has: the subscriber's data and the site's logos (SITE_TAGS).
+     * The tags every email has: the subscriber's data, the site's logos (SITE_TAGS) and the links of the recipient
+     * (LINK_TAGS).
      *
      * @var list<string>
      */
-    public const array BUILT_IN_TAGS = ['first_name', 'last_name', 'name', 'email', 'logo', 'logo_dark'];
+    public const array BUILT_IN_TAGS = ['first_name', 'last_name', 'name', 'email', 'logo', 'logo_dark', ...self::LINK_TAGS];
 
     /**
-     * The keys of the built-in tags planned for the 1.x versions. No custom field can take them, so a tag added later
-     * does not hide a field that is already in use (the built-in tags win over the attributes with the same key).
+     * The tags of the recipient's own links, which the campaign email fills in (see CampaignMail::mergeTags()). An
+     * email that uses one gets no automatic link of the same kind: its author put the link where it belongs.
      *
      * @var list<string>
      */
-    public const array RESERVED_TAGS = ['unsubscribe_url', 'preferences_url', 'webversion_url'];
+    public const array LINK_TAGS = ['unsubscribe_url', 'preferences_url', 'webversion_url'];
 
     /**
      * The tags of the site, the same in every email.
@@ -142,6 +143,34 @@ final class MergeTags
     public static function tag(string $key): string
     {
         return '{'.'{ '.$key.' }'.'}';
+    }
+
+    /**
+     * The same tags with further values, which win over the ones there are (e.g. the links of the recipient).
+     *
+     * @param  array<string, string>  $values
+     */
+    public function with(array $values): self
+    {
+        return new self([...$this->values, ...$values], $this->showsMissingTags);
+    }
+
+    /**
+     * Markdown with the tags of its link addresses written without spaces: "[Shop](https://example.com/?e={{ email }})"
+     * would not be a link for the Markdown parser, as an address cannot contain a space. A space in a fallback is
+     * URL-encoded, and decoded again when the tag is replaced (see inHtml()).
+     */
+    public static function compactedInMarkdownLinks(string $markdown): string
+    {
+        return (string) preg_replace_callback(
+            '~\]\(([^()]*?'.self::TAG.'[^()]*)\)~u',
+            fn (array $link): string => ']('.preg_replace_callback(
+                self::TAG_PATTERN,
+                fn (array $tag): string => '{{'.$tag[1].(isset($tag[2]) && trim($tag[2]) !== '' ? '|'.str_replace(' ', '%20', trim($tag[2])) : '').'}}',
+                $link[1],
+            ).')',
+            $markdown,
+        );
     }
 
     /**

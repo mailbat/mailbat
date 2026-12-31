@@ -30,7 +30,7 @@ final class EmailContent
     public function html(): string
     {
         $html = match ($this->email->format) {
-            EmailFormat::Markdown => Markdown::parse($this->email->body)->toHtml(),
+            EmailFormat::Markdown => Markdown::parse(MergeTags::compactedInMarkdownLinks($this->email->body))->toHtml(),
             EmailFormat::Html => $this->email->body,
             EmailFormat::Text => collect(preg_split('/\R{2,}/', trim($this->email->body)) ?: [])
                 ->map(fn (string $paragraph): string => '<p>'.nl2br(e($paragraph), false).'</p>')
@@ -39,6 +39,21 @@ final class EmailContent
         };
 
         return $this->mergeTags?->inHtml($html) ?? $html;
+    }
+
+    /**
+     * Whether the email uses the tag, in its content or in the layout it is sent in, as it is written.
+     */
+    public function usesTag(string $key): bool
+    {
+        $source = match ($this->email->format) {
+            EmailFormat::Blocks => (string) json_encode($this->email->blocks ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            default => $this->email->body,
+        };
+
+        $source .= "\n".$this->email->layoutToSendIn()?->html;
+
+        return in_array($key, MergeTags::keysIn(rawurldecode($source)), true);
     }
 
     /**

@@ -49,7 +49,7 @@ new class extends Component
                 'string',
                 'max:64',
                 'regex:/^[A-Za-z_][A-Za-z0-9_]*$/',
-                Rule::notIn([...MergeTags::BUILT_IN_TAGS, ...MergeTags::RESERVED_TAGS]),
+                Rule::notIn(MergeTags::BUILT_IN_TAGS),
                 Rule::unique('custom_fields', 'key')->ignore($this->customField?->id),
             ],
             'type' => ['required', Rule::enum(CustomFieldType::class)],

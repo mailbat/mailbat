@@ -63,6 +63,13 @@ class CampaignMail extends Mailable
      */
     public bool $isArchived = false;
 
+    /**
+     * The link tags (MergeTags::LINK_TAGS) the content or the layout uses, found once.
+     *
+     * @var list<string>|null
+     */
+    private ?array $usedLinkTags = null;
+
     public function __construct(public CampaignEmail $campaignEmail, public ?CampaignRecipient $recipient)
     {
         $this->subscriber = $recipient->subscriber ?? new Subscriber;
@@ -159,11 +166,18 @@ class CampaignMail extends Mailable
      */
     public function mergeTags(): MergeTags
     {
-        return match (true) {
+        $mergeTags = match (true) {
             $this->isArchived => new MergeTags(MergeTags::siteValues()),
             $this->usesSampleData => MergeTags::sample(),
             default => MergeTags::forSubscriber($this->subscriber),
         };
+
+        // Empty in the archive, so a tag shows its fallback there.
+        return $mergeTags->with([
+            'unsubscribe_url' => (string) $this->unsubscribeUrl(),
+            'preferences_url' => (string) $this->preferencesUrl(),
+            'webversion_url' => (string) $this->webViewAddress(),
+        ]);
     }
 
     public function isPreview(): bool
@@ -184,8 +198,8 @@ class CampaignMail extends Mailable
 
         $data = [
             'contentText' => $emailContent->text(),
-            'unsubscribeUrl' => $this->unsubscribeUrl(),
-            'preferencesUrl' => $this->preferencesUrl(),
+            'unsubscribeUrl' => $this->usesLinkTag('unsubscribe_url') ? null : $this->unsubscribeUrl(),
+            'preferencesUrl' => $this->usesLinkTag('preferences_url') ? null : $this->preferencesUrl(),
             'webViewUrl' => $this->webViewUrl(),
             'senderDetails' => SenderDetails::lines(),
             'openTrackingUrl' => $this->isPreview() || ! $this->campaignEmail->campaign->tracksOpensNow() ? null : URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
@@ -250,7 +264,7 @@ class CampaignMail extends Mailable
             return $html;
         }
 
-        $untrackedUrls = array_filter([$this->unsubscribeUrl(), $this->preferencesUrl(), $this->webViewUrl()]);
+        $untrackedUrls = array_filter([$this->unsubscribeUrl(), $this->preferencesUrl(), $this->webViewAddress()]);
 
         return (string) preg_replace_callback(
             '~(<a\s[^>]*?\bhref\s*=\s*)(["\'])(.*?)\2~is',
@@ -308,15 +322,40 @@ class CampaignMail extends Mailable
     }
 
     /**
-     * The address of the email in a browser: null in the browser itself, which needs no such link, and '#' in a preview.
+     * The link at the top of the email that opens it in a browser: none in the browser itself, which needs no such
+     * link, nor when the content puts the link where it belongs with {{ webversion_url }}.
      */
     private function webViewUrl(): ?string
     {
-        if ($this->isWebView) {
+        if ($this->isWebView || $this->usesLinkTag('webversion_url')) {
+            return null;
+        }
+
+        return $this->webViewAddress();
+    }
+
+    /**
+     * The address of the email in a browser: '#' in a preview, none in the archive.
+     */
+    private function webViewAddress(): ?string
+    {
+        if ($this->isArchived) {
             return null;
         }
 
         return $this->isPreview() ? '#' : URL::signedRoute('campaigns.web-view', $this->trackingParameters());
+    }
+
+    /**
+     * Whether the content or the layout uses the link tag, so the automatic link of its kind is left out.
+     */
+    private function usesLinkTag(string $key): bool
+    {
+        $content = new EmailContent($this->campaignEmail);
+
+        $this->usedLinkTags ??= array_values(array_filter(MergeTags::LINK_TAGS, fn (string $tag): bool => $content->usesTag($tag)));
+
+        return in_array($key, $this->usedLinkTags, true);
     }
 
     /**

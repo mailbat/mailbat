@@ -2,7 +2,9 @@
 <div style="margin: 32px auto 16px; max-width: 570px; padding: 0 16px; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; color: #71717a; text-align: center;">
     @if ($unsubscribeUrl)
         {{ __('subscriptions.unsubscribe.mail.reason') }} <a href="{{ $unsubscribeUrl }}" style="color: #71717a; text-decoration: underline;">{{ __('subscriptions.unsubscribe.mail.link') }}</a>
-        · <a href="{{ $preferencesUrl }}" style="color: #71717a; text-decoration: underline;">{{ __('subscriptions.preferences.mail.link') }}</a>
+        @if ($preferencesUrl)
+            · <a href="{{ $preferencesUrl }}" style="color: #71717a; text-decoration: underline;">{{ __('subscriptions.preferences.mail.link') }}</a>
+        @endif
     @endif
     @foreach ($senderDetails as $senderLine)
         @if ($unsubscribeUrl || ! $loop->first)<br>@endif{{ $senderLine }}
