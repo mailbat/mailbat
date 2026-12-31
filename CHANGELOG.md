@@ -14,9 +14,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Security headers on the public pages (subscription form, unsubscribe, confirmation, invitation): a `Content-Security-Policy` that lets only the application's own scripts run (and the inline ones with the nonce of the request), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`. The email in the browser gets the policy of a mail client: no scripts, forms or frames, but images, styles and fonts from anywhere.
 - An `audit` workflow: `composer audit` and `npm audit` fail the build when a dependency has a known vulnerability, on every push and pull request and once a week.
 - `SECURITY.md`: how to report a vulnerability privately, and which versions get security fixes.
+- The README says what stays compatible within `1.x`: the REST API, the webhooks, the merge tags and the commands.
 
 ### Changed
 
+- **Breaking:** the `campaign.started` webhook sends the number of enrolled recipients as `subscribers_count` (it was `subscribers`), as the API names its counts.
+- The subscriber of a webhook call always has their `lists` (the lists they are on at the time of the event). They were left out unless the lists happened to be loaded already. The data of a webhook call is only built when a webhook listens to the event.
+- The API stores the email addresses in lower case, like the forms and the import, and the `email` filter finds them in any case: creating `Anna@Example.com` and then `anna@example.com` gave two subscribers on SQLite.
+- `GET /api/v1/lists` answers a `per_page` over 100 with `422`, like `GET /api/v1/subscribers` (it used 100 instead).
+- Custom fields cannot use the keys `unsubscribe_url` and `webversion_url`, which are kept for built-in merge tags.
 - `campaigns:send-due` fills the queue only as far as the workers keep up (twice what they sent in the last minute, at least 1000 emails), also without sending limits, and claims and queues the recipients in batches. A broadcast to a large list no longer puts a job for every recipient into the queue in one run (161 thousand jobs took 161 seconds at 100 thousand subscribers).
 - Enrolling the subscribers of a campaign (at its start, and every minute for the new ones) looks for them in ranges of their ids instead of running the whole query again for every page of 500, so a broadcast to a large list starts quickly (81 thousand recipients: 3 seconds instead of 38).
 - New indexes on the deliveries let the database count the sent, opened and clicked emails from the index alone, so the dashboard and the statistics of a campaign load in under a second with 1.6 million deliveries (they took 2–3 seconds). The migration rebuilds the indexes of the deliveries table, which takes a few seconds on a large installation.

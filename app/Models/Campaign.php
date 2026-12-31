@@ -230,7 +230,7 @@ class Campaign extends Model
         $this->update(['status' => CampaignStatus::Active, 'started_at' => now(), 'paused_at' => null, 'scheduled_at' => null]);
 
         $enrolledCount = $this->enrollNewSubscribers();
-        $this->announce(WebhookEvent::CampaignStarted, ['subscribers' => $enrolledCount]);
+        $this->announce(WebhookEvent::CampaignStarted, ['subscribers_count' => $enrolledCount]);
 
         return $enrolledCount;
     }

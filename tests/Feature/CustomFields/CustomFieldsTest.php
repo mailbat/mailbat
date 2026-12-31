@@ -58,7 +58,7 @@ test('a field can be created', function () {
         ->and($field->type)->toBe(CustomFieldType::Text);
 });
 
-test('the key has to be a unique, safe name that no built-in tag uses', function (string $key) {
+test('the key has to be a unique, safe name that no built-in or reserved tag uses', function (string $key) {
     $this->actingAs(userWithPermissions(Permission::FieldsCreate));
     CustomField::factory()->create(['key' => 'city']);
 
@@ -69,7 +69,7 @@ test('the key has to be a unique, safe name that no built-in tag uses', function
         ->assertHasErrors('key');
 
     expect(CustomField::count())->toBe(1);
-})->with(['city', 'first_name', 'email', 'has space', '1st', 'a->b', '']);
+})->with(['city', 'first_name', 'email', 'unsubscribe_url', 'webversion_url', 'has space', '1st', 'a->b', '']);
 
 test('the key of a saved field cannot be changed', function () {
     $this->actingAs(userWithPermissions(Permission::FieldsUpdate));

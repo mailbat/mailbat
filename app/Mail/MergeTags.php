@@ -27,6 +27,14 @@ final class MergeTags
     public const array BUILT_IN_TAGS = ['first_name', 'last_name', 'name', 'email', 'logo', 'logo_dark'];
 
     /**
+     * The keys of the built-in tags planned for the 1.x versions. No custom field can take them, so a tag added later
+     * does not hide a field that is already in use (the built-in tags win over the attributes with the same key).
+     *
+     * @var list<string>
+     */
+    public const array RESERVED_TAGS = ['unsubscribe_url', 'webversion_url'];
+
+    /**
      * The tags of the site, the same in every email.
      *
      * @var list<string>

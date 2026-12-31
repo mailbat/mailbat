@@ -73,6 +73,24 @@ test('the lists endpoint shows the active lists only, unless archived ones are a
     $this->withToken(apiToken())->getJson(route('api.v1.lists.index', ['archived' => 1]))->assertJsonCount(2, 'data');
 });
 
+test('the lists endpoint rejects a page size over 100 like the subscribers endpoint', function () {
+    $this->withToken(apiToken())->getJson(route('api.v1.lists.index', ['per_page' => 101]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('per_page');
+});
+
+test('the same address in other letters is the same subscriber, and is found by the email filter', function () {
+    $first = $this->withToken(apiToken())->postJson(route('api.v1.subscribers.store'), ['email' => ' Anna@Example.COM ']);
+    $second = $this->withToken(apiToken())->postJson(route('api.v1.subscribers.store'), ['email' => 'anna@example.com']);
+
+    $first->assertCreated()->assertJsonPath('data.email', 'anna@example.com');
+    $second->assertOk()->assertJsonPath('data.id', $first->json('data.id'));
+    expect(Subscriber::query()->count())->toBe(1);
+    $this->withToken(apiToken())->getJson(route('api.v1.subscribers.index', ['email' => 'ANNA@example.com']))
+        ->assertOk()
+        ->assertJsonCount(1, 'data');
+});
+
 test('a subscriber can be created from an external system and is put on the lists with the API as consent source', function () {
     $list = MailingList::factory()->create();
 
