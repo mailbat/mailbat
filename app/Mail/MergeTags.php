@@ -32,7 +32,7 @@ final class MergeTags
      *
      * @var list<string>
      */
-    public const array RESERVED_TAGS = ['unsubscribe_url', 'webversion_url'];
+    public const array RESERVED_TAGS = ['unsubscribe_url', 'preferences_url', 'webversion_url'];
 
     /**
      * The tags of the site, the same in every email.

@@ -42,6 +42,7 @@ return [
             'heading' => 'Leiratkozás',
             'body' => 'Biztosan leiratkozol? A(z) :email cím ezután nem kap tőlünk több levelet.',
             'button' => 'Leiratkozom',
+            'preferences' => 'Vagy válaszd ki, mely leveleinket kéred',
         ],
         'unsubscribed' => [
             'heading' => 'Sikeresen leiratkoztál',
@@ -54,6 +55,42 @@ return [
         'invalid' => [
             'heading' => 'Érvénytelen link',
             'body' => 'Ez a leiratkozó link érvénytelen. Használd a legutóbbi levelünk alján található linket.',
+        ],
+    ],
+    'preferences' => [
+        'mail' => [
+            'link' => 'Feliratkozás beállításai',
+        ],
+        'form' => [
+            'heading' => 'A feliratkozásod',
+            'body' => 'A(z) :email beállításai.',
+            'saved' => 'A beállításaidat elmentettük.',
+            'name_heading' => 'A neved',
+            'lists_heading' => 'A levelek, amelyeket kapsz',
+            'lists_body' => 'Vedd ki a pipát egy lista mellől, ha nem kéred többé a leveleit. Ha mindegyik mellől kiveszed, minden levelünkről leiratkozol.',
+            'no_lists' => 'Egyik listánkon sem vagy rajta.',
+            'awaiting_confirmation' => 'A megerősítésedre vár',
+            'bounced' => 'Erre a címre nem tudtuk kézbesíteni a leveleinket, ezért nem kap tőlünk levelet. A listáidat itt nem lehet módosítani.',
+            'unsubscribed' => 'Minden levelünkről leiratkoztál. Pipálj be egy listát, ha újra kéred a leveleit.',
+            'save' => 'Mentés',
+            'data_heading' => 'Az adataid',
+            'data_body' => 'Letöltheted mindazt, amit rólad tárolunk, vagy véglegesen törölheted.',
+            'export' => 'Adataim letöltése',
+            'delete' => 'Adataim törlése',
+        ],
+        'deletion' => [
+            'heading' => 'Az adataid törlése',
+            'body' => 'Véglegesen töröljük mindazt, amit a(z) :email címről tárolunk: a nevedet, a listáidat és a kapott leveleid nyilvántartását. Több levelet nem kapsz tőlünk. Ez nem vonható vissza.',
+            'button' => 'Adataim végleges törlése',
+            'cancel' => 'Vissza a beállításaimhoz',
+        ],
+        'deleted' => [
+            'heading' => 'Az adataidat töröltük',
+            'body' => 'A(z) :email címről már semmilyen adatot nem tárolunk, és több levelet nem kapsz tőlünk.',
+        ],
+        'invalid' => [
+            'heading' => 'Érvénytelen link',
+            'body' => 'Ez a link érvénytelen. Használd a legutóbbi levelünk alján található linket.',
         ],
     ],
 ];

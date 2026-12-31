@@ -8,6 +8,7 @@ use App\Http\Controllers\CampaignWebViewController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\SubscriberDataExportController;
 use App\Http\Controllers\SubscriberExportController;
+use App\Http\Controllers\SubscriberPreferencesController;
 use App\Http\Controllers\SubscriptionConfirmationController;
 use App\Http\Controllers\SubscriptionFormController;
 use App\Http\Controllers\UnsubscribeController;
@@ -36,6 +37,14 @@ Route::middleware(['throttle:20,1', SetPublicPageSecurityHeaders::class])->witho
     // so it is excluded from CSRF protection in bootstrap/app.php.
     Route::get('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'show'])->name('subscriptions.unsubscribe');
     Route::post('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'store'])->name('subscriptions.unsubscribe.store');
+
+    // The subscriber's own preferences page, linked from the footer of the campaign emails. The download of their data
+    // is the export the users of the application get (signed link instead of a permission).
+    Route::get('/preferences/{subscriber:uuid}', [SubscriberPreferencesController::class, 'show'])->name('subscriptions.preferences');
+    Route::post('/preferences/{subscriber:uuid}', [SubscriberPreferencesController::class, 'update'])->name('subscriptions.preferences.update');
+    Route::get('/preferences/{subscriber:uuid}/data', SubscriberDataExportController::class)->middleware('signed')->name('subscriptions.preferences.export');
+    Route::get('/preferences/{subscriber:uuid}/delete', [SubscriberPreferencesController::class, 'confirmDeletion'])->name('subscriptions.preferences.delete');
+    Route::post('/preferences/{subscriber:uuid}/delete', [SubscriberPreferencesController::class, 'destroy'])->name('subscriptions.preferences.destroy');
 });
 
 // Public: the invitation mail links here. The signature is checked in the controller to show a friendly page, and the

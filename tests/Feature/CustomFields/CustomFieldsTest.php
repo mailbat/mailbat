@@ -69,7 +69,7 @@ test('the key has to be a unique, safe name that no built-in or reserved tag use
         ->assertHasErrors('key');
 
     expect(CustomField::count())->toBe(1);
-})->with(['city', 'first_name', 'email', 'unsubscribe_url', 'webversion_url', 'has space', '1st', 'a->b', '']);
+})->with(['city', 'first_name', 'email', 'unsubscribe_url', 'preferences_url', 'webversion_url', 'has space', '1st', 'a->b', '']);
 
 test('the key of a saved field cannot be changed', function () {
     $this->actingAs(userWithPermissions(Permission::FieldsUpdate));

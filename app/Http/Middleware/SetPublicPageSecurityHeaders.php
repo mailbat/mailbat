@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The security headers of the public pages (subscription form, unsubscribe, confirmation, invitation): a Content
- * Security Policy, no framing and no referrer.
+ * The security headers of the public pages (subscription form, unsubscribe, confirmation, preferences, invitation): a
+ * Content Security Policy, no framing and no referrer.
  *
  * Scripts run only from the application itself or with the nonce of the request, which the Vite, Livewire and Flux tags
  * carry. Alpine and Livewire evaluate their expressions with eval, and the components set inline styles, so these two

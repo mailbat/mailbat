@@ -155,6 +155,7 @@ class CampaignMail extends Mailable
         $data = [
             'contentText' => $emailContent->text(),
             'unsubscribeUrl' => $this->unsubscribeUrl(),
+            'preferencesUrl' => $this->preferencesUrl(),
             'webViewUrl' => $this->webViewUrl(),
             'senderDetails' => SenderDetails::lines(),
             'openTrackingUrl' => $this->isPreview() || ! $this->campaignEmail->campaign->tracksOpensNow() ? null : URL::signedRoute('campaigns.track.open', $this->trackingParameters()),
@@ -219,7 +220,7 @@ class CampaignMail extends Mailable
             return $html;
         }
 
-        $untrackedUrls = array_filter([$this->unsubscribeUrl(), $this->webViewUrl()]);
+        $untrackedUrls = array_filter([$this->unsubscribeUrl(), $this->preferencesUrl(), $this->webViewUrl()]);
 
         return (string) preg_replace_callback(
             '~(<a\s[^>]*?\bhref\s*=\s*)(["\'])(.*?)\2~is',
@@ -255,6 +256,11 @@ class CampaignMail extends Mailable
     private function unsubscribeUrl(): string
     {
         return $this->isPreview() ? '#' : $this->subscriber->unsubscribeUrl();
+    }
+
+    private function preferencesUrl(): string
+    {
+        return $this->isPreview() ? '#' : $this->subscriber->preferencesUrl();
     }
 
     /**

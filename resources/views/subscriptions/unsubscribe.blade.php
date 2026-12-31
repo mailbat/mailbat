@@ -16,6 +16,10 @@
                         {{ __('subscriptions.unsubscribe.pending.button') }}
                     </x-button>
                 </form>
+
+                <a href="{{ $subscriber->preferencesUrl() }}" class="text-sm text-neutral-500 underline hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200" data-test="preferences-link">
+                    {{ __('subscriptions.unsubscribe.pending.preferences') }}
+                </a>
                 @break
 
             @case ('unsubscribed')

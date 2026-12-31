@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An `audit` workflow: `composer audit` and `npm audit` fail the build when a dependency has a known vulnerability, on every push and pull request and once a week.
 - `SECURITY.md`: how to report a vulnerability privately, and which versions get security fixes.
 - The README says what stays compatible within `1.x`: the REST API, the webhooks, the merge tags and the commands.
+- The subscriber's own preferences page, linked as *Manage your subscription* from the footer of every campaign email and from the unsubscribe page. The subscriber chooses which of their lists they receive (unticking every list unsubscribes them, ticking one again subscribes them to it, confirmed, with the new *Preferences page* source of consent), corrects their name, downloads their data and deletes it after a confirmation step. Only their own lists that are not archived are shown. The merge tag key `preferences_url` is kept free for a built-in tag.
 
 ### Changed
 

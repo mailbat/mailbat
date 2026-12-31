@@ -14,6 +14,7 @@ return [
         'import' => 'Import',
         'admin' => 'Added by a user',
         'api' => 'API (external system)',
+        'preferences' => 'Preferences page',
     ],
     'unknown_source' => 'Unknown',
     'not_confirmed' => 'Not confirmed yet',
