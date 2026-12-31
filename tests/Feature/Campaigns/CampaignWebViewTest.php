@@ -55,6 +55,23 @@ test('the link shows the email of the recipient in the browser, tracked, without
         ->assertDontSee(__('campaigns.web_view.link'));
 });
 
+test('the email in the browser runs no scripts and may not be framed, but loads images from anywhere', function () {
+    $recipient = CampaignRecipient::factory()->create();
+    $email = CampaignEmail::factory()->for($recipient->campaign)->create(['format' => 'markdown']);
+
+    $response = $this->get(webViewUrl($recipient, $email));
+
+    $response->assertOk()
+        ->assertHeader('X-Frame-Options', 'DENY')
+        ->assertHeader('Referrer-Policy', 'no-referrer');
+    expect($response->headers->get('Content-Security-Policy'))
+        ->toContain("default-src 'none'")
+        ->toContain('img-src * data:')
+        ->toContain("form-action 'none'")
+        ->toContain("frame-ancestors 'none'")
+        ->not->toContain('script-src');
+});
+
 test('a plain text email is shown preformatted in the browser', function () {
     $recipient = CampaignRecipient::factory()->create();
     $email = CampaignEmail::factory()->for($recipient->campaign)->create(['format' => 'text', 'body' => 'Plain <b>news</b>']);

@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `php artisan mailbat:benchmark-seed`: fills an empty database with the data of a large installation (100 thousand subscribers and about 1.6 million deliveries by default) for performance tests. It does not run in production or on a database that has subscribers.
 - `docker/benchmark.sh` and `docker-compose.benchmark.yml`: a performance test environment, the production stack built from the source on 1 CPU and 1 GB RAM, with MariaDB, a slow query log and Mailpit to catch the emails.
 - `docker/benchmark.sh measure`: times the main pages, `campaigns:send-due`, `mailbat:prune`, `mailbat:backup`, a 100 thousand row import and the sending of a broadcast in the performance test environment, and writes the results with the slowest queries to `docs/benchmarks`. With `--only` it measures just the steps named; the steps other than the broadcast can be measured again without a new seed.
+- Security headers on the public pages (subscription form, unsubscribe, confirmation, invitation): a `Content-Security-Policy` that lets only the application's own scripts run (and the inline ones with the nonce of the request), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`. The email in the browser gets the policy of a mail client: no scripts, forms or frames, but images, styles and fonts from anywhere.
+- An `audit` workflow: `composer audit` and `npm audit` fail the build when a dependency has a known vulnerability, on every push and pull request and once a week.
+- `SECURITY.md`: how to report a vulnerability privately, and which versions get security fixes.
 
 ### Changed
 

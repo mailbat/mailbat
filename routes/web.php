@@ -13,6 +13,7 @@ use App\Http\Controllers\SubscriptionFormController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\BlockCompletedSetup;
 use App\Http\Middleware\RequireSetupToken;
+use App\Http\Middleware\SetPublicPageSecurityHeaders;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -25,7 +26,7 @@ Route::livewire('/setup', 'pages::setup.wizard-page')
 
 // Public: the double opt-in mail links here. The signature is checked in the controller to show a friendly page.
 // Bindings are not scoped, so a subscriber no longer on the list gets the "invalid link" page instead of a 404.
-Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
+Route::middleware(['throttle:20,1', SetPublicPageSecurityHeaders::class])->withoutScopedBindings()->group(function () {
     Route::get('/subscriptions/{subscriber:uuid}/{mailingList:uuid}/confirm', [SubscriptionConfirmationController::class, 'show'])
         ->name('subscriptions.confirm');
     Route::post('/subscriptions/{subscriber:uuid}/{mailingList:uuid}/confirm', [SubscriptionConfirmationController::class, 'store'])
@@ -39,7 +40,7 @@ Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
 
 // Public: the invitation mail links here. The signature is checked in the controller to show a friendly page, and the
 // form posts back to the same signed address.
-Route::middleware('throttle:20,1')->group(function () {
+Route::middleware(['throttle:20,1', SetPublicPageSecurityHeaders::class])->group(function () {
     Route::get('/invitations/{user}', [InvitationController::class, 'show'])->name('invitations.show');
     Route::post('/invitations/{user}', [InvitationController::class, 'store'])->name('invitations.store');
 });
@@ -48,10 +49,10 @@ Route::middleware('throttle:20,1')->group(function () {
 // are sent to correct their input. Both kinds of form post to the same address, which is excluded from CSRF protection
 // in bootstrap/app.php, as the embedded ones post from other websites.
 Route::get('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'show'])
-    ->middleware('throttle:60,1')
+    ->middleware(['throttle:60,1', SetPublicPageSecurityHeaders::class])
     ->name('subscription-forms.show');
 Route::post('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'store'])
-    ->middleware('throttle:subscription-forms')
+    ->middleware(['throttle:subscription-forms', SetPublicPageSecurityHeaders::class])
     ->name('subscription-forms.store');
 
 // Public: the bounce and spam complaint notifications of the mail providers. The secret token of the address (and the
