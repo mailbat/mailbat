@@ -12,6 +12,7 @@ use App\Mail\EmailContent;
 use Carbon\CarbonInterface;
 use Database\Factories\CampaignEmailFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -167,6 +168,27 @@ class CampaignEmail extends Model
     public function isImmediate(): bool
     {
         return $this->delay_value === 0;
+    }
+
+    /**
+     * The emails shown in the public archive: the ones a broadcast put in the archive has sent out.
+     *
+     * @param  Builder<CampaignEmail>  $query
+     */
+    public function scopeInPublicArchive(Builder $query): void
+    {
+        $query->whereNotNull('dispatched_at')
+            ->whereHas('campaign', fn (Builder $campaigns) => $campaigns
+                ->where('type', CampaignType::Broadcast)
+                ->where('in_public_archive', true));
+    }
+
+    /**
+     * The subject the email is shown with in the public archive: the winner of a subject test, or the subject.
+     */
+    public function archiveSubject(): string
+    {
+        return $this->subjectVariants()[$this->winning_subject_variant ?? 0] ?? $this->subject;
     }
 
     /**

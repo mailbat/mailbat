@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `SECURITY.md`: how to report a vulnerability privately, and which versions get security fixes.
 - The README says what stays compatible within `1.x`: the REST API, the webhooks, the merge tags and the commands.
 - The subscriber's own preferences page, linked as *Manage your subscription* from the footer of every campaign email and from the unsubscribe page. The subscriber chooses which of their lists they receive (unticking every list unsubscribes them, ticking one again subscribes them to it, confirmed, with the new *Preferences page* source of consent), corrects their name, downloads their data and deletes it after a confirmation step. Only their own lists that are not archived are shown. The merge tag key `preferences_url` is kept free for a built-in tag.
+- A public archive of the newsletters at `/archive`, switched on for each campaign on its edit page. It lists the sent emails of the broadcasts put in it, newest first, each on a page of its own. The emails are personalised for nobody (a merge tag shows its fallback, or nothing), with the winning subject of a subject test, and without the unsubscribe, preferences and browser links or any tracking.
 
 ### Changed
 

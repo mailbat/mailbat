@@ -38,6 +38,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $completed_at
  * @property Carbon|null $stopped_at
  * @property bool $tracks_opens Whether the opening of its emails is tracked (when the system settings allow it too).
+ * @property bool $in_public_archive Whether its sent emails are shown in the public archive (a broadcast only, see CampaignEmail::scopeInPublicArchive()).
  * @property int $paused_seconds The total length of the past pauses; the broadcast schedule is pushed back by it.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -48,7 +49,7 @@ use Illuminate\Support\Str;
  * @property-read Collection<int, CampaignDelivery> $deliveries
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['name', 'type', 'segment_id', 'scheduled_at', 'tracks_opens', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
+#[Fillable(['name', 'type', 'segment_id', 'scheduled_at', 'tracks_opens', 'in_public_archive', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
 class Campaign extends Model
 {
     /** @use HasFactory<CampaignFactory> */
@@ -74,6 +75,7 @@ class Campaign extends Model
         'status' => 'draft',
         'paused_seconds' => 0,
         'tracks_opens' => true,
+        'in_public_archive' => false,
     ];
 
     /**
@@ -85,6 +87,7 @@ class Campaign extends Model
             'type' => CampaignType::class,
             'status' => CampaignStatus::class,
             'tracks_opens' => 'boolean',
+            'in_public_archive' => 'boolean',
             'paused_seconds' => 'integer',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',

@@ -188,6 +188,11 @@ return [
         'tracks_opens' => 'Nyitások követése',
         'tracks_opens_help' => 'Ha kikapcsolod, a kampány levelei nem tartalmaznak követőképet. A már elküldött levelek nyitásait sem rögzítjük többé, a kattintások követése változatlan.',
         'tracking_off_globally' => 'A nyitáskövetés a rendszerbeállításokban ki van kapcsolva, ezért egyik kampányra sem érvényes.',
+        'archive' => 'Nyilvános archívum',
+        'archive_description' => 'A kiküldött hírlevelek nyilvános oldala, amelyet bárki elolvashat és linkelhet.',
+        'in_public_archive' => 'A kiküldött levelek megjelenítése a nyilvános archívumban',
+        'in_public_archive_help' => 'Csak a broadcast kampány levelei jelennek meg, a kiküldésük után. Senkire sincsenek személyre szabva: a merge tag helyén a tartalékérték áll vagy semmi, és a leiratkozó és a beállítóoldal linkje kimarad.',
+        'archive_link' => 'Az archívum megnyitása',
         'save_and_continue' => 'Tovább a levelekhez',
     ],
     'timeline' => [
@@ -417,6 +422,10 @@ return [
         'adding_locked' => 'Az elindított kampányhoz már nem adható új levél.',
         'sequence_locked' => 'A befejezett kampány levélsora már nem módosítható.',
         'email_locked' => 'A már kiküldött levelek nem módosíthatók, és elébük sem tehető levél.',
+    ],
+    'archive' => [
+        'heading' => 'Hírlevél-archívum',
+        'empty' => 'Még nincs közzétett hírlevél.',
     ],
     'web_view' => [
         'link' => 'Megnyitás böngészőben',

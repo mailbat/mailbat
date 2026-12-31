@@ -33,6 +33,14 @@ class CampaignMail extends Mailable
 {
     use Queueable, SerializesModels;
 
+    /**
+     * The Content Security Policy of an email shown as a page of its own (in the browser or in the archive), the one
+     * of a mail client: no scripts, no forms and no frames, while images, styles and fonts may come from anywhere,
+     * as in the inbox.
+     */
+    public const string BROWSER_CONTENT_SECURITY_POLICY = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' *; "
+        ."font-src * data:; media-src *; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+
     public Subscriber $subscriber;
 
     /**
@@ -49,6 +57,11 @@ class CampaignMail extends Mailable
      * Whether the email is shown in a browser (see inBrowser()): it has no link to open it in a browser.
      */
     public bool $isWebView = false;
+
+    /**
+     * Whether the email is shown in the public archive (see forArchive()): personalised for nobody.
+     */
+    public bool $isArchived = false;
 
     public function __construct(public CampaignEmail $campaignEmail, public ?CampaignRecipient $recipient)
     {
@@ -118,6 +131,19 @@ class CampaignMail extends Mailable
     }
 
     /**
+     * The email as the public archive shows it, to anyone: a merge tag gets its fallback (or disappears), only the
+     * site's own tags keep their values; it has no unsubscribe, preferences or browser link, and tracks nothing.
+     */
+    public static function forArchive(CampaignEmail $email): self
+    {
+        $mail = new self($email, null);
+        $mail->isWebView = true;
+        $mail->isArchived = true;
+
+        return $mail;
+    }
+
+    /**
      * The email as a test sent from the editor: a preview with a marked subject.
      */
     public static function test(CampaignEmail $email, ?Subscriber $subscriber = null): self
@@ -133,7 +159,11 @@ class CampaignMail extends Mailable
      */
     public function mergeTags(): MergeTags
     {
-        return $this->usesSampleData ? MergeTags::sample() : MergeTags::forSubscriber($this->subscriber);
+        return match (true) {
+            $this->isArchived => new MergeTags(MergeTags::siteValues()),
+            $this->usesSampleData => MergeTags::sample(),
+            default => MergeTags::forSubscriber($this->subscriber),
+        };
     }
 
     public function isPreview(): bool
@@ -144,7 +174,7 @@ class CampaignMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: ($this->isTest ? __('campaigns.test_mail.subject_prefix').' ' : '').$this->mergeTags()->inText($this->campaignEmail->subjectFor($this->recipient)),
+            subject: ($this->isTest ? __('campaigns.test_mail.subject_prefix').' ' : '').$this->mergeTags()->inText($this->isArchived ? $this->campaignEmail->archiveSubject() : $this->campaignEmail->subjectFor($this->recipient)),
         );
     }
 
@@ -253,13 +283,27 @@ class CampaignMail extends Mailable
         );
     }
 
-    private function unsubscribeUrl(): string
+    /**
+     * The unsubscribe link: '#' in a preview, none in the archive.
+     */
+    private function unsubscribeUrl(): ?string
     {
+        if ($this->isArchived) {
+            return null;
+        }
+
         return $this->isPreview() ? '#' : $this->subscriber->unsubscribeUrl();
     }
 
-    private function preferencesUrl(): string
+    /**
+     * The link of the subscriber's preferences page: '#' in a preview, none in the archive.
+     */
+    private function preferencesUrl(): ?string
     {
+        if ($this->isArchived) {
+            return null;
+        }
+
         return $this->isPreview() ? '#' : $this->subscriber->preferencesUrl();
     }
 

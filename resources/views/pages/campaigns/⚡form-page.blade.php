@@ -44,6 +44,11 @@ new class extends Component
      */
     public bool $tracksOpens = true;
 
+    /**
+     * Whether the sent emails are shown in the public archive.
+     */
+    public bool $inPublicArchive = false;
+
     public function mount(?Campaign $campaign = null): void
     {
         $this->campaign = $campaign?->exists ? $campaign : null;
@@ -54,6 +59,7 @@ new class extends Component
             $this->selectedLists = $this->campaign->mailingLists()->pluck('uuid')->all();
             $this->selectedSegment = (string) $this->campaign->segment?->uuid;
             $this->tracksOpens = $this->campaign->tracks_opens;
+            $this->inPublicArchive = $this->campaign->in_public_archive;
         }
 
         Head::title($this->campaign ? __('campaigns.form.edit_title') : __('campaigns.form.create_title'));
@@ -119,6 +125,7 @@ new class extends Component
             'selectedLists.*' => ['string', Rule::in($this->availableLists->pluck('uuid'))],
             'selectedSegment' => ['nullable', 'string', Rule::in(array_keys($this->availableSegments))],
             'tracksOpens' => ['boolean'],
+            'inPublicArchive' => ['boolean'],
         ], attributes: [
             'name' => __('campaigns.form.name'),
             'type' => __('campaigns.form.type'),
@@ -130,7 +137,7 @@ new class extends Component
         $isNewCampaign = is_null($this->campaign);
 
         $campaign = $this->campaign ?? new Campaign;
-        $campaign->fill(['name' => $this->name, 'tracks_opens' => $this->tracksOpens]);
+        $campaign->fill(['name' => $this->name, 'tracks_opens' => $this->tracksOpens, 'in_public_archive' => $this->inPublicArchive]);
 
         if ($this->canChangeType()) {
             $campaign->type = CampaignType::from($this->type);
@@ -272,6 +279,16 @@ new class extends Component
                 @unless (\App\Models\Setting::tracksOpens())
                     <p class="ps-8 text-sm font-medium text-amber-700 dark:text-amber-400" data-test="tracking-off-globally">{{ __('campaigns.form.tracking_off_globally') }}</p>
                 @endunless
+            </div>
+        </x-card>
+
+        <x-card icon="document-text" :heading="__('campaigns.form.archive')" :description="__('campaigns.form.archive_description')">
+            <div class="space-y-1.5">
+                <x-checkbox id="in-public-archive" name="inPublicArchive" wire:model="inPublicArchive" :label="__('campaigns.form.in_public_archive')" />
+                <p class="ps-8 text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.form.in_public_archive_help') }}</p>
+                <p class="ps-8 text-sm">
+                    <a href="{{ route('archive.index') }}" target="_blank" rel="noopener" class="text-accent underline" data-test="archive-link">{{ __('campaigns.form.archive_link') }}</a>
+                </p>
             </div>
         </x-card>
 

@@ -114,3 +114,21 @@ test('the type of a started campaign cannot be changed', function () {
 
     expect($campaign->fresh()->type)->toBe(CampaignType::Drip);
 });
+
+test('a campaign can be put in the public archive and taken out of it', function () {
+    $this->actingAs(superAdmin());
+    $campaign = Campaign::factory()->create(['type' => CampaignType::Broadcast]);
+
+    Livewire::test('pages::campaigns.form-page', ['campaign' => $campaign])
+        ->assertSet('inPublicArchive', false)
+        ->set('inPublicArchive', true)
+        ->call('save')
+        ->assertHasNoErrors();
+    expect($campaign->fresh()->in_public_archive)->toBeTrue();
+
+    Livewire::test('pages::campaigns.form-page', ['campaign' => $campaign->fresh()])
+        ->assertSet('inPublicArchive', true)
+        ->set('inPublicArchive', false)
+        ->call('save');
+    expect($campaign->fresh()->in_public_archive)->toBeFalse();
+});

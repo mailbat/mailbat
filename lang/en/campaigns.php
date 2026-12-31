@@ -188,6 +188,11 @@ return [
         'tracks_opens' => 'Track opens',
         'tracks_opens_help' => 'When off, the emails of the campaign carry no tracking image. Opens of emails already sent are not recorded any more either; click tracking stays as it is.',
         'tracking_off_globally' => 'Open tracking is switched off in the system settings, so it applies to no campaign.',
+        'archive' => 'Public archive',
+        'archive_description' => 'The public page of the sent newsletters, which anyone can read and link to.',
+        'in_public_archive' => 'Show the sent emails in the public archive',
+        'in_public_archive_help' => 'Only the emails of a broadcast appear, once they are sent. They are shown personalised for nobody: a merge tag shows its fallback or nothing, and the unsubscribe and preferences links are left out.',
+        'archive_link' => 'Open the archive',
         'save_and_continue' => 'Continue to the emails',
     ],
     'timeline' => [
@@ -417,6 +422,10 @@ return [
         'adding_locked' => 'New emails can no longer be added to a started campaign.',
         'sequence_locked' => 'The email sequence of a completed campaign can no longer be changed.',
         'email_locked' => 'Emails that have already gone out cannot be changed, and no email can be placed before them.',
+    ],
+    'archive' => [
+        'heading' => 'Newsletter archive',
+        'empty' => 'No newsletters have been published yet.',
     ],
     'web_view' => [
         'link' => 'View in browser',

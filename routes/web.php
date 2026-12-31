@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Http\Controllers\BounceWebhookController;
+use App\Http\Controllers\CampaignArchiveController;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
 use App\Http\Controllers\CampaignWebViewController;
@@ -83,6 +84,16 @@ Route::get('/v/{recipient}/{email}', CampaignWebViewController::class)
     ->middleware('throttle:60,1')
     ->whereNumber(['recipient', 'email'])
     ->name('campaigns.web-view');
+
+// Public: the archive of the sent broadcasts that were put in it, one page for each email.
+Route::middleware('throttle:60,1')->group(function () {
+    Route::get('/archive', [CampaignArchiveController::class, 'index'])
+        ->middleware(SetPublicPageSecurityHeaders::class)
+        ->name('archive.index');
+    Route::get('/archive/{campaign:uuid}/{email}', [CampaignArchiveController::class, 'show'])
+        ->whereNumber('email')
+        ->name('archive.show');
+});
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/dashboard', 'pages::dashboard-page')->name('dashboard');

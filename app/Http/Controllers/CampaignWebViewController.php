@@ -13,14 +13,11 @@ use Illuminate\Http\Response;
  * It is tracked like the sent one (see CampaignMail::inBrowser()). The link is signed, as the page shows the
  * recipient's personal data; it is not indexed, and the browser sends it on to no other site.
  *
- * The page is the email itself, so its Content Security Policy is the one of a mail client: no scripts, no forms and no
- * frames, while images, styles and fonts may come from anywhere, as in the inbox.
+ * The page is the email itself, so it gets the Content Security Policy of a mail client (see
+ * CampaignMail::BROWSER_CONTENT_SECURITY_POLICY).
  */
 class CampaignWebViewController extends Controller
 {
-    private const string CONTENT_SECURITY_POLICY = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' *; "
-        ."font-src * data:; media-src *; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
-
     public function __invoke(Request $request, string $recipient, string $email): Response
     {
         abort_unless($request->hasValidSignature(), 403);
@@ -35,7 +32,7 @@ class CampaignWebViewController extends Controller
             'Content-Type' => 'text/html; charset=UTF-8',
             'X-Robots-Tag' => 'noindex, nofollow',
             'Referrer-Policy' => 'no-referrer',
-            'Content-Security-Policy' => self::CONTENT_SECURITY_POLICY,
+            'Content-Security-Policy' => CampaignMail::BROWSER_CONTENT_SECURITY_POLICY,
             'X-Frame-Options' => 'DENY',
             'X-Content-Type-Options' => 'nosniff',
         ]);
