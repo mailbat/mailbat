@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\ApiAbility;
+use App\Http\Controllers\Api\V1\CampaignController;
 use App\Http\Controllers\Api\V1\MailingListController;
+use App\Http\Controllers\Api\V1\SegmentController;
 use App\Http\Controllers\Api\V1\SubscriberController;
 use App\Http\Controllers\Api\V1\TransactionalMessageController;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +37,25 @@ Route::prefix('v1')->name('api.v1.')->middleware('throttle:api')->group(function
 
     Route::delete('/subscribers/{subscriber:uuid}', [SubscriberController::class, 'destroy'])->name('subscribers.destroy')
         ->middleware('api.token:'.ApiAbility::SubscribersDelete->value);
+
+    Route::middleware('api.token:'.ApiAbility::CampaignsRead->value)->group(function () {
+        Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
+        Route::get('/campaigns/{campaign:uuid}', [CampaignController::class, 'show'])->name('campaigns.show');
+        Route::get('/segments', [SegmentController::class, 'index'])->name('segments.index');
+    });
+
+    Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store')
+        ->middleware('api.token:'.ApiAbility::CampaignsWrite->value);
+
+    Route::middleware('api.token:'.ApiAbility::CampaignsSend->value)->group(function () {
+        Route::post('/campaigns/{campaign:uuid}/start', [CampaignController::class, 'start'])->name('campaigns.start');
+        Route::post('/campaigns/{campaign:uuid}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
+        Route::post('/campaigns/{campaign:uuid}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
+        Route::post('/campaigns/{campaign:uuid}/stop', [CampaignController::class, 'stop'])->name('campaigns.stop');
+    });
+
+    Route::get('/campaigns/{campaign:uuid}/stats', [CampaignController::class, 'stats'])->name('campaigns.stats')
+        ->middleware('api.token:'.ApiAbility::StatsRead->value);
 
     Route::middleware('api.token:'.ApiAbility::TransactionalSend->value)->group(function () {
         Route::post('/tx', [TransactionalMessageController::class, 'store'])->name('tx.store');

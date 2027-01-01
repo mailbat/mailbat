@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\MeasureDeliverability;
+use App\Actions\SummarizeCampaign;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
@@ -38,24 +39,7 @@ new class extends Component
     #[Computed]
     public function recipientCounts(): array
     {
-        $counts = $this->campaign->recipients()
-            ->groupBy('status')
-            ->selectRaw('status, count(*) as aggregate')
-            ->toBase()
-            ->pluck('aggregate', 'status');
-
-        $active = (int) ($counts[CampaignRecipientStatus::Active->value] ?? 0);
-        $completed = (int) ($counts[CampaignRecipientStatus::Completed->value] ?? 0);
-        $cancelled = (int) ($counts[CampaignRecipientStatus::Cancelled->value] ?? 0);
-        $stopped = (int) ($counts[CampaignRecipientStatus::Stopped->value] ?? 0);
-
-        return [
-            'total' => $active + $completed + $cancelled + $stopped,
-            'active' => $active,
-            'completed' => $completed,
-            'cancelled' => $cancelled,
-            'stopped' => $stopped,
-        ];
+        return app(SummarizeCampaign::class)->recipientCounts($this->campaign);
     }
 
     /**
@@ -66,24 +50,7 @@ new class extends Component
     #[Computed]
     public function deliveryCounts(): array
     {
-        $counts = $this->campaign->deliveries()
-            ->groupBy('status')
-            ->selectRaw('status, count(*) as aggregate')
-            ->toBase()
-            ->pluck('aggregate', 'status');
-
-        return [
-            'sent' => (int) ($counts[CampaignDeliveryStatus::Sent->value] ?? 0),
-            'failed' => (int) ($counts[CampaignDeliveryStatus::Failed->value] ?? 0),
-            'opened' => $this->campaign->deliveries()
-                ->where('status', CampaignDeliveryStatus::Sent)
-                ->whereNotNull('opened_at')
-                ->count(),
-            'clicked' => $this->campaign->deliveries()
-                ->where('status', CampaignDeliveryStatus::Sent)
-                ->whereNotNull('clicked_at')
-                ->count(),
-        ];
+        return app(SummarizeCampaign::class)->deliveryCounts($this->campaign);
     }
 
     /**
@@ -95,17 +62,7 @@ new class extends Component
     #[Computed]
     public function topLinks(): array
     {
-        return $this->campaign->clicks()
-            ->byPeople()
-            ->groupBy('url')
-            ->selectRaw('url, count(*) as clicks, count(distinct campaign_delivery_id) as recipients')
-            ->orderByDesc('clicks')
-            ->orderBy('url')
-            ->limit(10)
-            ->toBase()
-            ->get()
-            ->map(fn (object $row): array => ['url' => $row->url, 'clicks' => (int) $row->clicks, 'recipients' => (int) $row->recipients])
-            ->all();
+        return app(SummarizeCampaign::class)->topLinks($this->campaign);
     }
 
     /**
@@ -117,54 +74,7 @@ new class extends Component
     #[Computed]
     public function funnel(): array
     {
-        $waitingCounts = $this->campaign->recipients()
-            ->where('status', CampaignRecipientStatus::Active)
-            ->whereNotNull('next_campaign_email_id')
-            ->groupBy('next_campaign_email_id')
-            ->selectRaw('next_campaign_email_id, count(*) as aggregate')
-            ->toBase()
-            ->pluck('aggregate', 'next_campaign_email_id');
-
-        $deliveryCounts = $this->campaign->deliveries()
-            ->groupBy('campaign_email_id', 'status')
-            ->selectRaw('campaign_email_id, status, count(*) as aggregate, sum(case when opened_at is null then 0 else 1 end) as opened, sum(case when clicked_at is null then 0 else 1 end) as clicked')
-            ->toBase()
-            ->get();
-
-        $countDeliveries = fn (?int $emailId, CampaignDeliveryStatus $status, string $column = 'aggregate'): int => (int) $deliveryCounts
-            ->filter(fn (object $row): bool => ($row->campaign_email_id === null ? null : (int) $row->campaign_email_id) === $emailId && $row->status === $status->value)
-            ->sum($column);
-
-        $rows = [];
-
-        foreach ($this->campaign->emails()->get() as $index => $email) {
-            $rows[] = [
-                'position' => $index + 1,
-                'subject' => $email->subject,
-                'waiting' => (int) ($waitingCounts[$email->id] ?? 0),
-                'sent' => $countDeliveries($email->id, CampaignDeliveryStatus::Sent),
-                'opened' => $countDeliveries($email->id, CampaignDeliveryStatus::Sent, 'opened'),
-                'clicked' => $countDeliveries($email->id, CampaignDeliveryStatus::Sent, 'clicked'),
-                'failed' => $countDeliveries($email->id, CampaignDeliveryStatus::Failed),
-            ];
-        }
-
-        $deletedSent = $countDeliveries(null, CampaignDeliveryStatus::Sent);
-        $deletedFailed = $countDeliveries(null, CampaignDeliveryStatus::Failed);
-
-        if ($deletedSent + $deletedFailed > 0) {
-            $rows[] = [
-                'position' => null,
-                'subject' => __('campaigns.stats.deleted_email'),
-                'waiting' => 0,
-                'sent' => $deletedSent,
-                'opened' => $countDeliveries(null, CampaignDeliveryStatus::Sent, 'opened'),
-                'clicked' => $countDeliveries(null, CampaignDeliveryStatus::Sent, 'clicked'),
-                'failed' => $deletedFailed,
-            ];
-        }
-
-        return $rows;
+        return app(SummarizeCampaign::class)->funnel($this->campaign);
     }
 
     /**
@@ -238,9 +148,6 @@ new class extends Component
     }
 
     /**
-     * A part of a whole as a whole-number percentage, 0 when the whole is 0.
-     */
-    /**
      * The unsubscriptions through the links of the campaign's emails, by the reason given (null: none given), the
      * reasons in their order and the most common one of no reason last.
      *
@@ -249,23 +156,7 @@ new class extends Component
     #[Computed]
     public function unsubscriptions(): array
     {
-        $counts = $this->campaign->unsubscriptions()
-            ->groupBy('reason')
-            ->selectRaw('reason, count(*) as aggregate')
-            ->toBase()
-            ->pluck('aggregate', 'reason');
-
-        $reasons = [];
-
-        foreach ([...\App\Enums\UnsubscribeReason::cases(), null] as $reason) {
-            $count = (int) ($counts[$reason?->value ?? ''] ?? 0);
-
-            if ($count > 0) {
-                $reasons[] = ['reason' => $reason, 'count' => $count];
-            }
-        }
-
-        return ['total' => (int) $counts->sum(), 'reasons' => $reasons];
+        return app(SummarizeCampaign::class)->unsubscriptions($this->campaign);
     }
 
     /**
@@ -287,12 +178,12 @@ new class extends Component
     #[Computed]
     public function machineTraffic(): array
     {
-        return [
-            'opens' => (int) $this->campaign->deliveries()->sum('machine_open_count'),
-            'clicks' => $this->campaign->clicks()->whereNotNull('machine_reason')->count(),
-        ];
+        return app(SummarizeCampaign::class)->machineTraffic($this->campaign);
     }
 
+    /**
+     * A part of a whole as a whole-number percentage, 0 when the whole is 0.
+     */
     public function percentage(int $part, int $whole): int
     {
         return $whole === 0 ? 0 : (int) round($part / $whole * 100);

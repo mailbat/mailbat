@@ -12,6 +12,10 @@ enum ApiAbility: string
     case SubscribersDelete = 'subscribers:delete';
     case ListsRead = 'lists:read';
     case TransactionalSend = 'tx:send';
+    case CampaignsRead = 'campaigns:read';
+    case CampaignsWrite = 'campaigns:write';
+    case CampaignsSend = 'campaigns:send';
+    case StatsRead = 'stats:read';
 
     public function label(): string
     {
