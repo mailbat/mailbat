@@ -128,6 +128,9 @@ return [
         'links' => 'Most clicked links',
         'links_description' => 'The links in the emails by number of clicks, without the unsubscribe link.',
         'links_empty' => 'Nobody has clicked a link yet.',
+        'unsubscriptions' => 'Unsubscriptions',
+        'unsubscriptions_description' => '{1} :count recipient unsubscribed through the link of an email, and why.|[0,*] :count recipients unsubscribed through the link of an email, and why.',
+        'unsubscriptions_empty' => 'Nobody has unsubscribed through the emails of this campaign.',
         'links_columns' => [
             'url' => 'Link',
             'clicks' => 'Clicks',

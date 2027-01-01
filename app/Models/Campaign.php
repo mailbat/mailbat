@@ -166,6 +166,16 @@ class Campaign extends Model
     }
 
     /**
+     * The unsubscriptions through the links of the campaign's emails.
+     *
+     * @return HasMany<Unsubscription, $this>
+     */
+    public function unsubscriptions(): HasMany
+    {
+        return $this->hasMany(Unsubscription::class);
+    }
+
+    /**
      * Whether the campaign has what it needs to be started: emails to send, each with content, and a list to send them to.
      */
     /**

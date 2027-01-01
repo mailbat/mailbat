@@ -237,6 +237,34 @@ new class extends Component
     /**
      * A part of a whole as a whole-number percentage, 0 when the whole is 0.
      */
+    /**
+     * The unsubscriptions through the links of the campaign's emails, by the reason given (null: none given), the
+     * reasons in their order and the most common one of no reason last.
+     *
+     * @return array{total: int, reasons: list<array{reason: \App\Enums\UnsubscribeReason|null, count: int}>}
+     */
+    #[Computed]
+    public function unsubscriptions(): array
+    {
+        $counts = $this->campaign->unsubscriptions()
+            ->groupBy('reason')
+            ->selectRaw('reason, count(*) as aggregate')
+            ->toBase()
+            ->pluck('aggregate', 'reason');
+
+        $reasons = [];
+
+        foreach ([...\App\Enums\UnsubscribeReason::cases(), null] as $reason) {
+            $count = (int) ($counts[$reason?->value ?? ''] ?? 0);
+
+            if ($count > 0) {
+                $reasons[] = ['reason' => $reason, 'count' => $count];
+            }
+        }
+
+        return ['total' => (int) $counts->sum(), 'reasons' => $reasons];
+    }
+
     public function percentage(int $part, int $whole): int
     {
         return $whole === 0 ? 0 : (int) round($part / $whole * 100);
@@ -407,6 +435,30 @@ new class extends Component
                 </div>
             </x-card>
         @endforeach
+
+        {{-- Why the recipients unsubscribed --}}
+        @php
+            $unsubscriptions = $this->unsubscriptions;
+        @endphp
+        <x-card icon="user-minus" :heading="__('campaigns.stats.unsubscriptions')" :description="trans_choice('campaigns.stats.unsubscriptions_description', $unsubscriptions['total'], ['count' => number_format($unsubscriptions['total'], 0, ',', ' ')])" flush data-test="unsubscriptions">
+            @if ($unsubscriptions['total'] === 0)
+                <p class="px-5 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.stats.unsubscriptions_empty') }}</p>
+            @else
+                <ul class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                    @foreach ($unsubscriptions['reasons'] as $row)
+                        <li wire:key="unsubscription-reason-{{ $row['reason']?->value ?? 'none' }}" class="flex items-center gap-4 px-5 py-3 text-sm">
+                            <span class="min-w-0 flex-1 {{ $row['reason'] ? 'text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 dark:text-neutral-400' }}">{{ $row['reason']?->label() ?? __('subscriptions.unsubscribe.no_reason') }}</span>
+                            <span class="w-24 shrink-0">
+                                <span class="block h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800">
+                                    <span class="block h-1.5 rounded-full bg-accent" style="width: {{ $this->percentage($row['count'], $unsubscriptions['total']) }}%"></span>
+                                </span>
+                            </span>
+                            <span class="w-20 shrink-0 text-end tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($row['count'], 0, ',', ' ') }} <span class="text-neutral-500 dark:text-neutral-400">({{ $this->percentage($row['count'], $unsubscriptions['total']) }}%)</span></span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </x-card>
 
         {{-- Most clicked links --}}
         <x-card icon="cursor-arrow-rays" :heading="__('campaigns.stats.links')" :description="__('campaigns.stats.links_description')" flush>

@@ -93,6 +93,6 @@ test('a sent email still carries the unsubscribe and preferences links', functio
     $email = CampaignEmail::factory()->for($recipient->campaign)->create(['format' => 'text', 'body' => 'Hello']);
 
     (new CampaignMail($email, $recipient))
-        ->assertSeeInText($recipient->subscriber->unsubscribeUrl())
+        ->assertSeeInText($recipient->subscriber->unsubscribeUrl($email))
         ->assertSeeInText($recipient->subscriber->preferencesUrl());
 });

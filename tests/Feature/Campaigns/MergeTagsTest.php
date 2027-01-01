@@ -165,15 +165,15 @@ test('the link tags give the links of the recipient, and the automatic links are
     $html = $mail->render();
 
     expect($html)
-        ->toContain('href="'.e($subscriber->unsubscribeUrl()).'"')
+        ->toContain('href="'.e($subscriber->unsubscribeUrl($email)).'"')
         ->toContain('href="'.e($subscriber->preferencesUrl()).'"')
         ->toContain('href="'.e($webViewUrl).'"')
         ->not->toContain(__('subscriptions.unsubscribe.mail.link'))
         ->not->toContain(__('subscriptions.preferences.mail.link'))
         ->not->toContain(__('campaigns.web_view.link'));
     $mail->assertDontSeeInText(__('subscriptions.unsubscribe.mail.link'))
-        ->assertSeeInText($subscriber->unsubscribeUrl());
-    expect($mail->headers()->text['List-Unsubscribe'])->toBe('<'.$subscriber->unsubscribeUrl().'>');
+        ->assertSeeInText($subscriber->unsubscribeUrl($email));
+    expect($mail->headers()->text['List-Unsubscribe'])->toBe('<'.$subscriber->unsubscribeUrl($email).'>');
 });
 
 test('only the automatic link of the tag used is left out', function () {
@@ -196,7 +196,7 @@ test('a link tag in the layout counts too', function () {
     $html = (new CampaignMail($email, $recipient))->render();
 
     expect($html)
-        ->toContain('href="'.e($recipient->subscriber->unsubscribeUrl()).'"')
+        ->toContain('href="'.e($recipient->subscriber->unsubscribeUrl($email)).'"')
         ->not->toContain(__('subscriptions.unsubscribe.mail.link'));
 });
 

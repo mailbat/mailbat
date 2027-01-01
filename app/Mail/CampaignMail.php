@@ -306,7 +306,7 @@ class CampaignMail extends Mailable
             return null;
         }
 
-        return $this->isPreview() ? '#' : $this->subscriber->unsubscribeUrl();
+        return $this->isPreview() ? '#' : $this->subscriber->unsubscribeUrl($this->campaignEmail);
     }
 
     /**

@@ -147,10 +147,24 @@ class Subscriber extends Model
 
     /**
      * The signed link that unsubscribes the subscriber. It does not expire: an old email's link must keep working.
+     * The link of a campaign email carries the email, so the campaign statistics count the unsubscription.
      */
-    public function unsubscribeUrl(): string
+    public function unsubscribeUrl(?CampaignEmail $campaignEmail = null): string
     {
-        return URL::signedRoute('subscriptions.unsubscribe', ['subscriber' => $this]);
+        return URL::signedRoute('subscriptions.unsubscribe', array_filter([
+            'subscriber' => $this,
+            'email' => $campaignEmail?->getKey(),
+        ]));
+    }
+
+    /**
+     * The unsubscriptions through the links of the campaign emails.
+     *
+     * @return HasMany<Unsubscription, $this>
+     */
+    public function unsubscriptions(): HasMany
+    {
+        return $this->hasMany(Unsubscription::class);
     }
 
     /**

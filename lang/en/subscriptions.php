@@ -56,6 +56,20 @@ return [
             'heading' => 'Invalid link',
             'body' => 'This unsubscribe link is invalid. Use the link at the bottom of our latest email.',
         ],
+        'reason' => [
+            'question' => 'Would you tell us why you unsubscribed? (optional)',
+            'button' => 'Send',
+            'thanks_heading' => 'Thank you for telling us',
+            'thanks_body' => 'Your answer helps us write better emails. You are unsubscribed, there is nothing more to do.',
+        ],
+        'reasons' => [
+            'too_many' => 'I get too many emails',
+            'not_relevant' => 'The emails are not relevant to me',
+            'no_longer_interested' => 'I am no longer interested',
+            'never_signed_up' => 'I never signed up',
+            'other' => 'Other reason',
+        ],
+        'no_reason' => 'No reason given',
     ],
     'preferences' => [
         'mail' => [

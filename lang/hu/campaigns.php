@@ -128,6 +128,9 @@ return [
         'links' => 'Legtöbbet kattintott linkek',
         'links_description' => 'A levelekben lévő linkek a kattintások száma szerint, a leiratkozó link nélkül.',
         'links_empty' => 'Még senki nem kattintott linkre.',
+        'unsubscriptions' => 'Leiratkozások',
+        'unsubscriptions_description' => ':count címzett iratkozott le egy levél linkjével, és ennek okai.',
+        'unsubscriptions_empty' => 'A kampány leveleiből még senki nem iratkozott le.',
         'links_columns' => [
             'url' => 'Link',
             'clicks' => 'Kattintás',

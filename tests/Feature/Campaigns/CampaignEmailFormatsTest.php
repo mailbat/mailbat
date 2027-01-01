@@ -58,7 +58,7 @@ test('a whole HTML document is sent as it is, with the unsubscribe footer and th
     $html = (new CampaignMail($email, $recipient))->render();
 
     expect($html)->toStartWith('<!DOCTYPE html><html><body style="background: #123456;">')
-        ->toContain(e($recipient->subscriber->unsubscribeUrl()))
+        ->toContain(e($recipient->subscriber->unsubscribeUrl($email)))
         ->toContain(e(URL::signedRoute('campaigns.track.open', ['recipient' => $recipient->id, 'email' => $email->id])))
         ->toContain(e(URL::signedRoute('campaigns.track.click', ['recipient' => $recipient->id, 'email' => $email->id, 'url' => 'https://example.com'])))
         ->toEndWith('</body></html>')

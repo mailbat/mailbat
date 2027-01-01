@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 /**
  * Downloads everything kept about one subscriber as a JSON file, to answer a data access or portability request:
  * their details and custom attributes, the lists with the record of consent, the campaigns they were sent with the
- * opens and clicks tracked, and the bounces reported about their address.
+ * opens and clicks tracked, the unsubscriptions with the reason given, and the bounces reported about their address.
  */
 class SubscriberDataExportController extends Controller
 {
@@ -21,6 +21,8 @@ class SubscriberDataExportController extends Controller
         $subscriber->load([
             'mailingLists',
             'bounceEvents' => fn ($query) => $query->orderBy('occurred_at'),
+            'unsubscriptions' => fn ($query) => $query->orderBy('id'),
+            'unsubscriptions.campaign',
             'campaignRecipients.campaign',
             'campaignRecipients.deliveries' => fn ($query) => $query->orderBy('sent_at'),
             'campaignRecipients.deliveries.clicks',
@@ -66,6 +68,11 @@ class SubscriberDataExportController extends Controller
                         'clicked_at' => $click->clicked_at->toIso8601String(),
                     ])->values()->all(),
                 ])->values()->all(),
+            ])->values()->all(),
+            'unsubscriptions' => $subscriber->unsubscriptions->map(fn ($unsubscription): array => [
+                'campaign' => $unsubscription->campaign?->name,
+                'reason' => $unsubscription->reason?->value,
+                'unsubscribed_at' => $unsubscription->created_at?->toIso8601String(),
             ])->values()->all(),
             'bounces' => $subscriber->bounceEvents->map(fn ($bounceEvent): array => [
                 'type' => $bounceEvent->type->value,

@@ -38,6 +38,7 @@ Route::middleware(['throttle:20,1', SetPublicPageSecurityHeaders::class])->witho
     // so it is excluded from CSRF protection in bootstrap/app.php.
     Route::get('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'show'])->name('subscriptions.unsubscribe');
     Route::post('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'store'])->name('subscriptions.unsubscribe.store');
+    Route::post('/unsubscribe/{subscriber:uuid}/reason', [UnsubscribeController::class, 'reason'])->name('subscriptions.unsubscribe.reason');
 
     // The subscriber's own preferences page, linked from the footer of the campaign emails. The download of their data
     // is the export the users of the application get (signed link instead of a permission).

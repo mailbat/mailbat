@@ -56,6 +56,20 @@ return [
             'heading' => 'Érvénytelen link',
             'body' => 'Ez a leiratkozó link érvénytelen. Használd a legutóbbi levelünk alján található linket.',
         ],
+        'reason' => [
+            'question' => 'Elárulod, miért iratkoztál le? (nem kötelező)',
+            'button' => 'Elküldöm',
+            'thanks_heading' => 'Köszönjük, hogy elmondtad',
+            'thanks_body' => 'A válaszod segít jobb leveleket írni. Leiratkoztál, nincs több teendőd.',
+        ],
+        'reasons' => [
+            'too_many' => 'Túl sok levelet kapok',
+            'not_relevant' => 'A levelek nem nekem szólnak',
+            'no_longer_interested' => 'Már nem érdekel a téma',
+            'never_signed_up' => 'Nem is iratkoztam fel',
+            'other' => 'Más okból',
+        ],
+        'no_reason' => 'Nem adott meg okot',
     ],
     'preferences' => [
         'mail' => [
