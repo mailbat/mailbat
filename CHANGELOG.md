@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
 ### Added
 
 - New blocks in the block editor: **Columns** (two or three columns of image and text, stacked on phones), **Video** (a preview picture linked to the video; YouTube and Vimeo thumbnails come by themselves and can get a play button drawn on them) and **Social icons** (Facebook, Instagram, LinkedIn, X, YouTube, TikTok).
@@ -115,7 +117,8 @@ The first public release.
 - Subscriber data export and deletion for privacy requests.
 - A demo data seeder.
 
-[Unreleased]: https://github.com/mailbat/mailbat/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/mailbat/mailbat/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/mailbat/mailbat/compare/v0.3.1...v1.0.0
 [0.3.1]: https://github.com/mailbat/mailbat/compare/v0.2.0...v0.3.1
 [0.3.0]: https://github.com/mailbat/mailbat/compare/v0.2.0...v0.3.1
 [0.2.0]: https://github.com/mailbat/mailbat/compare/v0.1.1...v0.2.0
