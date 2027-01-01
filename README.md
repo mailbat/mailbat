@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="public/images/m-mailbat-logo-light.png">
-  <img alt="Mailbat" src="public/images/m-mailbat-logo-dark.png" width="240">
+  <source media="(prefers-color-scheme: dark)" srcset="public/img/m-mailbat-logo-light.png">
+  <img alt="Mailbat" src="public/img/m-mailbat-logo-dark.png" width="240">
 </picture>
 
 # Mailbat

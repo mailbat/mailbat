@@ -68,7 +68,7 @@
 @if ($socialLinks !== [])
 <p class="email-social" style="text-align: {{ $block['align'] }};">
 @foreach ($socialLinks as $network => $socialUrl)
-<a href="{{ $socialUrl }}" target="_blank" rel="noopener" style="display: inline-block; margin: 0 4px; text-decoration: none;"><img src="{{ url('images/social/'.$network.'.png') }}" alt="{{ __('campaigns.blocks.social_networks.'.$network) }}" width="32" height="32" style="width: 32px; height: 32px; border: 0;"></a>
+<a href="{{ $socialUrl }}" target="_blank" rel="noopener" style="display: inline-block; margin: 0 4px; text-decoration: none;"><img src="{{ url('img/social/'.$network.'.png') }}" alt="{{ __('campaigns.blocks.social_networks.'.$network) }}" width="32" height="32" style="width: 32px; height: 32px; border: 0;"></a>
 @endforeach
 </p>
 @endif

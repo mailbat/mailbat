@@ -42,7 +42,7 @@ enum EmailBlockType: string
 
     /**
      * The social networks of the social block, in the order the icons are shown. Their icons are in
-     * public/images/social.
+     * public/img/social.
      */
     public const array SOCIAL_NETWORKS = ['facebook', 'instagram', 'linkedin', 'x', 'youtube', 'tiktok'];
 

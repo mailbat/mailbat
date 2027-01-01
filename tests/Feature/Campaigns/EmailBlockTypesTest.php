@@ -107,12 +107,12 @@ test('a social block shows the icons of the profiles filled in', function () {
 
     $html = CampaignMail::preview($email->fresh())->render();
 
-    expect($html)->toContain('src="'.url('images/social/facebook.png').'"')
-        ->toContain('src="'.url('images/social/youtube.png').'"')
-        ->not->toContain('images/social/instagram.png');
+    expect($html)->toContain('src="'.url('img/social/facebook.png').'"')
+        ->toContain('src="'.url('img/social/youtube.png').'"')
+        ->not->toContain('img/social/instagram.png');
 
     foreach (EmailBlockType::SOCIAL_NETWORKS as $network) {
-        expect(public_path("images/social/$network.png"))->toBeFile();
+        expect(public_path("img/social/$network.png"))->toBeFile();
     }
 });
 

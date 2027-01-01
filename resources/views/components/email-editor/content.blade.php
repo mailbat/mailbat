@@ -398,7 +398,7 @@
                                 @foreach (\App\Enums\EmailBlockType::SOCIAL_NETWORKS as $network)
                                     <div class="sm:col-span-3">
                                         <label for="{{ $field }}.{{ $network }}" class="{{ $labelClasses }} flex items-center gap-1.5">
-                                            <img src="{{ asset('images/social/'.$network.'.png') }}" alt="" class="size-4">
+                                            <img src="{{ asset('img/social/'.$network.'.png') }}" alt="" class="size-4">
                                             {{ __('campaigns.blocks.social_networks.'.$network) }}
                                         </label>
                                         <input id="{{ $field }}.{{ $network }}" type="url" wire:model.live.debounce.500ms="{{ $field }}.{{ $network }}" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
