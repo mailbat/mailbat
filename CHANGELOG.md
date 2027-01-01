@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - New blocks in the block editor: **Columns** (two or three columns of image and text, stacked on phones), **Video** (a preview picture linked to the video; YouTube and Vimeo thumbnails come by themselves and can get a play button drawn on them) and **Social icons** (Facebook, Instagram, LinkedIn, X, YouTube, TikTok).
 - Dynamic content: any block can be shown only to the members of a segment, or only to those outside it, decided for each recipient when the email is sent.
+- Collapsible blocks in the block editor: each block can be collapsed and expanded on its own, or all at once, and a collapsed block shows a short summary of its content next to its name (the start of its text, the label of its button, the description or address of its image, its social networks…). A block with a validation error opens by itself, so the error can be seen.
 - `php artisan mailbat:benchmark-seed`: fills an empty database with the data of a large installation (100 thousand subscribers and about 1.6 million deliveries by default) for performance tests. It does not run in production or on a database that has subscribers.
 - `docker/benchmark.sh` and `docker-compose.benchmark.yml`: a performance test environment, the production stack built from the source on 1 CPU and 1 GB RAM, with MariaDB, a slow query log and Mailpit to catch the emails.
 - `docker/benchmark.sh measure`: times the main pages, `campaigns:send-due`, `mailbat:prune`, `mailbat:backup`, a 100 thousand row import and the sending of a broadcast in the performance test environment, and writes the results with the slowest queries to `docs/benchmarks`. With `--only` it measures just the steps named; the steps other than the broadcast can be measured again without a new seed.
@@ -57,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A Markdown link whose address has a merge tag written with spaces, such as `[Shop](https://example.com/?email={{ email }})`, is a link again: the tag made the address invalid for the Markdown parser, which left the link as text.
 - The default application name, when `APP_NAME` is not set, is `Mailbat` instead of `Laravel`.
+- A page could fail with a call to an undefined function when it rendered a Blade component that had first been compiled while Blaze folded another component: the compiler kept the compiled path of the temporary folder. The compiled path is now worked out again when the cache path has changed.
 
 ## [0.3.1] - 2026-12-30
 
