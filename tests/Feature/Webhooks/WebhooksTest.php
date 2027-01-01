@@ -225,7 +225,40 @@ test('joining and leaving a list are sent', function () {
 
     expect($deliveries->pluck('event')->all())->toBe(['list.member_added', 'list.member_removed'])
         ->and($deliveries[0]->payload['data']['list']['id'])->toBe($list->uuid)
-        ->and($deliveries[0]->payload['data']['subscriber']['id'])->toBe($subscriber->uuid);
+        ->and($deliveries[0]->payload['data']['subscriber']['id'])->toBe($subscriber->uuid)
+        ->and($deliveries[0]->payload['data']['subscriber']['lists'])->sequence(fn ($membership) => $membership->id->toBe($list->uuid))
+        ->and($deliveries[1]->payload['data']['subscriber']['lists'])->toBe([]);
+});
+
+test('the subscriber is sent with the lists they are on, whether or not the lists were loaded', function () {
+    Queue::fake();
+    Webhook::factory()->forEvents(WebhookEvent::SubscriberUnsubscribed, WebhookEvent::SubscriberBounced)->create();
+    $list = MailingList::factory()->create();
+    $subscriber = Subscriber::factory()->hasAttached($list, ConsentSource::Admin->membership())->create();
+    $stale = Subscriber::query()->with('mailingLists')->findOrFail($subscriber->id);
+    $subscriber->mailingLists()->detach($list);
+
+    Subscriber::query()->findOrFail($subscriber->id)->unsubscribe();
+    $stale->markBounced();
+
+    $payloads = WebhookDelivery::query()->orderBy('id')->pluck('payload');
+    expect($payloads)->toHaveCount(2)
+        ->each(fn ($payload) => $payload->toHaveKey('data.subscriber.lists', []));
+});
+
+test('nothing is built or recorded for an event no webhook listens to', function () {
+    Webhook::factory()->forEvents(WebhookEvent::SubscriberDeleted)->create();
+    $isBuilt = false;
+
+    $count = app(DispatchWebhooks::class)(WebhookEvent::SubscriberCreated, function () use (&$isBuilt): array {
+        $isBuilt = true;
+
+        return [];
+    });
+
+    expect($count)->toBe(0)
+        ->and($isBuilt)->toBeFalse()
+        ->and(WebhookDelivery::query()->count())->toBe(0);
 });
 
 test('starting and finishing a campaign are sent', function () {
@@ -239,7 +272,7 @@ test('starting and finishing a campaign are sent', function () {
     $deliveries = WebhookDelivery::query()->orderBy('id')->get();
 
     expect($deliveries->pluck('event')->all())->toBe(['campaign.started', 'campaign.completed'])
-        ->and($deliveries[0]->payload['data']['campaign'])->toMatchArray(['id' => $campaign->uuid, 'name' => $campaign->name]);
+        ->and($deliveries[0]->payload['data']['campaign'])->toMatchArray(['id' => $campaign->uuid, 'name' => $campaign->name, 'subscribers_count' => 0]);
 });
 
 test('the webhook pages need their permissions', function () {

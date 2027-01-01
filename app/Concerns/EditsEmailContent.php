@@ -2,6 +2,7 @@
 
 namespace App\Concerns;
 
+use App\Actions\VideoThumbnail;
 use App\Enums\EmailBlockType;
 use App\Enums\EmailFormat;
 use App\Enums\LogoVariant;
@@ -14,6 +15,7 @@ use App\Models\CampaignEmail;
 use App\Models\EmailImage;
 use App\Models\EmailLayout;
 use App\Models\ReusableBlock;
+use App\Models\Segment;
 use App\Models\Setting;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -33,6 +35,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
  * @property-read Collection<int, EmailImage> $libraryImages
  * @property-read Collection<int, ReusableBlock> $reusableBlocks
  * @property-read Collection<int, EmailLayout> $layouts
+ * @property-read Collection<int, Segment> $blockSegments
  */
 trait EditsEmailContent
 {
@@ -73,9 +76,15 @@ trait EditsEmailContent
     public array $imageUploads = [];
 
     /**
-     * The id of the image block the image library is open for.
+     * The id of the block the image library is open for: an image or a video block, or a columns block (see
+     * $pickingImageCell).
      */
     public ?string $pickingImageFor = null;
+
+    /**
+     * The column of the columns block the image library is open for.
+     */
+    public ?int $pickingImageCell = null;
 
     public string $librarySearch = '';
 
@@ -234,8 +243,16 @@ trait EditsEmailContent
 
             foreach (EmailBlockType::tryFrom((string) ($block['type'] ?? ''))?->rules() ?? [] as $setting => $settingRules) {
                 $rules["$index.$setting"] = $settingRules;
-                $attributes["$index.$setting"] = __('campaigns.blocks.fields.'.$setting);
+                $attributes["$index.$setting"] = __('campaigns.blocks.fields.'.Str::afterLast($setting, '.'));
             }
+
+            $rules["$index.segment_id"] = [
+                Rule::requiredIf(! in_array($block['show_to'] ?? 'everyone', [null, '', 'everyone'], true)),
+                'nullable',
+                'integer',
+                Rule::exists('segments', 'id'),
+            ];
+            $attributes["$index.segment_id"] = __('campaigns.blocks.fields.segment_id');
         }
 
         return [$rules, $attributes];
@@ -381,17 +398,29 @@ trait EditsEmailContent
     }
 
     /**
-     * Open the image library to pick an image for an image block.
+     * The segments a block can be shown to, by name.
+     *
+     * @return Collection<int, Segment>
      */
-    public function openImageLibrary(string $blockId): void
+    #[Computed]
+    public function blockSegments(): Collection
+    {
+        return Segment::query()->orderBy('name')->orderBy('id')->get(['id', 'name']);
+    }
+
+    /**
+     * Open the image library to pick an image for an image or video block, or a column of a columns block.
+     */
+    public function openImageLibrary(string $blockId, ?int $cell = null): void
     {
         $index = $this->blockIndex($blockId);
 
-        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
+        if (! $this->isEditable || is_null($index) || ! $this->takesImage($this->blocks[$index], $cell)) {
             return;
         }
 
         $this->pickingImageFor = $blockId;
+        $this->pickingImageCell = $cell;
         $this->librarySearch = '';
         unset($this->libraryImages);
 
@@ -424,26 +453,97 @@ trait EditsEmailContent
     {
         $index = is_null($this->pickingImageFor) ? null : $this->blockIndex($this->pickingImageFor);
 
-        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Image->value) {
+        if (! $this->isEditable || is_null($index) || ! $this->takesImage($this->blocks[$index], $this->pickingImageCell)) {
             return;
         }
 
-        $this->useImage($index, EmailImage::findOrFail($imageId));
+        $this->useImage($index, EmailImage::findOrFail($imageId), $this->pickingImageCell);
         $this->pickingImageFor = null;
+        $this->pickingImageCell = null;
 
         $this->dispatch('close-modal', name: 'image-library');
     }
 
     /**
-     * Show an image of the library in a block; its name describes it until a real description is written.
+     * Show an image of the library in a block (or a column of it); its name describes it until a real description is
+     * written.
      */
-    protected function useImage(int $index, EmailImage $image): void
+    protected function useImage(int $index, EmailImage $image, ?int $cell = null): void
     {
-        $this->blocks[$index]['src'] = $image->url();
+        $settings = is_null($cell) ? $this->blocks[$index] : $this->blocks[$index]['cells'][$cell];
+        $settings['src'] = $image->url();
 
-        if (blank($this->blocks[$index]['alt'] ?? null)) {
-            $this->blocks[$index]['alt'] = $image->name;
+        if (blank($settings['alt'] ?? null)) {
+            $settings['alt'] = $image->name;
         }
+
+        if (is_null($cell)) {
+            $this->blocks[$index] = $settings;
+        } else {
+            $this->blocks[$index]['cells'][$cell] = $settings;
+        }
+    }
+
+    /**
+     * Whether an image of the library can be put into the block: an image or a video block, or an existing column of
+     * a columns block.
+     *
+     * @param  array<string, mixed>  $block
+     */
+    private function takesImage(array $block, ?int $cell): bool
+    {
+        $type = EmailBlockType::tryFrom((string) ($block['type'] ?? ''));
+
+        if (is_null($cell)) {
+            return in_array($type, [EmailBlockType::Image, EmailBlockType::Video], true);
+        }
+
+        return $type === EmailBlockType::Columns && is_array($block['cells'][$cell] ?? null);
+    }
+
+    /**
+     * A changed video address brings the video's thumbnail along, unless a picture of another kind was chosen.
+     */
+    public function updatedBlocks(mixed $value, string $key): void
+    {
+        [$index, $setting] = array_pad(explode('.', $key, 2), 2, null);
+        $block = $this->blocks[(int) $index] ?? null;
+
+        if ($setting !== 'url' || ! is_array($block) || ($block['type'] ?? null) !== EmailBlockType::Video->value) {
+            return;
+        }
+
+        $src = (string) ($block['src'] ?? '');
+
+        if ($src === '' || Str::startsWith($src, ['https://i.ytimg.com/', 'https://i.vimeocdn.com/'])) {
+            $this->blocks[(int) $index]['src'] = app(VideoThumbnail::class)->urlFor((string) $value) ?? $src;
+        }
+    }
+
+    /**
+     * Give a video block the thumbnail of its video with a play button drawn on it, stored in the image library.
+     */
+    public function addPlayButton(string $blockId): void
+    {
+        $this->authorize(Permission::CampaignsUpdate->value);
+
+        $index = $this->blockIndex($blockId);
+
+        if (! $this->isEditable || is_null($index) || ($this->blocks[$index]['type'] ?? null) !== EmailBlockType::Video->value) {
+            return;
+        }
+
+        $image = app(VideoThumbnail::class)->withPlayButton((string) ($this->blocks[$index]['url'] ?? ''), auth()->user());
+
+        if (is_null($image)) {
+            $this->addError("blocks.$index.src", __('campaigns.blocks.video_thumbnail_failed'));
+
+            return;
+        }
+
+        $this->resetValidation("blocks.$index.src");
+        $this->useImage($index, $image);
+        unset($this->libraryImages);
     }
 
     /**
@@ -514,10 +614,25 @@ trait EditsEmailContent
             $type = EmailBlockType::from($block['type']);
             $block = array_intersect_key($block, array_flip(['id', 'type', ...array_keys($type->defaults())]));
 
-            foreach (['level', 'height'] as $number) {
+            foreach (['level', 'height', 'count'] as $number) {
                 if (array_key_exists($number, $block)) {
                     $block[$number] = (int) $block[$number];
                 }
+            }
+
+            // A block for everyone is saved without the settings of its audience.
+            if (in_array($block['show_to'] ?? 'everyone', [null, '', 'everyone'], true)) {
+                unset($block['show_to'], $block['segment_id']);
+            } else {
+                $block['segment_id'] = (int) $block['segment_id'];
+            }
+
+            if (array_key_exists('cells', $block)) {
+                $cellKeys = array_fill_keys(array_keys(EmailBlockType::cellDefaults()), '');
+                $block['cells'] = array_map(
+                    fn (mixed $cell): array => array_map(fn (mixed $value): string => trim((string) $value), array_intersect_key([...$cellKeys, ...(array) $cell], $cellKeys)),
+                    array_values((array) $block['cells']),
+                );
             }
 
             return array_map(fn (mixed $value): mixed => is_string($value) ? trim($value) : $value, $block);

@@ -198,6 +198,9 @@ new class extends Component
         <div>
             <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{{ __('images.heading') }}</h1>
             <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ __('images.subheading') }}</p>
+            @if ($this->canManage)
+                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400" data-test="image-storage">{{ \App\Actions\MediaStorage::usesS3() ? __('images.stored_in_s3') : __('images.stored_locally') }}</p>
+            @endif
         </div>
 
         <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">

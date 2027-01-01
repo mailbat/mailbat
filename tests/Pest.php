@@ -4,7 +4,9 @@ use App\Actions\CheckSetupStatus;
 use App\Actions\DatabaseDump;
 use App\Enums\Permission;
 use App\Enums\SystemRole;
+use App\Models\MailingList;
 use App\Models\Role;
+use App\Models\Subscriber;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,6 +56,14 @@ expect()->extend('toBeOne', function () {
 | global functions to help you to reduce the number of lines of code in your test files.
 |
 */
+
+/**
+ * The membership of the subscriber on the list, with its consent columns.
+ */
+function membershipOf(Subscriber $subscriber, MailingList $mailingList): object
+{
+    return $subscriber->mailingLists()->whereKey($mailingList->id)->firstOrFail()->pivot;
+}
 
 /**
  * Create a user with the super admin role, seeding the permissions and system roles first if needed.

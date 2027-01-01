@@ -11,6 +11,7 @@ use App\Models\CustomField;
 use App\Models\MailingList;
 use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
+use App\Rules\NotBlocked;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class SubscriberController extends Controller
 
         $subscribers = Subscriber::query()
             ->with('mailingLists')
-            ->when(isset($filters['email']), fn ($query) => $query->where('email', $filters['email']))
+            ->when(isset($filters['email']), fn ($query) => $query->where('email', mb_strtolower(trim($filters['email']))))
             ->when(isset($filters['search']), fn ($query) => $query->search($filters['search']))
             ->when(isset($filters['status']), fn ($query) => $query->where('status', $filters['status']))
             ->when(isset($filters['list']), fn ($query) => $query->whereHas('mailingLists', fn ($lists) => $lists->where('mailing_lists.uuid', $filters['list'])))
@@ -56,8 +57,11 @@ class SubscriberController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        // Stored in lower case, as by the forms and the import, so the same address in other letters is the same person.
+        $request->merge(['email' => is_string($request->input('email')) ? mb_strtolower(trim($request->input('email'))) : $request->input('email')]);
+
         $data = $request->validate([
-            'email' => ['required', 'string', 'email:rfc', 'max:255'],
+            'email' => ['required', 'string', 'email:rfc', 'max:255', new NotBlocked],
             'first_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
             ...$this->attributeRules(),

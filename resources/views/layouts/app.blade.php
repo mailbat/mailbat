@@ -61,7 +61,7 @@
                     </x-sidebar.item>
 
                     @canany([\App\Enums\Permission::SubscribersView->value, \App\Enums\Permission::FieldsView->value])
-                        <x-sidebar.submenu icon="user-group" :heading="__('Subscribers')" :current="request()->routeIs('subscribers.*', 'fields.*')">
+                        <x-sidebar.submenu icon="user-group" :heading="__('Subscribers')" :current="request()->routeIs('subscribers.*', 'fields.*', 'blocklist.*')">
                             @can(\App\Enums\Permission::SubscribersView->value)
                                 <x-sidebar.item :href="route('subscribers.index')" :current="request()->routeIs('subscribers.*')" wire:navigate>
                                     {{ __('Subscribers') }}
@@ -70,6 +70,11 @@
                             @can(\App\Enums\Permission::FieldsView->value)
                                 <x-sidebar.item :href="route('fields.index')" :current="request()->routeIs('fields.*')" wire:navigate>
                                     {{ __('Custom fields') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::SubscribersView->value)
+                                <x-sidebar.item :href="route('blocklist.index')" :current="request()->routeIs('blocklist.*')" wire:navigate>
+                                    {{ __('blocklist.meta.title') }}
                                 </x-sidebar.item>
                             @endcan
                         </x-sidebar.submenu>
@@ -153,6 +158,10 @@
                     @can(\App\Enums\Permission::SettingsView->value)
                         <x-sidebar.item icon="cog-6-tooth" :href="route('system-settings.edit')" :current="request()->routeIs('system-settings.*')" wire:navigate>
                             {{ __('System settings') }}
+                        </x-sidebar.item>
+
+                        <x-sidebar.item icon="server-stack" :href="route('senders.index')" :current="request()->routeIs('senders.*')" wire:navigate>
+                            {{ __('senders.meta.title') }}
                         </x-sidebar.item>
                     @endcan
 
@@ -254,6 +263,7 @@
             </header>
 
             <main class="flex flex-1 border-x border-neutral-200 dark:border-neutral-800 flex-col gap-6 p-4 lg:p-6 dark:bg-neutral-900">
+                <x-background-processes-notice />
                 <x-failed-jobs-notice />
 
                 {{ $slot }}

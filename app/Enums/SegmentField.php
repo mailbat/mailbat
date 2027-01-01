@@ -33,6 +33,32 @@ enum SegmentField: string
      */
     case CreatedAt = 'created_at';
 
+    /**
+     * The status of the subscriber; the value is a SubscriberStatus. In a campaign only the subscribed ones count
+     * anyway, so it is for the segment filter of the subscriber list.
+     */
+    case Status = 'status';
+
+    /**
+     * Whether the subscriber opened or clicked any campaign email lately; the value is a number of days.
+     */
+    case Activity = 'activity';
+
+    /**
+     * The operators of a plain text.
+     *
+     * @var list<SegmentOperator>
+     */
+    private const array TEXT_OPERATORS = [
+        SegmentOperator::Equals,
+        SegmentOperator::NotEquals,
+        SegmentOperator::Contains,
+        SegmentOperator::NotContains,
+        SegmentOperator::StartsWith,
+        SegmentOperator::IsSet,
+        SegmentOperator::IsNotSet,
+    ];
+
     public function label(): string
     {
         return __('segments.fields.'.$this->value);
@@ -46,14 +72,16 @@ enum SegmentField: string
     public function operators(): array
     {
         return match ($this) {
-            self::Email, self::FirstName, self::LastName, self::Attribute => [
-                SegmentOperator::Equals,
-                SegmentOperator::NotEquals,
-                SegmentOperator::Contains,
-                SegmentOperator::NotContains,
-                SegmentOperator::StartsWith,
-                SegmentOperator::IsSet,
-                SegmentOperator::IsNotSet,
+            self::Email, self::FirstName, self::LastName => self::TEXT_OPERATORS,
+            // A custom attribute may hold a text, a number or a date (see CustomFieldType).
+            self::Attribute => [
+                ...self::TEXT_OPERATORS,
+                SegmentOperator::GreaterThan,
+                SegmentOperator::LessThan,
+                SegmentOperator::Before,
+                SegmentOperator::After,
+                SegmentOperator::WithinLastDays,
+                SegmentOperator::MoreThanDaysAgo,
             ],
             self::List => [SegmentOperator::Member, SegmentOperator::NotMember],
             self::Campaign => [
@@ -62,7 +90,14 @@ enum SegmentField: string
                 SegmentOperator::Clicked,
                 SegmentOperator::NotClicked,
             ],
-            self::CreatedAt => [SegmentOperator::Before, SegmentOperator::After],
+            self::CreatedAt => [SegmentOperator::Before, SegmentOperator::After, SegmentOperator::WithinLastDays, SegmentOperator::MoreThanDaysAgo],
+            self::Status => [SegmentOperator::Equals, SegmentOperator::NotEquals],
+            self::Activity => [
+                SegmentOperator::OpenedWithinDays,
+                SegmentOperator::NotOpenedWithinDays,
+                SegmentOperator::ClickedWithinDays,
+                SegmentOperator::NotClickedWithinDays,
+            ],
         };
     }
 

@@ -52,8 +52,8 @@ test('the statistics show the recipients, the deliveries per email and the lates
         ->assertSee('finisher@example.com');
 
     expect($component->get('funnel'))->toBe([
-        ['position' => 1, 'subject' => 'Welcome', 'waiting' => 0, 'sent' => 3, 'opened' => 0, 'clicked' => 0, 'failed' => 1],
-        ['position' => 2, 'subject' => 'Tips', 'waiting' => 2, 'sent' => 1, 'opened' => 0, 'clicked' => 0, 'failed' => 0],
+        ['position' => 1, 'subject' => 'Welcome', 'waiting' => 0, 'sent' => 3, 'opened' => 0, 'clicked' => 0, 'failed' => 1, 'unsubscribed' => 0, 'bounced' => 0, 'complained' => 0],
+        ['position' => 2, 'subject' => 'Tips', 'waiting' => 2, 'sent' => 1, 'opened' => 0, 'clicked' => 0, 'failed' => 0, 'unsubscribed' => 0, 'bounced' => 0, 'complained' => 0],
     ]);
 
     $today = collect($component->get('daily'))->last();
@@ -102,6 +102,8 @@ test('the clicks are counted per delivery, and the most clicked links are listed
     $clicker->recordClick('https://example.com/shop');
     $clicker->recordClick('https://example.com/shop');
     $other->recordClick('https://example.com/shop');
+    // A minute later: two links clicked within seconds would be taken for a link scanner.
+    $this->travel(1)->minute();
     $other->recordClick('https://example.com/blog');
 
     $component = Livewire::test('pages::campaigns.stats-page', ['campaign' => $campaign])

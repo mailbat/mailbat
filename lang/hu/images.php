@@ -6,6 +6,8 @@ return [
     ],
     'heading' => 'Képtár',
     'subheading' => 'A kampánylevelekhez feltöltött képek. A blokkszerkesztőben bármelyik újra felhasználható.',
+    'stored_locally' => 'Az új képek ezen a szerveren tárolódnak (Rendszerbeállítások → Médiatár).',
+    'stored_in_s3' => 'Az új képek az S3-kompatibilis tárolón tárolódnak (Rendszerbeállítások → Médiatár).',
     'image' => 'Kép',
     'search' => 'Keresés név szerint…',
     'upload' => 'Képek feltöltése',

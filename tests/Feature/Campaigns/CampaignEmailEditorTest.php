@@ -237,3 +237,18 @@ test('an image of the library can be picked for an image block', function () {
 
     expect($component->get('blocks')[0])->toMatchArray(['src' => $banner->url(), 'alt' => 'spring banner']);
 });
+
+test('the blocks can be collapsed, show a line of their content, and a block with an error opens', function () {
+    $this->actingAs(superAdmin());
+    $email = CampaignEmail::factory()->blocks()->create();
+
+    editorFor($email)
+        ->assertSeeHtml('data-test="block-collapse-all"')
+        ->assertSeeHtml('data-test="toggle-block"')
+        ->assertSeeHtml('– Visit the shop</span>')
+        ->assertDontSeeHtml('x-init="collapsed = false"')
+        ->set('blocks.2.url', 'not a link')
+        ->call('save')
+        ->assertHasErrors(['blocks.2.url'])
+        ->assertSeeHtml('wire:key="block-b3-errors"');
+});

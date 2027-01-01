@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ProofOfWorkCaptcha;
 use App\Enums\CustomFieldType;
 use App\Models\SubscriptionForm;
+use App\Rules\NotBlocked;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -17,7 +20,8 @@ use Illuminate\View\View;
  * While a privacy policy address is set (see SubscriptionForm::privacyPolicyUrl()), the visitor has to accept it.
  *
  * Bots are kept off by a honeypot field, which people do not see and so leave empty, and by the "subscription-forms"
- * rate limit. A filled honeypot gets the usual success answer, so a bot cannot tell it was caught.
+ * rate limit. A filled honeypot gets the usual success answer, so a bot cannot tell it was caught. A form can also ask
+ * for a solved proof-of-work captcha (see ProofOfWorkCaptcha), whose challenge the browser fetches from challenge().
  */
 class SubscriptionFormController extends Controller
 {
@@ -40,7 +44,20 @@ class SubscriptionFormController extends Controller
         ]);
     }
 
-    public function store(Request $request, SubscriptionForm $subscriptionForm): RedirectResponse|View
+    /**
+     * A new captcha challenge for the form. Embedded forms fetch it from other websites, so anyone may read it.
+     */
+    public function challenge(SubscriptionForm $subscriptionForm, ProofOfWorkCaptcha $captcha): JsonResponse
+    {
+        abort_unless($subscriptionForm->requires_captcha, 404);
+
+        return response()->json($captcha->challenge(), headers: [
+            'Access-Control-Allow-Origin' => '*',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    public function store(Request $request, SubscriptionForm $subscriptionForm, ProofOfWorkCaptcha $captcha): RedirectResponse|View
     {
         $subscriptionForm->loadMissing('mailingList');
 
@@ -76,7 +93,7 @@ class SubscriptionFormController extends Controller
         $input['privacy'] = $request->boolean('privacy');
 
         $validator = Validator::make($input, [
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255', new NotBlocked],
             'privacy' => $requiresPrivacyConsent ? ['accepted'] : [],
             'first_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
@@ -88,6 +105,13 @@ class SubscriptionFormController extends Controller
             'last_name' => __('subscription_forms.public.last_name'),
             'privacy' => __('subscriptions.privacy_policy'),
         ]);
+
+        // Checked only when the rest of the input is valid, as the check uses the solution up.
+        $validator->after(function ($validator) use ($request, $subscriptionForm, $captcha): void {
+            if ($subscriptionForm->requires_captcha && $validator->errors()->isEmpty() && ! $captcha->verify($request->input(ProofOfWorkCaptcha::FIELD))) {
+                $validator->errors()->add('captcha', __('subscription_forms.public.captcha_failed'));
+            }
+        });
 
         // Always back to the form's own page: the page an embedded form was posted from cannot show the errors.
         if ($validator->fails()) {

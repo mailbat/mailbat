@@ -6,6 +6,7 @@ use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\MailingList;
 use App\Models\Segment;
+use App\Models\Sender;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
@@ -44,6 +45,28 @@ new class extends Component
      */
     public bool $tracksOpens = true;
 
+    /**
+     * Whether the clicked links get UTM parameters, and their values (empty for the defaults).
+     */
+    public bool $addsUtmParameters = false;
+
+    public string $utmSource = '';
+
+    public string $utmMedium = '';
+
+    public string $utmCampaign = '';
+
+    /**
+     * Whether the sent emails are shown in the public archive.
+     */
+    public bool $inPublicArchive = false;
+
+    /**
+     * The sender the emails go out through: '' for the default one, 'rotate' for all active senders in turn, or the
+     * uuid of a sender.
+     */
+    public string $selectedSender = '';
+
     public function mount(?Campaign $campaign = null): void
     {
         $this->campaign = $campaign?->exists ? $campaign : null;
@@ -54,6 +77,12 @@ new class extends Component
             $this->selectedLists = $this->campaign->mailingLists()->pluck('uuid')->all();
             $this->selectedSegment = (string) $this->campaign->segment?->uuid;
             $this->tracksOpens = $this->campaign->tracks_opens;
+            $this->addsUtmParameters = $this->campaign->adds_utm_parameters;
+            $this->utmSource = (string) $this->campaign->utm_source;
+            $this->utmMedium = (string) $this->campaign->utm_medium;
+            $this->utmCampaign = (string) $this->campaign->utm_campaign;
+            $this->inPublicArchive = $this->campaign->in_public_archive;
+            $this->selectedSender = $this->campaign->rotates_senders ? 'rotate' : (string) $this->campaign->sender?->uuid;
         }
 
         Head::title($this->campaign ? __('campaigns.form.edit_title') : __('campaigns.form.create_title'));
@@ -91,6 +120,28 @@ new class extends Component
     }
 
     /**
+     * The senders that can be chosen, keyed by their value in $selectedSender. A switched off sender is offered too,
+     * marked as such, as its campaigns fall back on the default one.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function availableSenders(): array
+    {
+        $senders = ['' => __('senders.campaign.default')];
+
+        foreach (Sender::query()->orderBy('name')->get() as $sender) {
+            $senders[$sender->uuid] = $sender->is_active ? $sender->name : __('senders.campaign.inactive', ['name' => $sender->name]);
+        }
+
+        if (count($senders) > 1) {
+            $senders['rotate'] = __('senders.campaign.rotate');
+        }
+
+        return $senders;
+    }
+
+    /**
      * Whether the segment can still be changed: until the campaign has ended.
      */
     public function canChangeSegment(): bool
@@ -111,6 +162,9 @@ new class extends Component
         $this->authorize($this->campaign ? Permission::CampaignsUpdate->value : Permission::CampaignsCreate->value);
 
         $this->name = trim($this->name);
+        $this->utmSource = trim($this->utmSource);
+        $this->utmMedium = trim($this->utmMedium);
+        $this->utmCampaign = trim($this->utmCampaign);
 
         $this->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -119,18 +173,38 @@ new class extends Component
             'selectedLists.*' => ['string', Rule::in($this->availableLists->pluck('uuid'))],
             'selectedSegment' => ['nullable', 'string', Rule::in(array_keys($this->availableSegments))],
             'tracksOpens' => ['boolean'],
+            'addsUtmParameters' => ['boolean'],
+            'utmSource' => ['nullable', 'string', 'max:100'],
+            'utmMedium' => ['nullable', 'string', 'max:100'],
+            'utmCampaign' => ['nullable', 'string', 'max:100'],
+            'inPublicArchive' => ['boolean'],
+            'selectedSender' => ['nullable', 'string', Rule::in(array_keys($this->availableSenders))],
         ], attributes: [
             'name' => __('campaigns.form.name'),
             'type' => __('campaigns.form.type'),
             'selectedLists' => __('campaigns.form.lists'),
             'selectedLists.*' => __('campaigns.form.lists'),
             'selectedSegment' => __('segments.campaign.heading'),
+            'selectedSender' => __('senders.campaign.heading'),
+            'utmSource' => 'utm_source',
+            'utmMedium' => 'utm_medium',
+            'utmCampaign' => 'utm_campaign',
         ]);
 
         $isNewCampaign = is_null($this->campaign);
 
         $campaign = $this->campaign ?? new Campaign;
-        $campaign->fill(['name' => $this->name, 'tracks_opens' => $this->tracksOpens]);
+        $campaign->fill([
+            'name' => $this->name,
+            'tracks_opens' => $this->tracksOpens,
+            'adds_utm_parameters' => $this->addsUtmParameters,
+            'utm_source' => $this->utmSource === '' ? null : $this->utmSource,
+            'utm_medium' => $this->utmMedium === '' ? null : $this->utmMedium,
+            'utm_campaign' => $this->utmCampaign === '' ? null : $this->utmCampaign,
+            'in_public_archive' => $this->inPublicArchive,
+            'rotates_senders' => $this->selectedSender === 'rotate',
+            'sender_id' => in_array($this->selectedSender, ['', 'rotate'], true) ? null : Sender::query()->where('uuid', $this->selectedSender)->value('id'),
+        ]);
 
         if ($this->canChangeType()) {
             $campaign->type = CampaignType::from($this->type);
@@ -264,6 +338,21 @@ new class extends Component
             @enderror
         </x-card>
 
+        @if (count($this->availableSenders) > 1)
+            <x-card icon="server-stack" :heading="__('senders.campaign.heading')" :description="__('senders.campaign.description')" data-test="campaign-sender">
+                <x-select
+                    name="selectedSender"
+                    wire:model="selectedSender"
+                    :aria-label="__('senders.campaign.heading')"
+                    :options="$this->availableSenders"
+                />
+
+                @error('selectedSender')
+                    <p class="mt-3 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </x-card>
+        @endif
+
         <x-card icon="eye" :heading="__('campaigns.form.tracking')" :description="__('campaigns.form.tracking_description')">
             <div class="space-y-1.5">
                 <x-checkbox id="tracks-opens" name="tracksOpens" wire:model="tracksOpens" :label="__('campaigns.form.tracks_opens')" :disabled="! \App\Models\Setting::tracksOpens()" />
@@ -272,6 +361,27 @@ new class extends Component
                 @unless (\App\Models\Setting::tracksOpens())
                     <p class="ps-8 text-sm font-medium text-amber-700 dark:text-amber-400" data-test="tracking-off-globally">{{ __('campaigns.form.tracking_off_globally') }}</p>
                 @endunless
+            </div>
+
+            <div class="mt-5 space-y-1.5">
+                <x-checkbox id="adds-utm-parameters" name="addsUtmParameters" wire:model="addsUtmParameters" :label="__('campaigns.form.utm.label')" />
+                <p class="ps-8 text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.form.utm.help') }}</p>
+
+                <div class="grid gap-4 ps-8 pt-2 sm:grid-cols-3" x-show="$wire.addsUtmParameters" @unless ($addsUtmParameters) x-cloak @endunless data-test="utm-fields">
+                    <x-input name="utmSource" wire:model="utmSource" label="utm_source" :placeholder="\App\Models\Campaign::DEFAULT_UTM_SOURCE" maxlength="100" />
+                    <x-input name="utmMedium" wire:model="utmMedium" label="utm_medium" :placeholder="\App\Models\Campaign::DEFAULT_UTM_MEDIUM" maxlength="100" />
+                    <x-input name="utmCampaign" wire:model="utmCampaign" label="utm_campaign" :placeholder="\Illuminate\Support\Str::slug($name) ?: __('campaigns.form.utm.campaign_placeholder')" maxlength="100" />
+                </div>
+            </div>
+        </x-card>
+
+        <x-card icon="document-text" :heading="__('campaigns.form.archive')" :description="__('campaigns.form.archive_description')">
+            <div class="space-y-1.5">
+                <x-checkbox id="in-public-archive" name="inPublicArchive" wire:model="inPublicArchive" :label="__('campaigns.form.in_public_archive')" />
+                <p class="ps-8 text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.form.in_public_archive_help') }}</p>
+                <p class="ps-8 text-sm">
+                    <a href="{{ route('archive.index') }}" target="_blank" rel="noopener" class="text-accent underline" data-test="archive-link">{{ __('campaigns.form.archive_link') }}</a>
+                </p>
             </div>
         </x-card>
 

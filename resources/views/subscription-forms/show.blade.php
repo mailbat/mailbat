@@ -33,7 +33,7 @@
                     @endif
                 </div>
 
-                <form method="POST" action="{{ route('subscription-forms.store', $form) }}" class="flex flex-col gap-5">
+                <form method="POST" action="{{ route('subscription-forms.store', $form) }}" class="flex flex-col gap-5" @if ($form->requires_captcha) data-mailbat-captcha="{{ route('subscription-forms.challenge', $form) }}" @endif>
                     @csrf
 
                     <div class="space-y-2">
@@ -96,8 +96,19 @@
                         </div>
                     @endif
 
+                    @if ($form->requires_captcha)
+                        <input type="hidden" name="{{ \App\Actions\ProofOfWorkCaptcha::FIELD }}" value="" />
+                        @error('captcha')
+                            <p class="text-sm text-red-600 dark:text-red-400" data-test="captcha-error">{{ $message }}</p>
+                        @enderror
+                    @endif
+
                     <x-button type="submit" variant="primary" class="w-full" data-test="subscribe-button">{{ $form->button_label }}</x-button>
                 </form>
+
+                @if ($form->requires_captcha)
+                    <script src="{{ asset('captcha.js').'?v='.config('app.version') }}" defer nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}"></script>
+                @endif
         @endswitch
     </div>
 </x-layouts::auth>

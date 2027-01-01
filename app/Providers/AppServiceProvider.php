@@ -2,23 +2,32 @@
 
 namespace App\Providers;
 
+use App\Actions\MediaStorage;
 use App\Actions\NotifyAdminsOfFailure;
+use App\Actions\TrackBackgroundProcesses;
 use App\Enums\SettingField;
 use App\Enums\SystemRole;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\QueryException;
+use Illuminate\Filesystem\Filesystem as Files;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\View\Compilers\BladeCompiler;
+use Illuminate\View\DynamicComponent;
 use Laravel\Head\Facades\Head;
 use Laravel\Head\HeadBuilder;
 
@@ -29,7 +38,47 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->registerBladeCompiler();
+    }
+
+    /**
+     * Register the framework's Blade compiler with one change: a compiled path remembered under another cache path is
+     * worked out again.
+     *
+     * Blaze renders folded components with the cache path of the compiler switched to a temporary folder, but it does
+     * not restore the compiled paths the compiler remembers since Laravel 13.50. A component first reached while
+     * folding would then keep its temporary compiled file, which defines the folded variant of its function, and a page
+     * rendering the component later fails with a call to an undefined function.
+     */
+    protected function registerBladeCompiler(): void
+    {
+        $this->app->singleton('blade.compiler', function (Application $app): BladeCompiler {
+            $blade = new class($app->make(Files::class), config('view.compiled'), config('view.relative_hash', false) ? $app->basePath() : '', config('view.cache', true), config('view.compiled_extension', 'php'), config('view.check_cache_timestamps', true)) extends BladeCompiler
+            {
+                /**
+                 * Get the path to the compiled version of a view, within the current cache path.
+                 *
+                 * @param  string  $path
+                 * @return string
+                 */
+                public function getCompiledPath($path)
+                {
+                    $compiledPath = parent::getCompiledPath($path);
+
+                    if (dirname($compiledPath) === rtrim($this->cachePath, '\/')) {
+                        return $compiledPath;
+                    }
+
+                    unset($this->compiledPaths[(string) $path]);
+
+                    return parent::getCompiledPath($path);
+                }
+            };
+
+            $blade->component('dynamic-component', DynamicComponent::class);
+
+            return $blade;
+        });
     }
 
     /**
@@ -43,6 +92,25 @@ class AppServiceProvider extends ServiceProvider
         $this->configureMail();
         $this->configureRateLimiting();
         $this->configureFailureAlerts();
+        $this->configureHeartbeat();
+        $this->configureMediaStorage();
+    }
+
+    /**
+     * The disk of the image library in the S3-compatible storage, configured on the System settings page.
+     */
+    protected function configureMediaStorage(): void
+    {
+        Storage::extend(MediaStorage::DRIVER, fn (): Filesystem => Storage::createS3Driver(MediaStorage::diskConfig()));
+    }
+
+    /**
+     * Let every loop of a queue worker leave its time, so the pages can warn when no worker runs (see
+     * TrackBackgroundProcesses).
+     */
+    protected function configureHeartbeat(): void
+    {
+        Queue::looping(fn () => app(TrackBackgroundProcesses::class)->recordWorker());
     }
 
     /**
@@ -123,6 +191,11 @@ class AppServiceProvider extends ServiceProvider
 
         if (! is_null($fromName = $setting(SettingField::MailFromName))) {
             config(['mail.from.name' => $fromName]);
+        }
+
+        // The envelope sender: the mail servers send their bounces here, e.g. to the bounce mailbox.
+        if (is_string($returnPath = Setting::getValue(SettingField::BouncesReturnPath->value)) && $returnPath !== '') {
+            config(['mail.return_path' => ['address' => $returnPath]]);
         }
     }
 

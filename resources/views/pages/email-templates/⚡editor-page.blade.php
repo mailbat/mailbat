@@ -203,6 +203,11 @@ new class extends Component
                 </div>
             </x-card>
 
+            <x-card icon="code-bracket" :heading="__('content.templates.api.heading')" :description="__('content.templates.api.description')" data-test="template-api">
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('content.templates.api.id') }}</p>
+                <code class="mt-1 block break-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-xs text-neutral-800 select-all dark:bg-neutral-800 dark:text-neutral-200">{{ $emailTemplate->uuid }}</code>
+            </x-card>
+
             <x-email-editor.content
                 :format="$currentFormat"
                 :blocks="$blocks"
@@ -210,6 +215,7 @@ new class extends Component
                 :reusable-blocks="$this->reusableBlocks"
                 :new-block-prefix="$this::NEW_BLOCK_PREFIX"
                 :reusable-block-prefix="$this::REUSABLE_BLOCK_PREFIX"
+                :block-segments="$blocks === [] ? collect() : $this->blockSegments"
             />
         </div>
 

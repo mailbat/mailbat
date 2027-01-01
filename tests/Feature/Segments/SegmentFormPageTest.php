@@ -193,3 +193,48 @@ test('a campaign segment can only be a started campaign for a behaviour conditio
         ->assertSee('Started campaign')
         ->assertDontSee('Draft campaign');
 });
+
+test('the new kinds of value are validated', function (array $row, string $value) {
+    $this->actingAs(superAdmin());
+
+    Livewire::test('pages::segments.form-page')
+        ->set('name', 'Broken')
+        ->set('conditions.0.field', $row['field'])
+        ->set('conditions.0.key', $row['key'] ?? '')
+        ->set('conditions.0.operator', $row['operator'])
+        ->set('conditions.0.value', $value)
+        ->call('save')
+        ->assertHasErrors(['conditions.0.value']);
+})->with([
+    'a number of days that is no number' => [['field' => 'created_at', 'operator' => 'within_last_days'], 'thirty'],
+    'no days' => [['field' => 'activity', 'operator' => 'not_opened_within_days'], '0'],
+    'a number that is no number' => [['field' => 'attribute', 'key' => 'orders', 'operator' => 'greater_than'], 'many'],
+    'an unknown status' => [['field' => 'status', 'operator' => 'equals'], 'sleeping'],
+]);
+
+test('an inactivity segment is saved', function () {
+    $this->actingAs(superAdmin());
+
+    Livewire::test('pages::segments.form-page')
+        ->set('name', 'Inactive for 90 days')
+        ->set('conditions.0.field', 'activity')
+        ->set('conditions.0.operator', 'not_opened_within_days')
+        ->set('conditions.0.value', '90')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Segment::sole()->conditions)->toBe([['field' => 'activity', 'key' => null, 'operator' => 'not_opened_within_days', 'value' => '90']]);
+});
+
+test('choosing an operator of another kind of value clears the value', function () {
+    $this->actingAs(superAdmin());
+
+    Livewire::test('pages::segments.form-page')
+        ->set('conditions.0.field', 'created_at')
+        ->set('conditions.0.operator', 'before')
+        ->set('conditions.0.value', '2027-01-01')
+        ->set('conditions.0.operator', 'after')
+        ->assertSet('conditions.0.value', '2027-01-01')
+        ->set('conditions.0.operator', 'within_last_days')
+        ->assertSet('conditions.0.value', '');
+});

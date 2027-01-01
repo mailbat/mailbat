@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\BounceType;
 use App\Enums\CampaignRecipientStatus;
+use App\Enums\ConsentSource;
 use App\Enums\SubscriberStatus;
 use App\Observers\SubscriberObserver;
 use Database\Factories\SubscriberFactory;
@@ -146,10 +147,101 @@ class Subscriber extends Model
 
     /**
      * The signed link that unsubscribes the subscriber. It does not expire: an old email's link must keep working.
+     * The link of a campaign email carries the email, so the campaign statistics count the unsubscription.
      */
-    public function unsubscribeUrl(): string
+    public function unsubscribeUrl(?CampaignEmail $campaignEmail = null): string
     {
-        return URL::signedRoute('subscriptions.unsubscribe', ['subscriber' => $this]);
+        return URL::signedRoute('subscriptions.unsubscribe', array_filter([
+            'subscriber' => $this,
+            'email' => $campaignEmail?->getKey(),
+        ]));
+    }
+
+    /**
+     * The unsubscriptions through the links of the campaign emails.
+     *
+     * @return HasMany<Unsubscription, $this>
+     */
+    public function unsubscriptions(): HasMany
+    {
+        return $this->hasMany(Unsubscription::class);
+    }
+
+    /**
+     * The signed link of the subscriber's own preferences page, where they choose their lists, correct their name, and
+     * download or delete their data. It does not expire, like the unsubscribe link.
+     */
+    public function preferencesUrl(): string
+    {
+        return URL::signedRoute('subscriptions.preferences', ['subscriber' => $this]);
+    }
+
+    /**
+     * The memberships the subscriber can choose on their preferences page: the ones of the lists that are not archived,
+     * by the name of the list.
+     *
+     * @return Collection<int, MailingListSubscription>
+     */
+    public function choosableMemberships(): Collection
+    {
+        return MailingListSubscription::query()
+            ->where('subscriber_id', $this->getKey())
+            ->whereHas('mailingList', fn (Builder $query) => $query->where('is_archived', false))
+            ->with('mailingList')
+            ->get()
+            ->sortBy(fn (MailingListSubscription $membership): string => mb_strtolower($membership->mailingList->name))
+            ->values();
+    }
+
+    /**
+     * Apply the lists the subscriber chose on their preferences page. A list left out is unsubscribed from; a list
+     * they had unsubscribed from and chose again is joined again, with the preferences page as the consent and
+     * confirmed, as the page is reached from their mailbox. Leaving out every list unsubscribes them altogether, and
+     * choosing one again subscribes them. A bounced address keeps its lists: it cannot get mail.
+     *
+     * @param  array<int>  $mailingListIds  the ids of the lists chosen
+     */
+    public function choosePreferredLists(array $mailingListIds, ?string $ipAddress = null): void
+    {
+        if ($this->status === SubscriberStatus::Bounced) {
+            return;
+        }
+
+        DB::transaction(function () use ($mailingListIds, $ipAddress): void {
+            $memberships = $this->choosableMemberships();
+            $chosen = $memberships->filter(fn (MailingListSubscription $membership): bool => in_array($membership->mailing_list_id, $mailingListIds, true));
+
+            if ($chosen->isEmpty()) {
+                if ($memberships->isNotEmpty() && $this->status !== SubscriberStatus::Unsubscribed) {
+                    $this->unsubscribe();
+                }
+
+                return;
+            }
+
+            if ($this->status !== SubscriberStatus::Subscribed) {
+                $this->update(['status' => SubscriberStatus::Subscribed]);
+            }
+
+            foreach ($memberships as $membership) {
+                $isChosen = $chosen->contains($membership);
+
+                if (! $isChosen && is_null($membership->unsubscribed_at)) {
+                    $membership->update(['unsubscribed_at' => now()]);
+                }
+
+                if ($isChosen && ! is_null($membership->unsubscribed_at)) {
+                    $membership->forceFill([
+                        ...ConsentSource::Preferences->membership(null, $ipAddress),
+                        'requires_confirmation' => $membership->mailingList->requires_double_opt_in,
+                        'confirmed_at' => $membership->mailingList->requires_double_opt_in ? now() : null,
+                        'confirmed_ip_address' => $membership->mailingList->requires_double_opt_in ? $ipAddress : null,
+                        'unsubscribed_at' => null,
+                        'created_at' => now(),
+                    ])->save();
+                }
+            }
+        });
     }
 
     /**

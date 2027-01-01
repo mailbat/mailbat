@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\MeasureDeliverability;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
@@ -197,6 +198,28 @@ new class extends Component
     }
 
     /**
+     * The spam complaint and bounce rates of all the sending in the period (see MeasureDeliverability).
+     *
+     * @return array{sent: int, complaints: int, hard_bounces: int, soft_bounces: int, complaint_rate: float, bounce_rate: float, complaint_level: string, bounce_level: string}
+     */
+    #[Computed]
+    public function deliverability(): array
+    {
+        return app(MeasureDeliverability::class)->since($this->periodStart());
+    }
+
+    /**
+     * The running and paused campaigns whose complaint or bounce rate is over the limit.
+     *
+     * @return list<array{campaign: Campaign, rates: array{sent: int, complaints: int, hard_bounces: int, soft_bounces: int, complaint_rate: float, bounce_rate: float, complaint_level: string, bounce_level: string}}>
+     */
+    #[Computed]
+    public function campaignsOverTheLimit(): array
+    {
+        return app(MeasureDeliverability::class)->overTheLimit($this->runningCampaigns);
+    }
+
+    /**
      * A part of a whole as a whole-number percentage, 0 when the whole is 0.
      */
     public function percentage(int $part, int $whole): int
@@ -298,6 +321,24 @@ new class extends Component
                 :points="$engagementPoints"
                 :empty="__('dashboard.engagement.empty')"
             />
+        </x-card>
+
+        @foreach ($this->campaignsOverTheLimit as $overTheLimit)
+            <div wire:key="over-the-limit-{{ $overTheLimit['campaign']->id }}" class="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300" data-test="deliverability-warning">
+                <x-icon.exclamation-triangle class="mt-0.5 size-5 shrink-0" />
+                <p>
+                    {{ __('dashboard.deliverability.campaign_warning', [
+                        'campaign' => $overTheLimit['campaign']->name,
+                        'complaint_rate' => MeasureDeliverability::format($overTheLimit['rates']['complaint_rate']),
+                        'bounce_rate' => MeasureDeliverability::format($overTheLimit['rates']['bounce_rate']),
+                    ]) }}
+                    <a href="{{ route('campaigns.stats', $overTheLimit['campaign']) }}" wire:navigate class="font-medium underline">{{ __('dashboard.deliverability.view') }}</a>
+                </p>
+            </div>
+        @endforeach
+
+        <x-card icon="shield-check" :heading="__('dashboard.deliverability.heading')" :description="__('dashboard.deliverability.description', ['days' => $this->periodDays, 'limit' => MeasureDeliverability::format(MeasureDeliverability::COMPLAINT_LIMIT)])" data-test="deliverability" wire:loading.class="opacity-60" wire:target="days">
+            <x-deliverability-rates :rates="$this->deliverability" />
         </x-card>
 
         <section class="flex flex-col gap-3" data-test="running-campaigns">

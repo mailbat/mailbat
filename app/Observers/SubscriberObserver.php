@@ -71,9 +71,14 @@ class SubscriberObserver
         ($this->dispatchWebhooks)(WebhookEvent::SubscriberDeleted, ['subscriber' => ['id' => $subscriber->uuid, 'email' => $subscriber->email]]);
     }
 
+    /**
+     * The subscriber is sent as the API shows them, always with the lists they are on at the time of the event.
+     */
     private function announce(WebhookEvent $event, Subscriber $subscriber): void
     {
-        ($this->dispatchWebhooks)($event, ['subscriber' => SubscriberResource::make($subscriber)->resolve()]);
+        ($this->dispatchWebhooks)($event, fn (): array => [
+            'subscriber' => SubscriberResource::make($subscriber->withoutRelations()->load('mailingLists'))->resolve(),
+        ]);
     }
 
     /**

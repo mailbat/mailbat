@@ -28,9 +28,9 @@ class MailingListSubscriptionObserver
             return;
         }
 
-        ($this->dispatchWebhooks)($event, [
+        ($this->dispatchWebhooks)($event, fn (): array => [
             'list' => MailingListResource::make($subscription->mailingList)->resolve(),
-            'subscriber' => SubscriberResource::make($subscription->subscriber)->resolve(),
+            'subscriber' => SubscriberResource::make($subscription->subscriber->withoutRelations()->load('mailingLists'))->resolve(),
         ]);
     }
 

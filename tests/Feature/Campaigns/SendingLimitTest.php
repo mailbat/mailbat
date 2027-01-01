@@ -9,8 +9,10 @@ use App\Models\CampaignEmail;
 use App\Models\CampaignRecipient;
 use App\Models\MailingList;
 use App\Models\Setting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -31,6 +33,47 @@ function dueRecipients(int $count, int $dueMinutesAgo, ?Campaign $campaign = nul
         'next_campaign_email_id' => $email->id,
         'next_send_at' => now()->subMinutes($dueMinutesAgo),
     ])->all();
+}
+
+/**
+ * Recipients of another running campaign whose emails were queued and wait for the worker. Inserted in bulk, as the
+ * queue holds a thousand of them before it is full.
+ */
+function waitingInQueue(int $count): void
+{
+    $campaign = Campaign::factory()->create(['status' => CampaignStatus::Active, 'started_at' => now()->subDay()]);
+
+    DB::table('subscribers')->insert(array_map(fn (int $index): array => [
+        'uuid' => (string) Str::uuid7(),
+        'email' => "waiting{$index}@example.com",
+        'status' => 'subscribed',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ], range(1, $count)));
+
+    DB::table('campaign_recipients')->insertUsing(
+        ['campaign_id', 'subscriber_id', 'status', 'queued_at', 'created_at', 'updated_at'],
+        DB::table('subscribers')->where('email', 'like', 'waiting%@example.com')
+            ->selectRaw('?, id, ?, ?, ?, ?', [$campaign->id, 'active', now(), now(), now()]),
+    );
+}
+
+/**
+ * Emails sent the given seconds ago, inserted in bulk.
+ */
+function sentEmails(int $count, int $secondsAgo): void
+{
+    $recipient = CampaignRecipient::factory()->create();
+
+    DB::table('campaign_deliveries')->insert(array_map(fn (): array => [
+        'campaign_id' => $recipient->campaign_id,
+        'campaign_recipient_id' => $recipient->id,
+        'subject' => 'Sent',
+        'status' => 'sent',
+        'sent_at' => now()->subSeconds($secondsAgo),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ], range(1, $count)));
 }
 
 /**
@@ -113,6 +156,40 @@ test('without limits every due email is queued', function () {
     $this->artisan('campaigns:send-due')->expectsOutputToContain('queued: 3.');
 
     expect(queuedRecipientIds())->toHaveCount(3);
+});
+
+test('without limits the queue is filled up to a thousand emails', function () {
+    Queue::fake();
+    waitingInQueue(998);
+    $recipients = dueRecipients(3, 1);
+
+    $this->artisan('campaigns:send-due')->expectsOutputToContain('queued: 2 (queue full)');
+
+    expect(queuedRecipientIds())->toBe([$recipients[0]->id, $recipients[1]->id])
+        ->and($recipients[2]->refresh()->next_send_at)->not->toBeNull();
+});
+
+test('the queue grows to twice the emails sent in the last minute', function () {
+    Queue::fake();
+    sentEmails(700, secondsAgo: 30);
+    sentEmails(300, secondsAgo: 90);
+    waitingInQueue(1397);
+    dueRecipients(5, 1);
+
+    $this->artisan('campaigns:send-due')->expectsOutputToContain('queued: 3 (queue full)');
+
+    expect(queuedRecipientIds())->toHaveCount(3);
+});
+
+test('a sending limit above what fits in the queue leaves the rest for the next run', function () {
+    Queue::fake();
+    Setting::setValue(SettingField::SendingPerMinute->value, 5000);
+    waitingInQueue(999);
+    dueRecipients(2, 1);
+
+    $this->artisan('campaigns:send-due')->expectsOutputToContain('queued: 1 (queue full)');
+
+    expect(queuedRecipientIds())->toHaveCount(1);
 });
 
 test('a job taken by the worker no longer counts as waiting in the queue', function () {

@@ -9,6 +9,11 @@ return [
     'read_only' => 'You can only view this.',
 
     'templates' => [
+        'api' => [
+            'heading' => 'Send through the API',
+            'description' => 'Send this template as a transactional email (a password reminder, an order confirmation) with POST /api/v1/tx, giving its ID, the address and the values of its merge tags. See the user documentation.',
+            'id' => 'Template ID',
+        ],
         'meta' => [
             'title' => 'Template library',
         ],

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\MediaStorage;
 use App\Observers\EmailImageObserver;
 use Database\Factories\EmailImageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -42,7 +43,8 @@ class EmailImage extends Model
     use HasFactory;
 
     /**
-     * The disk the images are stored on. It has to be public: the email clients load the images from it.
+     * The disk of the server the images are stored on, unless the image library uses the S3-compatible storage (see
+     * MediaStorage). It has to be public: the email clients load the images from it.
      */
     public const string DISK = 'public';
 
@@ -88,7 +90,8 @@ class EmailImage extends Model
      */
     public static function storeUpload(UploadedFile $file, ?User $uploader = null): self
     {
-        $path = $file->store(self::DIRECTORY, self::DISK);
+        $disk = MediaStorage::uploadDisk();
+        $path = $file->store(self::DIRECTORY, $disk);
 
         if ($path === false) {
             throw new RuntimeException("The image [{$file->getClientOriginalName()}] could not be stored.");
@@ -97,7 +100,7 @@ class EmailImage extends Model
 
         return self::create([
             'user_id' => $uploader?->id,
-            'disk' => self::DISK,
+            'disk' => $disk,
             'path' => $path,
             'name' => Str::of($file->getClientOriginalName())->beforeLast('.')->replace(['-', '_'], ' ')->squish()->limit(255, '')->toString() ?: basename($path),
             'mime_type' => (string) $file->getMimeType(),

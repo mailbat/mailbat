@@ -32,27 +32,55 @@ use Illuminate\Support\Str;
  * @property CampaignType $type
  * @property CampaignStatus $status
  * @property int|null $segment_id
+ * @property int|null $sender_id The sender its emails go out through; null: the default one of the system settings.
+ * @property bool $rotates_senders Whether its emails go out through all the active senders in turn instead (see campaigns:send-due).
  * @property Carbon|null $scheduled_at When a draft broadcast is to be started by itself (stored in UTC).
  * @property Carbon|null $started_at
  * @property Carbon|null $paused_at
  * @property Carbon|null $completed_at
  * @property Carbon|null $stopped_at
  * @property bool $tracks_opens Whether the opening of its emails is tracked (when the system settings allow it too).
+ * @property bool $adds_utm_parameters Whether the clicked links get UTM parameters (see withUtmParameters()).
+ * @property string|null $utm_source
+ * @property string|null $utm_medium
+ * @property string|null $utm_campaign
+ * @property bool $in_public_archive Whether its sent emails are shown in the public archive (a broadcast only, see CampaignEmail::scopeInPublicArchive()).
  * @property int $paused_seconds The total length of the past pauses; the broadcast schedule is pushed back by it.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Segment|null $segment
+ * @property-read Sender|null $sender
  * @property-read Collection<int, MailingList> $mailingLists
  * @property-read Collection<int, CampaignEmail> $emails
  * @property-read Collection<int, CampaignRecipient> $recipients
  * @property-read Collection<int, CampaignDelivery> $deliveries
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['name', 'type', 'segment_id', 'scheduled_at', 'tracks_opens', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
+#[Fillable(['name', 'type', 'segment_id', 'sender_id', 'rotates_senders', 'scheduled_at', 'tracks_opens', 'adds_utm_parameters', 'utm_source', 'utm_medium', 'utm_campaign', 'in_public_archive', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
 class Campaign extends Model
 {
     /** @use HasFactory<CampaignFactory> */
     use HasFactory, HasUuids;
+
+    /**
+     * The utm_source of the clicked links when the campaign sets none.
+     */
+    public const string DEFAULT_UTM_SOURCE = 'newsletter';
+
+    /**
+     * The utm_medium of the clicked links when the campaign sets none.
+     */
+    public const string DEFAULT_UTM_MEDIUM = 'email';
+
+    /**
+     * How many subscriber ids one query of enrollNewSubscribers() looks at.
+     */
+    private const int ENROLLMENT_ID_RANGE = 10_000;
+
+    /**
+     * How many recipients enrollNewSubscribers() inserts at once.
+     */
+    private const int ENROLLMENT_INSERT_SIZE = 500;
 
     /**
      * The default values of the attributes.
@@ -64,6 +92,9 @@ class Campaign extends Model
         'status' => 'draft',
         'paused_seconds' => 0,
         'tracks_opens' => true,
+        'adds_utm_parameters' => false,
+        'in_public_archive' => false,
+        'rotates_senders' => false,
     ];
 
     /**
@@ -75,6 +106,9 @@ class Campaign extends Model
             'type' => CampaignType::class,
             'status' => CampaignStatus::class,
             'tracks_opens' => 'boolean',
+            'adds_utm_parameters' => 'boolean',
+            'in_public_archive' => 'boolean',
+            'rotates_senders' => 'boolean',
             'paused_seconds' => 'integer',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
@@ -112,6 +146,14 @@ class Campaign extends Model
     public function segment(): BelongsTo
     {
         return $this->belongsTo(Segment::class);
+    }
+
+    /**
+     * @return BelongsTo<Sender, $this>
+     */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(Sender::class);
     }
 
     /**
@@ -153,6 +195,16 @@ class Campaign extends Model
     }
 
     /**
+     * The unsubscriptions through the links of the campaign's emails.
+     *
+     * @return HasMany<Unsubscription, $this>
+     */
+    public function unsubscriptions(): HasMany
+    {
+        return $this->hasMany(Unsubscription::class);
+    }
+
+    /**
      * Whether the campaign has what it needs to be started: emails to send, each with content, and a list to send them to.
      */
     /**
@@ -175,7 +227,13 @@ class Campaign extends Model
                 'name' => Str::limit(__('campaigns.duplicate.name', ['name' => $this->name]), 255, ''),
                 'type' => $this->type,
                 'segment_id' => $this->segment_id,
+                'sender_id' => $this->sender_id,
+                'rotates_senders' => $this->rotates_senders,
                 'tracks_opens' => $this->tracks_opens,
+                'adds_utm_parameters' => $this->adds_utm_parameters,
+                'utm_source' => $this->utm_source,
+                'utm_medium' => $this->utm_medium,
+                'utm_campaign' => $this->utm_campaign,
                 'status' => CampaignStatus::Draft,
             ]);
 
@@ -220,7 +278,7 @@ class Campaign extends Model
         $this->update(['status' => CampaignStatus::Active, 'started_at' => now(), 'paused_at' => null, 'scheduled_at' => null]);
 
         $enrolledCount = $this->enrollNewSubscribers();
-        $this->announce(WebhookEvent::CampaignStarted, ['subscribers' => $enrolledCount]);
+        $this->announce(WebhookEvent::CampaignStarted, ['subscribers_count' => $enrolledCount]);
 
         return $enrolledCount;
     }
@@ -228,6 +286,51 @@ class Campaign extends Model
     /**
      * Whether the opening of the campaign's emails is tracked: the campaign wants it, and the system settings allow it.
      */
+    /**
+     * The UTM parameters the clicked links get: the ones set on the campaign, or the defaults (DEFAULT_UTM_SOURCE,
+     * DEFAULT_UTM_MEDIUM and the campaign's name as a slug). Empty while they are switched off.
+     *
+     * @return array{utm_source?: string, utm_medium?: string, utm_campaign?: string}
+     */
+    public function utmParameters(): array
+    {
+        if (! $this->adds_utm_parameters) {
+            return [];
+        }
+
+        return [
+            'utm_source' => filled($this->utm_source) ? $this->utm_source : self::DEFAULT_UTM_SOURCE,
+            'utm_medium' => filled($this->utm_medium) ? $this->utm_medium : self::DEFAULT_UTM_MEDIUM,
+            'utm_campaign' => filled($this->utm_campaign) ? $this->utm_campaign : (Str::slug($this->name) ?: (string) $this->id),
+        ];
+    }
+
+    /**
+     * The address with the UTM parameters of the campaign added, for the analytics of the site it leads to. A UTM
+     * parameter the link already has is kept as it is, and so are its other parameters and its fragment.
+     */
+    public function withUtmParameters(string $url): string
+    {
+        $parts = parse_url($url);
+
+        if ($parts === false || ! isset($parts['host'])) {
+            return $url;
+        }
+
+        parse_str($parts['query'] ?? '', $existing);
+        $missing = array_diff_key($this->utmParameters(), $existing);
+
+        if ($missing === []) {
+            return $url;
+        }
+
+        [$withoutFragment] = explode('#', $url, 2);
+        $fragment = isset($parts['fragment']) ? '#'.$parts['fragment'] : '';
+        $separator = str_contains($withoutFragment, '?') ? (str_ends_with($withoutFragment, '?') || str_ends_with($withoutFragment, '&') ? '' : '&') : '?';
+
+        return $withoutFragment.$separator.http_build_query($missing, encoding_type: PHP_QUERY_RFC3986).$fragment;
+    }
+
     public function tracksOpensNow(): bool
     {
         return $this->tracks_opens && Setting::tracksOpens();
@@ -551,23 +654,35 @@ class Campaign extends Model
         }
 
         $now = now();
+        $nextSendAt = $isBroadcast ? null : $now->copy()->addMinutes($firstEmail->delayInMinutes());
+        $lastSubscriberId = (int) Subscriber::query()->max('id');
         $enrolledCount = 0;
 
-        $this->eligibleSubscribers()
-            ->whereNotIn('id', $this->recipients()->select('subscriber_id'))
-            ->select('id')
-            ->chunkById(500, function (Collection $subscribers) use ($firstEmail, $isBroadcast, $now, &$enrolledCount): void {
-                $enrolledCount += CampaignRecipient::query()->insertOrIgnore($subscribers->map(fn (Subscriber $subscriber): array => [
+        // The subscribers are looked for in ranges of their ids: each query only weighs the subscribers of its range,
+        // so the whole run costs about one pass over them (paging with a limit ran the full query again for every page).
+        for ($fromId = 1; $fromId <= $lastSubscriberId; $fromId += self::ENROLLMENT_ID_RANGE) {
+            $subscriberIds = $this->eligibleSubscribers()
+                ->whereBetween('subscribers.id', [$fromId, $fromId + self::ENROLLMENT_ID_RANGE - 1])
+                ->whereNotExists(fn ($recipients) => $recipients
+                    ->from('campaign_recipients')
+                    ->whereColumn('campaign_recipients.subscriber_id', 'subscribers.id')
+                    ->where('campaign_recipients.campaign_id', $this->id))
+                ->pluck('subscribers.id')
+                ->all();
+
+            foreach (array_chunk($subscriberIds, self::ENROLLMENT_INSERT_SIZE) as $chunk) {
+                $enrolledCount += CampaignRecipient::query()->insertOrIgnore(array_map(fn (int $subscriberId): array => [
                     'campaign_id' => $this->id,
-                    'subscriber_id' => $subscriber->id,
+                    'subscriber_id' => $subscriberId,
                     'status' => CampaignRecipientStatus::Active->value,
                     'next_campaign_email_id' => $firstEmail->id,
-                    'next_send_at' => $isBroadcast ? null : $now->copy()->addMinutes($firstEmail->delayInMinutes()),
+                    'next_send_at' => $nextSendAt,
                     'waiting_since' => $now,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ])->all());
-            });
+                ], $chunk));
+            }
+        }
 
         return $enrolledCount;
     }

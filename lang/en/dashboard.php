@@ -43,4 +43,10 @@ return [
             'started_at' => 'Started',
         ],
     ],
+    'deliverability' => [
+        'heading' => 'Complaints and bounces',
+        'description' => 'The spam complaints and bounces of the last :days days against all the emails sent in them. Gmail and Yahoo expect the complaints to stay under :limit.',
+        'campaign_warning' => 'The campaign ":campaign" is over the limit: :complaint_rate spam complaints, :bounce_rate hard bounces.',
+        'view' => 'View statistics',
+    ],
 ];

@@ -74,6 +74,17 @@ new class extends Component
             ['method' => 'PUT', 'path' => '/subscribers/{id}/lists/{list}', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_lists_add'],
             ['method' => 'DELETE', 'path' => '/subscribers/{id}/lists/{list}', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_lists_remove'],
             ['method' => 'DELETE', 'path' => '/subscribers/{id}', 'ability' => ApiAbility::SubscribersDelete, 'key' => 'subscribers_destroy'],
+            ['method' => 'GET', 'path' => '/campaigns', 'ability' => ApiAbility::CampaignsRead, 'key' => 'campaigns_index'],
+            ['method' => 'GET', 'path' => '/campaigns/{id}', 'ability' => ApiAbility::CampaignsRead, 'key' => 'campaigns_show'],
+            ['method' => 'POST', 'path' => '/campaigns', 'ability' => ApiAbility::CampaignsWrite, 'key' => 'campaigns_store'],
+            ['method' => 'POST', 'path' => '/campaigns/{id}/start', 'ability' => ApiAbility::CampaignsSend, 'key' => 'campaigns_start'],
+            ['method' => 'POST', 'path' => '/campaigns/{id}/pause', 'ability' => ApiAbility::CampaignsSend, 'key' => 'campaigns_pause'],
+            ['method' => 'POST', 'path' => '/campaigns/{id}/resume', 'ability' => ApiAbility::CampaignsSend, 'key' => 'campaigns_resume'],
+            ['method' => 'POST', 'path' => '/campaigns/{id}/stop', 'ability' => ApiAbility::CampaignsSend, 'key' => 'campaigns_stop'],
+            ['method' => 'GET', 'path' => '/campaigns/{id}/stats', 'ability' => ApiAbility::StatsRead, 'key' => 'campaigns_stats'],
+            ['method' => 'GET', 'path' => '/segments', 'ability' => ApiAbility::CampaignsRead, 'key' => 'segments_index'],
+            ['method' => 'POST', 'path' => '/tx', 'ability' => ApiAbility::TransactionalSend, 'key' => 'tx_store'],
+            ['method' => 'GET', 'path' => '/tx/{id}', 'ability' => ApiAbility::TransactionalSend, 'key' => 'tx_show'],
         ];
     }
 
@@ -230,6 +241,14 @@ new class extends Component
 
     <x-card :heading="__('api_tokens.reference.heading')" :description="__('api_tokens.reference.description', ['url' => url('/api/v1')])" data-test="api-reference">
         <div class="flex flex-col gap-6">
+            <p class="flex items-start gap-2 text-sm text-neutral-600 dark:text-neutral-300" data-test="openapi-link">
+                <x-icon.code-bracket class="mt-0.5 size-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
+                <span>
+                    {{ __('api_tokens.reference.openapi') }}
+                    <a href="{{ route('api.v1.openapi') }}" target="_blank" rel="noopener" class="font-mono text-xs text-accent-content underline">{{ route('api.v1.openapi') }}</a>
+                </span>
+            </p>
+
             <x-table>
                 <x-table.columns>
                     <x-table.column>{{ __('api_tokens.reference.method') }}</x-table.column>

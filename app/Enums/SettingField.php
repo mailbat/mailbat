@@ -30,17 +30,40 @@ enum SettingField: string
     case SendingPerHour = 'sending.per_hour';
 
     case TrackingOpens = 'tracking.opens';
+    case TrackingMachineFilter = 'tracking.machine_filter';
 
     case BouncesMailgunSigningKey = 'bounces.mailgun_signing_key';
     case BouncesSendgridVerificationKey = 'bounces.sendgrid_verification_key';
+    case BouncesReturnPath = 'bounces.return_path';
+    case BouncesMailboxProtocol = 'bounces.mailbox_protocol';
+    case BouncesMailboxHost = 'bounces.mailbox_host';
+    case BouncesMailboxPort = 'bounces.mailbox_port';
+    case BouncesMailboxEncryption = 'bounces.mailbox_encryption';
+    case BouncesMailboxUsername = 'bounces.mailbox_username';
+    case BouncesMailboxPassword = 'bounces.mailbox_password';
 
     case RetentionWebhookDeliveries = 'retention.webhook_deliveries';
     case RetentionBounceEvents = 'retention.bounce_events';
     case RetentionSubscriberImports = 'retention.subscriber_imports';
     case RetentionFailedJobs = 'retention.failed_jobs';
+    case RetentionTransactionalMessages = 'retention.transactional_messages';
 
     case BackupsDaily = 'backups.daily';
     case BackupsKeep = 'backups.keep';
+    case BackupsOffsite = 'backups.offsite';
+    case BackupsOffsiteKeep = 'backups.offsite_keep';
+
+    case StorageS3Endpoint = 'storage.s3_endpoint';
+    case StorageS3Region = 'storage.s3_region';
+    case StorageS3Bucket = 'storage.s3_bucket';
+    case StorageS3Prefix = 'storage.s3_prefix';
+    case StorageS3AccessKey = 'storage.s3_access_key';
+    case StorageS3SecretKey = 'storage.s3_secret_key';
+    case StorageS3PathStyle = 'storage.s3_path_style';
+
+    case MediaStorage = 'media.storage';
+    case MediaS3Bucket = 'media.s3_bucket';
+    case MediaPublicUrl = 'media.public_url';
 
     /**
      * The group the setting belongs to, e.g. "site".
@@ -81,12 +104,14 @@ enum SettingField: string
     public function inputType(): string
     {
         return match ($this) {
-            self::SiteContactEmail, self::MailFromAddress => 'email',
-            self::SiteUrl, self::SitePrivacyPolicyUrl => 'url',
+            self::SiteContactEmail, self::MailFromAddress, self::BouncesReturnPath => 'email',
+            self::SiteUrl, self::SitePrivacyPolicyUrl, self::StorageS3Endpoint, self::MediaPublicUrl => 'url',
             self::MailPort, self::SendingPerMinute, self::SendingPerHour, self::RetentionWebhookDeliveries,
-            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::BackupsKeep => 'number',
-            self::MailPassword => 'password',
-            self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::BackupsDaily => 'select',
+            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::RetentionTransactionalMessages,
+            self::BackupsKeep, self::BackupsOffsiteKeep, self::BouncesMailboxPort => 'number',
+            self::MailPassword, self::BouncesMailboxPassword, self::StorageS3SecretKey => 'password',
+            self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
+            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage => 'select',
             self::FooterAddress, self::FooterDetails => 'textarea',
             default => 'text',
         };
@@ -97,7 +122,7 @@ enum SettingField: string
      */
     public function isEncrypted(): bool
     {
-        return in_array($this, [self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey], true);
+        return in_array($this, [self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey, self::BouncesMailboxPassword, self::StorageS3SecretKey], true);
     }
 
     /**
@@ -108,12 +133,21 @@ enum SettingField: string
     public function options(): array
     {
         return match ($this) {
-            self::MailEncryption => [
+            self::MailEncryption, self::BouncesMailboxEncryption => [
                 'tls' => 'TLS',
                 'ssl' => 'SSL',
                 'none' => __('system_settings.options.none'),
             ],
-            self::TrackingOpens, self::BackupsDaily => [
+            self::MediaStorage => [
+                'local' => __('system_settings.options.media_local'),
+                's3' => __('system_settings.options.media_s3'),
+            ],
+            self::BouncesMailboxProtocol => [
+                'disabled' => __('system_settings.options.disabled'),
+                'imap' => 'IMAP',
+                'pop3' => 'POP3',
+            ],
+            self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BackupsOffsite, self::StorageS3PathStyle => [
                 'enabled' => __('system_settings.options.enabled'),
                 'disabled' => __('system_settings.options.disabled'),
             ],
@@ -131,11 +165,17 @@ enum SettingField: string
             self::SiteName => config('app.name'),
             self::SiteUrl => config('app.url'),
             self::SiteTimezone => 'Europe/Budapest',
-            self::TrackingOpens, self::BackupsDaily => 'enabled',
+            self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily => 'enabled',
             self::BackupsKeep => 7,
+            self::BackupsOffsite, self::StorageS3PathStyle => 'disabled',
+            self::BackupsOffsiteKeep => 30,
+            self::MediaStorage => 'local',
+            self::StorageS3Region => 'us-east-1',
             self::MailPort => 587,
             self::MailEncryption => 'tls',
-            self::RetentionWebhookDeliveries, self::RetentionFailedJobs => 30,
+            self::BouncesMailboxProtocol => 'disabled',
+            self::BouncesMailboxEncryption => 'ssl',
+            self::RetentionWebhookDeliveries, self::RetentionFailedJobs, self::RetentionTransactionalMessages => 30,
             self::RetentionSubscriberImports => 90,
             self::RetentionBounceEvents => 365,
             default => null,
@@ -150,15 +190,23 @@ enum SettingField: string
         return match ($this) {
             self::SiteName => ['required', 'string', 'max:255'],
             self::SiteUrl, self::SitePrivacyPolicyUrl => ['nullable', 'url', 'max:255'],
-            self::SiteContactEmail, self::MailFromAddress => ['nullable', 'email', 'max:255'],
-            self::MailPort => ['nullable', 'integer', 'between:1,65535'],
+            self::SiteContactEmail, self::MailFromAddress, self::BouncesReturnPath => ['nullable', 'email', 'max:255'],
+            self::MailPort, self::BouncesMailboxPort => ['nullable', 'integer', 'between:1,65535'],
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
-            self::RetentionFailedJobs => ['nullable', 'integer', 'between:1,36500'],
-            self::MailEncryption, self::TrackingOpens, self::BackupsDaily => ['required', 'in:'.implode(',', array_keys($this->options()))],
-            self::BackupsKeep => ['required', 'integer', 'between:1,365'],
+            self::RetentionFailedJobs, self::RetentionTransactionalMessages => ['nullable', 'integer', 'between:1,36500'],
+            self::MailEncryption, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
+            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::BackupsKeep, self::BackupsOffsiteKeep => ['required', 'integer', 'between:1,365'],
+            self::StorageS3Endpoint => ['nullable', 'url:https,http', 'max:255'],
+            self::StorageS3Region => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9-]+$/'],
+            self::StorageS3Bucket, self::MediaS3Bucket => ['nullable', 'string', 'max:63', 'regex:/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/'],
+            self::MediaPublicUrl => ['nullable', 'url:https,http', 'max:255'],
+            self::StorageS3Prefix => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9._\/-]*$/', 'not_regex:/(^|\/)\.\.(\/|$)/'],
+            self::StorageS3SecretKey => ['nullable', 'string', 'max:1000'],
             self::SiteTimezone => ['required', 'timezone:all'],
-            self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],
+            self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey,
+            self::BouncesMailboxPassword => ['nullable', 'string', 'max:1000'],
             self::FooterAddress, self::FooterDetails => ['nullable', 'string', 'max:500'],
             default => ['nullable', 'string', 'max:255'],
         };

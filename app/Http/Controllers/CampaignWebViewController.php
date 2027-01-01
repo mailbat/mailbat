@@ -12,6 +12,9 @@ use Illuminate\Http\Response;
  * The link at the top of the campaign emails leads here: the email of the recipient, as it is now, shown in the browser.
  * It is tracked like the sent one (see CampaignMail::inBrowser()). The link is signed, as the page shows the
  * recipient's personal data; it is not indexed, and the browser sends it on to no other site.
+ *
+ * The page is the email itself, so it gets the Content Security Policy of a mail client (see
+ * CampaignMail::BROWSER_CONTENT_SECURITY_POLICY).
  */
 class CampaignWebViewController extends Controller
 {
@@ -29,6 +32,9 @@ class CampaignWebViewController extends Controller
             'Content-Type' => 'text/html; charset=UTF-8',
             'X-Robots-Tag' => 'noindex, nofollow',
             'Referrer-Policy' => 'no-referrer',
+            'Content-Security-Policy' => CampaignMail::BROWSER_CONTENT_SECURITY_POLICY,
+            'X-Frame-Options' => 'DENY',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 }

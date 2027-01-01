@@ -1,11 +1,14 @@
 <?php
 
+use App\Enums\CampaignType;
 use App\Enums\Permission;
 use App\Mail\CampaignMail;
+use App\Mail\EmailContent;
 use App\Mail\MergeTags;
 use App\Models\Campaign;
 use App\Models\CampaignEmail;
 use App\Models\CampaignRecipient;
+use App\Models\EmailLayout;
 use App\Models\MailingList;
 use App\Models\Subscriber;
 use Illuminate\Support\Facades\Mail;
@@ -147,4 +150,73 @@ describe('the editor', function () {
         Mail::assertSent(CampaignMail::class, fn (CampaignMail $mail): bool => $mail->envelope()->subject === __('campaigns.test_mail.subject_prefix').' Szia Anna!'
             && str_contains($mail->render(), 'Üdv Szeged-ből'));
     });
+});
+
+test('the link tags give the links of the recipient, and the automatic links are left out', function () {
+    $recipient = CampaignRecipient::factory()->create();
+    $email = CampaignEmail::factory()->for($recipient->campaign)->create([
+        'format' => 'markdown',
+        'body' => '[Leave]({{ unsubscribe_url }}) · [Settings]({{ preferences_url }}) · [Browser]({{ webversion_url }})',
+    ]);
+    $subscriber = $recipient->subscriber;
+    $webViewUrl = URL::signedRoute('campaigns.web-view', ['recipient' => $recipient->id, 'email' => $email->id]);
+    $mail = new CampaignMail($email, $recipient);
+
+    $html = $mail->render();
+
+    expect($html)
+        ->toContain('href="'.e($subscriber->unsubscribeUrl($email)).'"')
+        ->toContain('href="'.e($subscriber->preferencesUrl()).'"')
+        ->toContain('href="'.e($webViewUrl).'"')
+        ->not->toContain(__('subscriptions.unsubscribe.mail.link'))
+        ->not->toContain(__('subscriptions.preferences.mail.link'))
+        ->not->toContain(__('campaigns.web_view.link'));
+    $mail->assertDontSeeInText(__('subscriptions.unsubscribe.mail.link'))
+        ->assertSeeInText($subscriber->unsubscribeUrl($email));
+    expect($mail->headers()->text['List-Unsubscribe'])->toBe('<'.$subscriber->unsubscribeUrl($email).'>');
+});
+
+test('only the automatic link of the tag used is left out', function () {
+    $recipient = CampaignRecipient::factory()->create();
+    $email = CampaignEmail::factory()->for($recipient->campaign)->create(['format' => 'html', 'body' => '<p><a href="{{ preferences_url }}">Settings</a></p>']);
+
+    $html = (new CampaignMail($email, $recipient))->render();
+
+    expect($html)
+        ->toContain(__('subscriptions.unsubscribe.mail.link'))
+        ->toContain(__('campaigns.web_view.link'))
+        ->not->toContain(__('subscriptions.preferences.mail.link'));
+});
+
+test('a link tag in the layout counts too', function () {
+    $recipient = CampaignRecipient::factory()->create();
+    $layout = EmailLayout::factory()->create(['html' => '<html><body>{{ content }}<a href="{{ unsubscribe_url }}">Leave</a></body></html>']);
+    $email = CampaignEmail::factory()->for($recipient->campaign)->create(['format' => 'markdown', 'body' => 'Hello', 'email_layout_id' => $layout->id]);
+
+    $html = (new CampaignMail($email, $recipient))->render();
+
+    expect($html)
+        ->toContain('href="'.e($recipient->subscriber->unsubscribeUrl($email)).'"')
+        ->not->toContain(__('subscriptions.unsubscribe.mail.link'));
+});
+
+test('the link tags lead nowhere in a preview and show their fallback in the archive', function () {
+    $campaign = Campaign::factory()->create(['type' => CampaignType::Broadcast, 'in_public_archive' => true]);
+    $email = CampaignEmail::factory()->for($campaign)->create([
+        'format' => 'html',
+        'body' => '<p><a href="{{ unsubscribe_url }}">Leave</a> {{ webversion_url|no link here }}</p>',
+        'dispatched_at' => now(),
+    ]);
+
+    expect(CampaignMail::preview($email)->render())->toMatch('~<a href="#"[^>]*>Leave</a> #~')
+        ->and(CampaignMail::forArchive($email)->render())->toMatch('~<a href=""[^>]*>Leave</a> no link here~');
+});
+
+test('a Markdown link whose address has a tag with spaces is still a link', function () {
+    $html = (new EmailContent(
+        CampaignEmail::factory()->make(['format' => 'markdown', 'body' => '[Shop](https://example.com/?e={{ email }}&n={{ first_name | dear reader }})']),
+        mergeTagsOf(['first_name' => null]),
+    ))->html();
+
+    expect($html)->toContain('<a href="https://example.com/?e=anna%2Bnews%40example.com&amp;n=dear%20reader">Shop</a>');
 });

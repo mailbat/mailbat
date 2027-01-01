@@ -131,6 +131,23 @@ test('subscribers can be told apart by what they did with a campaign', function 
         ->and(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::NotClicked, $campaign->uuid)]))->toBe(['ignorer@example.com', 'opener@example.com']);
 });
 
+test('a condition on a deleted campaign matches nobody, not even with "not"', function () {
+    $campaign = Campaign::factory()->create();
+    $ignorer = Subscriber::factory()->create(['email' => 'ignorer@example.com', 'first_name' => 'Anna']);
+    deliverTo($campaign, $ignorer);
+    $uuid = $campaign->uuid;
+    $campaign->delete();
+
+    expect(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::Opened, $uuid)]))->toBe([])
+        ->and(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::NotOpened, $uuid)]))->toBe([])
+        ->and(segmentEmails([condition(SegmentField::Campaign, SegmentOperator::NotClicked, $uuid)]))->toBe([])
+        // In "any" mode the other conditions still count.
+        ->and(segmentEmails([
+            condition(SegmentField::Campaign, SegmentOperator::NotOpened, $uuid),
+            condition(SegmentField::FirstName, SegmentOperator::Equals, 'Anna'),
+        ], matchAny: true))->toBe(['ignorer@example.com']);
+});
+
 test('the conditions combine with all or any', function () {
     Subscriber::factory()->create(['email' => 'anna@example.com', 'first_name' => 'Anna']);
     Subscriber::factory()->create(['email' => 'anna@test.hu', 'first_name' => 'Anna']);
@@ -167,3 +184,87 @@ test('a segment without conditions or with a condition that makes no sense never
         // In "any" mode a broken condition adds nobody, while the sound ones still count.
         ->and(segmentEmails([...$broken, condition(SegmentField::FirstName, SegmentOperator::Equals, 'Anna')], matchAny: true))->toBe(['anna@example.com']);
 });
+
+test('a number attribute is compared as a number, and a value that is no number matches neither way', function () {
+    Subscriber::factory()->create(['email' => 'nine@example.com', 'attributes' => ['orders' => 9]]);
+    Subscriber::factory()->create(['email' => 'ten@example.com', 'attributes' => ['orders' => '10']]);
+    Subscriber::factory()->create(['email' => 'half@example.com', 'attributes' => ['orders' => 2.5]]);
+    Subscriber::factory()->create(['email' => 'text@example.com', 'attributes' => ['orders' => 'many']]);
+    Subscriber::factory()->create(['email' => 'none@example.com']);
+
+    expect(segmentEmails([condition(SegmentField::Attribute, SegmentOperator::GreaterThan, '9', 'orders')]))->toBe(['ten@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Attribute, SegmentOperator::LessThan, '9.5', 'orders')]))->toBe(['half@example.com', 'nine@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Attribute, SegmentOperator::GreaterThan, '-1', 'orders')]))->toBe(['half@example.com', 'nine@example.com', 'ten@example.com']);
+});
+
+test('a date attribute is compared as a date, absolutely and relatively', function () {
+    $this->travelTo('2027-06-15 12:00:00');
+    Subscriber::factory()->create(['email' => 'recent@example.com', 'attributes' => ['last_order' => '2027-06-10']]);
+    Subscriber::factory()->create(['email' => 'old@example.com', 'attributes' => ['last_order' => '2026-01-01']]);
+    Subscriber::factory()->create(['email' => 'future@example.com', 'attributes' => ['last_order' => '2027-12-24']]);
+    Subscriber::factory()->create(['email' => 'text@example.com', 'attributes' => ['last_order' => 'last week']]);
+
+    expect(segmentEmails([condition(SegmentField::Attribute, SegmentOperator::Before, '2027-06-10', 'last_order')]))->toBe(['old@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Attribute, SegmentOperator::After, '2027-06-10', 'last_order')]))->toBe(['future@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Attribute, SegmentOperator::WithinLastDays, '30', 'last_order')]))->toBe(['recent@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Attribute, SegmentOperator::MoreThanDaysAgo, '90', 'last_order')]))->toBe(['old@example.com']);
+});
+
+test('subscribers can be told apart by how long ago they were added', function () {
+    Subscriber::factory()->create(['email' => 'new@example.com', 'created_at' => now()->subDays(3)]);
+    Subscriber::factory()->create(['email' => 'old@example.com', 'created_at' => now()->subDays(100)]);
+
+    expect(segmentEmails([condition(SegmentField::CreatedAt, SegmentOperator::WithinLastDays, '30')]))->toBe(['new@example.com'])
+        ->and(segmentEmails([condition(SegmentField::CreatedAt, SegmentOperator::MoreThanDaysAgo, '90')]))->toBe(['old@example.com']);
+});
+
+test('subscribers can be told apart by their status', function () {
+    Subscriber::factory()->create(['email' => 'anna@example.com']);
+    Subscriber::factory()->unsubscribed()->create(['email' => 'bela@example.com']);
+    Subscriber::factory()->bounced()->create(['email' => 'cili@example.com']);
+
+    $emailsOf = fn (SegmentOperator $operator, string $status): array => Segment::factory()
+        ->withConditions([condition(SegmentField::Status, $operator, $status)])
+        ->create()
+        ->constrain(Subscriber::query())
+        ->orderBy('email')
+        ->pluck('email')
+        ->all();
+
+    expect($emailsOf(SegmentOperator::Equals, 'unsubscribed'))->toBe(['bela@example.com'])
+        ->and($emailsOf(SegmentOperator::NotEquals, 'unsubscribed'))->toBe(['anna@example.com', 'cili@example.com'])
+        ->and($emailsOf(SegmentOperator::Equals, 'nonsense'))->toBe([]);
+});
+
+test('subscribers can be told apart by whether they opened or clicked lately', function () {
+    $campaign = Campaign::factory()->create();
+    $opener = Subscriber::factory()->create(['email' => 'opener@example.com']);
+    $clicker = Subscriber::factory()->create(['email' => 'clicker@example.com']);
+    $inactive = Subscriber::factory()->create(['email' => 'inactive@example.com']);
+    $newcomer = Subscriber::factory()->create(['email' => 'newcomer@example.com']);
+    Subscriber::factory()->create(['email' => 'never-mailed@example.com']);
+
+    deliverTo($campaign, $opener, ['sent_at' => now()->subDays(100), 'opened_at' => now()->subDays(5)]);
+    deliverTo($campaign, $clicker, ['sent_at' => now()->subDays(100), 'opened_at' => now()->subDays(10), 'clicked_at' => now()->subDays(10)]);
+    deliverTo($campaign, $inactive, ['sent_at' => now()->subDays(100), 'opened_at' => now()->subDays(95)]);
+    deliverTo(Campaign::factory()->create(), $inactive, ['sent_at' => now()->subDays(20)]);
+    // Got their first email a week ago: too early to call them inactive.
+    deliverTo($campaign, $newcomer, ['sent_at' => now()->subDays(7)]);
+
+    expect(segmentEmails([condition(SegmentField::Activity, SegmentOperator::OpenedWithinDays, '30')]))->toBe(['clicker@example.com', 'opener@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Activity, SegmentOperator::NotOpenedWithinDays, '30')]))->toBe(['inactive@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Activity, SegmentOperator::ClickedWithinDays, '30')]))->toBe(['clicker@example.com'])
+        ->and(segmentEmails([condition(SegmentField::Activity, SegmentOperator::NotClickedWithinDays, '30')]))->toBe(['inactive@example.com', 'opener@example.com']);
+});
+
+test('a value of the wrong kind matches nobody', function (array $condition) {
+    Subscriber::factory()->create(['attributes' => ['orders' => 3]]);
+
+    expect(segmentEmails([$condition]))->toBe([]);
+})->with([
+    'a number of days that is no number' => [['field' => 'created_at', 'key' => null, 'operator' => 'within_last_days', 'value' => 'thirty']],
+    'no days at all' => [['field' => 'activity', 'key' => null, 'operator' => 'not_opened_within_days', 'value' => '0']],
+    'a number that is no number' => [['field' => 'attribute', 'key' => 'orders', 'operator' => 'greater_than', 'value' => 'many']],
+    'a date that is no date' => [['field' => 'attribute', 'key' => 'orders', 'operator' => 'before', 'value' => 'tomorrow']],
+    'an operator of another field' => [['field' => 'email', 'key' => null, 'operator' => 'greater_than', 'value' => '1']],
+]);

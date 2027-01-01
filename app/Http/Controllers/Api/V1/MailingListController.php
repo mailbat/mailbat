@@ -16,12 +16,16 @@ class MailingListController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        $filters = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+
         $lists = MailingList::query()
             ->withCount('subscribers')
             ->when(! $request->boolean('archived'), fn ($query) => $query->where('is_archived', false))
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate(min(max($request->integer('per_page', 50), 1), 100));
+            ->paginate($filters['per_page'] ?? 50);
 
         return MailingListResource::collection($lists);
     }

@@ -148,6 +148,7 @@ new class extends Component
                 :reusable-blocks="$this->reusableBlocks->reject(fn ($other) => $other->is($reusableBlock))"
                 :new-block-prefix="$this::NEW_BLOCK_PREFIX"
                 :reusable-block-prefix="$this::REUSABLE_BLOCK_PREFIX"
+                :block-segments="$blocks === [] ? collect() : $this->blockSegments"
                 :can-save-reusable-blocks="false"
             />
         </div>

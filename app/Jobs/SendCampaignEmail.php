@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
+use App\Enums\WebhookEvent;
 use App\Mail\CampaignMail;
 use App\Models\CampaignDelivery;
 use App\Models\CampaignEmail;
@@ -85,7 +86,9 @@ class SendCampaignEmail implements ShouldQueue
         }
 
         try {
-            Mail::to($recipient->subscriber->email)->send(new CampaignMail($email, $recipient));
+            // Through the sender it was queued for (see campaigns:send-due), or the default one.
+            $pendingMail = is_null($recipient->sender) ? Mail::to($recipient->subscriber->email) : $recipient->sender->mailer()->to($recipient->subscriber->email);
+            $pendingMail->send(new CampaignMail($email, $recipient));
         } catch (Throwable $exception) {
             // The mail server did not take it: the next attempt may send it again.
             $delivery->delete();
@@ -132,6 +135,7 @@ class SendCampaignEmail implements ShouldQueue
 
         return $recipient->deliveries()->createOrFirst(['campaign_email_id' => $email->id], [
             'campaign_id' => $recipient->campaign_id,
+            'sender_id' => $recipient->sender_id,
             'subject' => $email->subjectFor($recipient),
             'subject_variant' => $email->testedSubjectVariantFor($recipient),
             'status' => $status,
@@ -174,6 +178,11 @@ class SendCampaignEmail implements ShouldQueue
             $recipient->update(['waiting_since' => $delivery->sent_at, 'last_sent_at' => $delivery->sent_at]);
             $recipient->scheduleNextEmail();
         });
+
+        $delivery->announce(
+            $status === CampaignDeliveryStatus::Sent ? WebhookEvent::EmailSent : WebhookEvent::EmailFailed,
+            $status === CampaignDeliveryStatus::Failed ? ['error' => $delivery->error] : [],
+        );
 
         // The last email of the last recipient completes the campaign.
         $recipient->campaign->completeIfFinished();

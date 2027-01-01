@@ -26,7 +26,7 @@ test('the web links of the email lead through the click tracking, the others and
     $mail->assertSeeInHtml('href="'.$tracked('https://example.com/shop?a=1&b=2').'"', false)
         ->assertSeeInHtml('href="'.$tracked('https://example.com/blog').'"', false)
         ->assertSeeInHtml('href="mailto:info@example.com"', false)
-        ->assertSeeInHtml('href="'.e($recipient->subscriber->unsubscribeUrl()).'"', false)
+        ->assertSeeInHtml('href="'.e($recipient->subscriber->unsubscribeUrl($email)).'"', false)
         ->assertDontSeeInHtml('href="https://example.com/blog"', false);
 });
 

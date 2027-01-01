@@ -15,6 +15,9 @@ use Throwable;
  *
  * Every address carries the same secret token, so only the providers it was given to can report.
  *
+ * Mailbox is no provider of its own: the bounce messages mail servers send back to the Return-Path address, read from
+ * a POP3 or IMAP mailbox (see CheckBounceMailbox). It has no webhook address.
+ *
  * @phpstan-type BounceNotification array{email: string, type: BounceType, reason: string|null, event_id: string|null, occurred_at: CarbonInterface}
  */
 enum BounceProvider: string
@@ -23,6 +26,7 @@ enum BounceProvider: string
     case Postmark = 'postmark';
     case Mailgun = 'mailgun';
     case Sendgrid = 'sendgrid';
+    case Mailbox = 'mailbox';
 
     /**
      * The setting the secret token of the webhook addresses is stored under.
@@ -36,7 +40,18 @@ enum BounceProvider: string
             self::Postmark => 'Postmark',
             self::Mailgun => 'Mailgun',
             self::Sendgrid => 'SendGrid',
+            self::Mailbox => __('bounces.mailbox.provider'),
         };
+    }
+
+    /**
+     * The providers that report to a webhook address.
+     *
+     * @return list<self>
+     */
+    public static function webhookProviders(): array
+    {
+        return array_filter(self::cases(), fn (self $provider): bool => $provider !== self::Mailbox);
     }
 
     /**
@@ -93,6 +108,7 @@ enum BounceProvider: string
             self::Postmark => self::postmarkNotifications($payload),
             self::Mailgun => self::mailgunNotifications($payload),
             self::Sendgrid => self::sendgridNotifications($payload),
+            self::Mailbox => [],
         };
 
         return array_values(array_filter(
@@ -251,7 +267,7 @@ enum BounceProvider: string
     /**
      * @return BounceNotification
      */
-    private static function notification(string $email, BounceType $type, mixed $reason, ?string $eventId, CarbonInterface $occurredAt): array
+    public static function notification(string $email, BounceType $type, mixed $reason, ?string $eventId, CarbonInterface $occurredAt): array
     {
         $reason = is_scalar($reason) ? trim((string) $reason) : '';
 
@@ -268,7 +284,7 @@ enum BounceProvider: string
     /**
      * A time given as a date string or a Unix timestamp; now when it is missing or cannot be read.
      */
-    private static function dateOf(mixed $value): CarbonInterface
+    public static function dateOf(mixed $value): CarbonInterface
     {
         try {
             return match (true) {

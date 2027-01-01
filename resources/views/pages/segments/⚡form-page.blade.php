@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\SegmentField;
 use App\Enums\SegmentMatch;
 use App\Enums\SegmentOperator;
+use App\Enums\SubscriberStatus;
 use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\MailingList;
@@ -78,11 +79,25 @@ new class extends Component
     {
         [$index, $property] = array_pad(explode('.', $name, 2), 2, null);
 
-        if ($property !== 'field' || ! isset($this->conditions[$index])) {
+        if (! isset($this->conditions[$index])) {
             return;
         }
 
-        $this->conditions[$index] = $this->blankCondition(SegmentField::tryFrom((string) $value) ?? SegmentField::Email);
+        if ($property === 'field') {
+            $this->conditions[$index] = $this->blankCondition(SegmentField::tryFrom((string) $value) ?? SegmentField::Email);
+
+            return;
+        }
+
+        // A value of another kind (a date for a number of days, say) would only be an error.
+        if ($property === 'operator') {
+            $field = SegmentField::tryFrom((string) $this->conditions[$index]['field']);
+            $operator = SegmentOperator::tryFrom((string) $value);
+
+            if ($field && $operator && ! ApplySegment::valueFits($field, $operator, trim((string) ($this->conditions[$index]['value'] ?? '')))) {
+                $this->conditions[$index]['value'] = '';
+            }
+        }
     }
 
     /**
@@ -109,6 +124,16 @@ new class extends Component
             ->orderBy('name')
             ->pluck('name', 'uuid')
             ->all();
+    }
+
+    /**
+     * The statuses a condition can name, keyed by value.
+     *
+     * @return array<string, string>
+     */
+    public function statuses(): array
+    {
+        return collect(SubscriberStatus::cases())->mapWithKeys(fn (SubscriberStatus $status): array => [$status->value => $status->label()])->all();
     }
 
     /**
@@ -237,7 +262,10 @@ new class extends Component
             $rules["conditions.{$index}.value"] = match (true) {
                 $field === SegmentField::List => ['required', 'string', Rule::exists('mailing_lists', 'uuid')],
                 $field === SegmentField::Campaign => ['required', 'string', Rule::exists('campaigns', 'uuid')],
-                $field === SegmentField::CreatedAt => ['required', 'date_format:Y-m-d'],
+                $field === SegmentField::Status => ['required', Rule::enum(SubscriberStatus::class)],
+                (bool) $operator?->takesDays() => ['required', 'integer', 'min:1', 'max:'.ApplySegment::MAX_DAYS],
+                (bool) $operator?->takesNumber() => ['required', 'numeric'],
+                (bool) $operator?->takesDate() => ['required', 'date_format:Y-m-d'],
                 default => ['required', 'string', 'max:255'],
             };
         }
@@ -374,11 +402,40 @@ new class extends Component
                                                 :placeholder="__('segments.form.choose_campaign')"
                                                 :options="$this->campaigns"
                                             />
-                                        @elseif ($field === \App\Enums\SegmentField::CreatedAt)
+                                        @elseif ($field === \App\Enums\SegmentField::Status)
+                                            <x-select
+                                                name="conditions.{{ $index }}.value"
+                                                wire:model.live="conditions.{{ $index }}.value"
+                                                :aria-label="__('segments.form.value')"
+                                                :placeholder="__('segments.form.choose_status')"
+                                                :options="$this->statuses()"
+                                            />
+                                        @elseif ($operator->takesDate())
                                             <x-input
                                                 type="date"
                                                 name="conditions.{{ $index }}.value"
                                                 wire:model.live="conditions.{{ $index }}.value"
+                                                :aria-label="__('segments.form.value')"
+                                            />
+                                        @elseif ($operator->takesDays())
+                                            <div class="flex items-center gap-2">
+                                                <x-input
+                                                    type="number"
+                                                    min="1"
+                                                    max="{{ \App\Actions\ApplySegment::MAX_DAYS }}"
+                                                    name="conditions.{{ $index }}.value"
+                                                    wire:model.blur="conditions.{{ $index }}.value"
+                                                    :aria-label="__('segments.form.value')"
+                                                    placeholder="30"
+                                                />
+                                                <span class="shrink-0 text-sm text-neutral-500 dark:text-neutral-400">{{ __('segments.form.days') }}</span>
+                                            </div>
+                                        @elseif ($operator->takesNumber())
+                                            <x-input
+                                                type="number"
+                                                step="any"
+                                                name="conditions.{{ $index }}.value"
+                                                wire:model.blur="conditions.{{ $index }}.value"
                                                 :aria-label="__('segments.form.value')"
                                             />
                                         @else
@@ -410,6 +467,12 @@ new class extends Component
 
                             @if ($field === \App\Enums\SegmentField::Campaign)
                                 <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">{{ __('segments.form.behaviour_help') }}</p>
+                            @elseif ($field === \App\Enums\SegmentField::Activity)
+                                <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">{{ __('segments.form.activity_help') }}</p>
+                            @elseif ($field === \App\Enums\SegmentField::Status)
+                                <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">{{ __('segments.form.status_help') }}</p>
+                            @elseif ($field === \App\Enums\SegmentField::Attribute && $operator && ($operator->takesNumber() || $operator->takesDate() || $operator->takesDays()))
+                                <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">{{ __('segments.form.attribute_comparison_help') }}</p>
                             @endif
                         </div>
                     @endforeach

@@ -75,7 +75,7 @@ If no admin was created, open the setup address the installer prints at the end 
 
 Every night at 02:30 UTC, and before every update, Mailbat saves the database, the uploaded images and the `APP_KEY` into one file: `/opt/mailbat/backups` with Docker, `/var/www/mailbat/storage/backups` without it. The last 7 are kept; both can be changed under **System settings → Backups**. Make one by hand with `php artisan mailbat:backup` (with Docker: `cd /opt/mailbat && docker compose exec app php artisan mailbat:backup`).
 
-The backups stay on the server, so copy them somewhere else regularly (e.g. with `rsync` or the snapshots of your provider). They hold the `APP_KEY`, which decrypts the stored SMTP password: keep them as safe as the server.
+The backups stay on the server unless you switch on the **offsite copy**: fill in an S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO…) under **System settings → Storage**, and every backup is also copied to its bucket. Otherwise copy them somewhere else regularly (e.g. with `rsync` or the snapshots of your provider). They hold the `APP_KEY`, which decrypts the stored SMTP password: keep them as safe as the server.
 
 To restore one, also on a new server installed with the same domain:
 
@@ -85,6 +85,26 @@ sudo bash /var/www/mailbat/install-native.sh restore /root/mailbat-2026-12-28-02
 ```
 
 The data before the restore is backed up first, and the `APP_KEY` of the backup is put into the configuration. A backup made by a newer version of Mailbat is refused: update first. Set `MAILBAT_SKIP_BACKUP=1` to update without a backup.
+
+## Compatibility
+
+Mailbat follows [Semantic Versioning](https://semver.org). Within a major version (`1.x`), an update does not break what other systems and scripts rely on:
+
+- **The REST API** (`/api/v1`): its endpoints, parameters, abilities, status codes and the fields of its answers (see the [API documentation](docs/app/user-documentation.md#19-integrations-rest-api)).
+- **The webhooks:** the event names, the body of the call (`id`, `event`, `created_at`, `data`) with the `data` of each event, the headers and the signature (see the [webhook documentation](docs/app/user-documentation.md#20-integrations-outgoing-webhooks)).
+- **The merge tags** of the emails: the built-in tags, the fallback syntax (`{{ first_name|Dear reader }}`) and the tags of the custom fields.
+- **The commands:** `php artisan mailbat:backup`, `mailbat:restore`, `mailbat:create-admin`, `mailbat:setup-url`, `mailbat:prune` and `campaigns:send-due`, with their options, and the commands and options of `install.sh` and `install-native.sh`.
+
+What may still come in a minor version, so integrations should allow for it:
+
+- new endpoints, optional parameters, fields in the answers and in the webhook `data`, and new abilities,
+- new webhook events (a webhook receives only the events it subscribed to),
+- new built-in merge tags (their keys cannot be taken by custom fields, see the documentation),
+- new commands and options.
+
+The `message` of an error answer is text for people, in the language of the installation: rely on the status code and the keys of `errors` instead. The interface, the database and the PHP classes are not part of the promise; `mailbat:benchmark-seed` is a development tool.
+
+A change that breaks any of the above waits for the next major version (`2.0`), and the [changelog](CHANGELOG.md) lists it.
 
 ## License
 

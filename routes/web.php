@@ -2,17 +2,20 @@
 
 use App\Enums\Permission;
 use App\Http\Controllers\BounceWebhookController;
+use App\Http\Controllers\CampaignArchiveController;
 use App\Http\Controllers\CampaignClickTrackingController;
 use App\Http\Controllers\CampaignOpenTrackingController;
 use App\Http\Controllers\CampaignWebViewController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\SubscriberDataExportController;
 use App\Http\Controllers\SubscriberExportController;
+use App\Http\Controllers\SubscriberPreferencesController;
 use App\Http\Controllers\SubscriptionConfirmationController;
 use App\Http\Controllers\SubscriptionFormController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\BlockCompletedSetup;
 use App\Http\Middleware\RequireSetupToken;
+use App\Http\Middleware\SetPublicPageSecurityHeaders;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -25,7 +28,7 @@ Route::livewire('/setup', 'pages::setup.wizard-page')
 
 // Public: the double opt-in mail links here. The signature is checked in the controller to show a friendly page.
 // Bindings are not scoped, so a subscriber no longer on the list gets the "invalid link" page instead of a 404.
-Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
+Route::middleware(['throttle:20,1', SetPublicPageSecurityHeaders::class])->withoutScopedBindings()->group(function () {
     Route::get('/subscriptions/{subscriber:uuid}/{mailingList:uuid}/confirm', [SubscriptionConfirmationController::class, 'show'])
         ->name('subscriptions.confirm');
     Route::post('/subscriptions/{subscriber:uuid}/{mailingList:uuid}/confirm', [SubscriptionConfirmationController::class, 'store'])
@@ -35,11 +38,20 @@ Route::middleware('throttle:20,1')->withoutScopedBindings()->group(function () {
     // so it is excluded from CSRF protection in bootstrap/app.php.
     Route::get('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'show'])->name('subscriptions.unsubscribe');
     Route::post('/unsubscribe/{subscriber:uuid}', [UnsubscribeController::class, 'store'])->name('subscriptions.unsubscribe.store');
+    Route::post('/unsubscribe/{subscriber:uuid}/reason', [UnsubscribeController::class, 'reason'])->name('subscriptions.unsubscribe.reason');
+
+    // The subscriber's own preferences page, linked from the footer of the campaign emails. The download of their data
+    // is the export the users of the application get (signed link instead of a permission).
+    Route::get('/preferences/{subscriber:uuid}', [SubscriberPreferencesController::class, 'show'])->name('subscriptions.preferences');
+    Route::post('/preferences/{subscriber:uuid}', [SubscriberPreferencesController::class, 'update'])->name('subscriptions.preferences.update');
+    Route::get('/preferences/{subscriber:uuid}/data', SubscriberDataExportController::class)->middleware('signed')->name('subscriptions.preferences.export');
+    Route::get('/preferences/{subscriber:uuid}/delete', [SubscriberPreferencesController::class, 'confirmDeletion'])->name('subscriptions.preferences.delete');
+    Route::post('/preferences/{subscriber:uuid}/delete', [SubscriberPreferencesController::class, 'destroy'])->name('subscriptions.preferences.destroy');
 });
 
 // Public: the invitation mail links here. The signature is checked in the controller to show a friendly page, and the
 // form posts back to the same signed address.
-Route::middleware('throttle:20,1')->group(function () {
+Route::middleware(['throttle:20,1', SetPublicPageSecurityHeaders::class])->group(function () {
     Route::get('/invitations/{user}', [InvitationController::class, 'show'])->name('invitations.show');
     Route::post('/invitations/{user}', [InvitationController::class, 'store'])->name('invitations.store');
 });
@@ -48,10 +60,13 @@ Route::middleware('throttle:20,1')->group(function () {
 // are sent to correct their input. Both kinds of form post to the same address, which is excluded from CSRF protection
 // in bootstrap/app.php, as the embedded ones post from other websites.
 Route::get('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'show'])
-    ->middleware('throttle:60,1')
+    ->middleware(['throttle:60,1', SetPublicPageSecurityHeaders::class])
     ->name('subscription-forms.show');
+Route::get('/subscribe/{subscriptionForm:uuid}/challenge', [SubscriptionFormController::class, 'challenge'])
+    ->middleware('throttle:60,1')
+    ->name('subscription-forms.challenge');
 Route::post('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'store'])
-    ->middleware('throttle:subscription-forms')
+    ->middleware(['throttle:subscription-forms', SetPublicPageSecurityHeaders::class])
     ->name('subscription-forms.store');
 
 // Public: the bounce and spam complaint notifications of the mail providers. The secret token of the address (and the
@@ -74,6 +89,16 @@ Route::get('/v/{recipient}/{email}', CampaignWebViewController::class)
     ->whereNumber(['recipient', 'email'])
     ->name('campaigns.web-view');
 
+// Public: the archive of the sent broadcasts that were put in it, one page for each email.
+Route::middleware('throttle:60,1')->group(function () {
+    Route::get('/archive', [CampaignArchiveController::class, 'index'])
+        ->middleware(SetPublicPageSecurityHeaders::class)
+        ->name('archive.index');
+    Route::get('/archive/{campaign:uuid}/{email}', [CampaignArchiveController::class, 'show'])
+        ->whereNumber('email')
+        ->name('archive.show');
+});
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/dashboard', 'pages::dashboard-page')->name('dashboard');
 
@@ -92,6 +117,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::livewire('/fields', 'pages::custom-fields.index-page')->name('fields.index')
         ->can(Permission::FieldsView->value);
+    Route::livewire('/blocklist', 'pages::blocklist.index-page')->name('blocklist.index')
+        ->can(Permission::SubscribersView->value);
+
     Route::livewire('/fields/create', 'pages::custom-fields.form-page')->name('fields.create')
         ->can(Permission::FieldsCreate->value);
     Route::livewire('/fields/{customField:uuid}/edit', 'pages::custom-fields.form-page')->name('fields.edit')
@@ -182,6 +210,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::SettingsView->value);
 
     Route::livewire('/system-settings', 'pages::system-settings.index-page')->name('system-settings.edit')
+        ->can(Permission::SettingsView->value);
+
+    Route::livewire('/senders', 'pages::senders.index-page')->name('senders.index')
+        ->can(Permission::SettingsView->value);
+    Route::livewire('/senders/create', 'pages::senders.form-page')->name('senders.create')
+        ->can(Permission::SettingsUpdate->value);
+    Route::livewire('/senders/{sender:uuid}/edit', 'pages::senders.form-page')->name('senders.edit')
         ->can(Permission::SettingsView->value);
 });
 

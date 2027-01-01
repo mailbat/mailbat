@@ -79,6 +79,10 @@ class MailingListSubscription extends Pivot
      */
     public function sendConfirmationMail(): void
     {
+        if (BlockedAddress::isBlocked($this->subscriber->email)) {
+            return;
+        }
+
         RateLimiter::hit($this->confirmationMailRateLimitKey(), self::CONFIRMATION_MAIL_INTERVAL_MINUTES * 60);
 
         Mail::to($this->subscriber->email)->queue(new SubscriptionConfirmationMail($this->subscriber, $this->mailingList));

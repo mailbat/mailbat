@@ -1,0 +1,76 @@
+# Performance test environment: the production stack of docker-compose.yml on the hardware Mailbat is meant
+# for (1 CPU, 1 GB RAM), with the image built from the source and a Mailpit that catches every email.
+# Use it through docker/benchmark.sh, which also fills the database:
+#
+#   docker/benchmark.sh up        # build and start
+#   docker/benchmark.sh seed      # fill the database (see mailbat:benchmark-seed)
+#   docker/benchmark.sh down      # stop and delete its data
+#
+# The web, worker, scheduler and database containers share one CPU core (cpuset "0"), and their memory limits add up
+# to 960 MB, the part of a 1 GB server left by the system. Mailpit is not part of a real server, so it runs on
+# another core without a limit. Docker Desktop needs at least 2 CPUs and 2 GB of memory for this.
+
+x-benchmark: &benchmark
+    image: mailbat-benchmark
+    pull_policy: never
+    env_file: !override
+        - docker/benchmark.env
+    restart: "no"
+    cpuset: "0"
+
+services:
+    app:
+        <<: *benchmark
+        build: .
+        pull_policy: build
+        mem_limit: 256m
+        ports: !override
+            - "127.0.0.1:8000:80"
+        volumes: !override
+            - storage:/var/www/html/storage
+            - backups:/var/www/html/storage/backups
+            - caddy-data:/data/caddy
+            - caddy-config:/config/caddy
+
+    worker:
+        <<: *benchmark
+        mem_limit: 256m
+        # The health check of the image asks the web server, which only runs in the app container.
+        healthcheck:
+            disable: true
+        volumes: !override
+            - storage:/var/www/html/storage
+            - backups:/var/www/html/storage/backups
+
+    scheduler:
+        <<: *benchmark
+        mem_limit: 128m
+        # The health check of the image asks the web server, which only runs in the app container.
+        healthcheck:
+            disable: true
+        volumes: !override
+            - storage:/var/www/html/storage
+            - backups:/var/www/html/storage/backups
+
+    db:
+        env_file: !override
+            - docker/benchmark.env
+        restart: "no"
+        cpuset: "0"
+        mem_limit: 320m
+        # For docker/benchmark.sh seed, which runs mailbat:benchmark-seed from the host.
+        ports:
+            - "127.0.0.1:33306:3306"
+
+    mailpit:
+        image: axllent/mailpit:latest
+        cpuset: "1"
+        environment:
+            MP_MAX_MESSAGES: "0"
+            MP_SMTP_AUTH_ACCEPT_ANY: "1"
+            MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+        ports:
+            - "127.0.0.1:8025:8025"
+
+volumes:
+    backups:

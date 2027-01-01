@@ -14,6 +14,7 @@ return [
         'import' => 'Importálás',
         'admin' => 'Felhasználó vette fel',
         'api' => 'API (külső rendszer)',
+        'preferences' => 'Beállítóoldal',
     ],
     'unknown_source' => 'Ismeretlen',
     'not_confirmed' => 'Még nem erősítette meg',

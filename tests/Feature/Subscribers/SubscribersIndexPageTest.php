@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
+use App\Models\Segment;
 use App\Models\Subscriber;
 use Livewire\Livewire;
 
@@ -95,4 +96,33 @@ test('subscribers are paginated', function () {
         ->assertSee(__('Showing :first to :last of :total results', ['first' => 1, 'last' => 25, 'total' => 30]))
         ->call('nextPage')
         ->assertSee(__('Showing :first to :last of :total results', ['first' => 26, 'last' => 30, 'total' => 30]));
+});
+
+test('the list can be narrowed to a segment, with every status and the counts of the tabs', function () {
+    $this->actingAs(superAdmin());
+    Subscriber::factory()->create(['email' => 'anna@budapest.example', 'attributes' => ['city' => 'Budapest']]);
+    Subscriber::factory()->unsubscribed()->create(['email' => 'bela@budapest.example', 'attributes' => ['city' => 'Budapest']]);
+    Subscriber::factory()->create(['email' => 'cili@szeged.example', 'attributes' => ['city' => 'Szeged']]);
+    $segment = Segment::factory()->withConditions([['field' => 'attribute', 'key' => 'city', 'operator' => 'equals', 'value' => 'Budapest']])->create();
+
+    $component = Livewire::test('pages::subscribers.index-page')
+        ->set('segment', $segment->uuid)
+        ->assertSee('anna@budapest.example')
+        ->assertSee('bela@budapest.example')
+        ->assertDontSee('cili@szeged.example');
+
+    expect($component->get('statusCounts'))->toBe([SubscriberStatus::Subscribed->value => 1, SubscriberStatus::Unsubscribed->value => 1]);
+
+    $component->call('filterByStatus', SubscriberStatus::Unsubscribed->value)
+        ->assertSee('bela@budapest.example')
+        ->assertDontSee('anna@budapest.example');
+});
+
+test('an unknown segment in the address lists nobody', function () {
+    $this->actingAs(superAdmin());
+    Subscriber::factory()->create(['email' => 'anna@example.com']);
+
+    Livewire::withQueryParams(['segment' => 'not-a-segment'])
+        ->test('pages::subscribers.index-page')
+        ->assertDontSee('anna@example.com');
 });

@@ -34,6 +34,8 @@ new class extends Component
 
     public bool $collectsNames = true;
 
+    public bool $requiresCaptcha = false;
+
     public string $buttonLabel = '';
 
     public string $successMessage = '';
@@ -61,6 +63,7 @@ new class extends Component
             $this->heading = $form->heading;
             $this->description = (string) $form->description;
             $this->collectsNames = $form->collects_names;
+            $this->requiresCaptcha = $form->requires_captcha;
             $this->buttonLabel = $form->button_label;
             $this->successMessage = (string) $form->success_message;
             $this->redirectUrl = (string) $form->redirect_url;
@@ -113,6 +116,7 @@ new class extends Component
             'heading' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'collectsNames' => ['boolean'],
+            'requiresCaptcha' => ['boolean'],
             'buttonLabel' => ['required', 'string', 'max:100'],
             'successMessage' => ['nullable', 'string', 'max:2000'],
             'redirectUrl' => ['nullable', 'url:http,https', 'max:2048'],
@@ -141,6 +145,7 @@ new class extends Component
             'heading' => $this->heading,
             'description' => $this->description === '' ? null : $this->description,
             'collects_names' => $this->collectsNames,
+            'requires_captcha' => $this->requiresCaptcha,
             'button_label' => $this->buttonLabel,
             'success_message' => $this->successMessage === '' ? null : $this->successMessage,
             // Only an embedded form sends its visitors away; a hosted one shows the success text on its own page.
@@ -311,6 +316,11 @@ new class extends Component
                 <div class="space-y-1.5">
                     <x-checkbox id="collects-names" name="collectsNames" wire:model="collectsNames" :label="__('subscription_forms.form.collects_names')" />
                     <p class="ps-8 text-sm text-neutral-500 dark:text-neutral-400">{{ __('subscription_forms.form.collects_names_help') }}</p>
+                </div>
+
+                <div class="space-y-1.5">
+                    <x-checkbox id="requires-captcha" name="requiresCaptcha" wire:model="requiresCaptcha" :label="__('subscription_forms.form.requires_captcha')" />
+                    <p class="ps-8 text-sm text-neutral-500 dark:text-neutral-400">{{ __('subscription_forms.form.requires_captcha_help') }}</p>
                 </div>
 
                 @if ($this->availableFields->isNotEmpty())

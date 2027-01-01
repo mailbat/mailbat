@@ -9,6 +9,11 @@ return [
     'read_only' => 'Ezt csak megtekinteni tudod.',
 
     'templates' => [
+        'api' => [
+            'heading' => 'Küldés API-n',
+            'description' => 'Ez a sablon tranzakciós levélként (jelszóemlékeztető, rendelés-visszaigazolás) is elküldhető a POST /api/v1/tx hívással: add meg az azonosítóját, a címet és a merge tagek értékeit. Részletek a felhasználói dokumentációban.',
+            'id' => 'Sablon azonosító',
+        ],
         'meta' => [
             'title' => 'Sablonkönyvtár',
         ],

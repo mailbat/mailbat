@@ -126,7 +126,7 @@ class SubscriberImport extends Model
      * ImportSubscribers job imports a big file in short runs this way. Each chunk is stored in one transaction with the
      * counts, so a run that breaks off (or a retried job) never imports a row twice.
      *
-     * A row whose address is missing or invalid, or appears in an earlier row of the file, fails. A new address is
+     * A row whose address is missing, invalid or on the blocklist, or appears in an earlier row of the file, fails. A new address is
      * created waiting for confirmation when the import sends confirmation mails (it gets the mail from the double opt-in
      * lists it is put on, see MailingListSubscriptionObserver), and subscribed otherwise. An existing subscriber is
      * left as it is or updated (see ImportDuplicateStrategy). Either way the subscriber is put on the chosen lists.
@@ -147,11 +147,12 @@ class SubscriberImport extends Model
                 continue;
             }
 
-            // A row an earlier run imported: only its address is remembered, to find the repeated ones.
+            // A row an earlier run imported: only its address is remembered, to find the repeated ones. The blocklist
+            // is not looked at: a repetition of a blocked address fails either way, as blocked or as repeated.
             if (++$rowNumber <= $alreadyProcessed) {
                 $row = $this->detailsOf($cells);
 
-                if (is_null($this->failureReasonOf($row, $seenEmails))) {
+                if (is_null($this->failureReasonOf($row, $seenEmails, []))) {
                     $seenEmails[$row['email']] = true;
                 }
 
@@ -220,10 +221,12 @@ class SubscriberImport extends Model
         $failures = $this->failures ?? [];
 
         $details = [];
+        $rowDetails = array_map(fn (array $cells): array => $this->detailsOf($cells), $rows);
+        $blockedEmails = BlockedAddress::blockedAmong(array_column($rowDetails, 'email'));
 
         foreach ($rows as $line => $cells) {
-            $row = $this->detailsOf($cells);
-            $reason = $this->failureReasonOf($row, $seenEmails);
+            $row = $rowDetails[$line];
+            $reason = $this->failureReasonOf($row, $seenEmails, $blockedEmails);
 
             if (! is_null($reason)) {
                 $counts['failed_count']++;
@@ -299,13 +302,15 @@ class SubscriberImport extends Model
      *
      * @param  array{email: string, first_name: string|null, last_name: string|null, attributes: array<string, string>}  $row
      * @param  array<string, true>  $seenEmails  the addresses of the earlier rows
+     * @param  array<string, true>  $blockedEmails  the addresses of these rows that are on the blocklist
      */
-    private function failureReasonOf(array $row, array $seenEmails): ?string
+    private function failureReasonOf(array $row, array $seenEmails, array $blockedEmails): ?string
     {
         return match (true) {
             $row['email'] === '' => 'missing_email',
             mb_strlen($row['email']) > 255 || filter_var($row['email'], FILTER_VALIDATE_EMAIL) === false => 'invalid_email',
             isset($seenEmails[$row['email']]) => 'duplicate_in_file',
+            isset($blockedEmails[$row['email']]) => 'blocked',
             default => null,
         };
     }

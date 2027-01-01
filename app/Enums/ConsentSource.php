@@ -27,6 +27,11 @@ enum ConsentSource: string
      */
     case Api = 'api';
 
+    /**
+     * The subscriber chose the list again on their own preferences page, reached from their mailbox.
+     */
+    case Preferences = 'preferences';
+
     public function label(): string
     {
         return __('consent.sources.'.$this->value);

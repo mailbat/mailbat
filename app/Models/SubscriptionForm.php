@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $button_label
  * @property string|null $success_message
  * @property bool $collects_names
+ * @property bool $requires_captcha whether a submission has to carry a solved proof-of-work captcha (see ProofOfWorkCaptcha)
  * @property string|null $redirect_url
  * @property bool $is_active
  * @property int $submissions_count
@@ -39,7 +40,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read MailingList $mailingList
  * @property-read Collection<int, CustomField> $customFields
  */
-#[Fillable(['mailing_list_id', 'name', 'type', 'heading', 'description', 'button_label', 'success_message', 'collects_names', 'redirect_url', 'is_active'])]
+#[Fillable(['mailing_list_id', 'name', 'type', 'heading', 'description', 'button_label', 'success_message', 'collects_names', 'requires_captcha', 'redirect_url', 'is_active'])]
 class SubscriptionForm extends Model
 {
     /** @use HasFactory<SubscriptionFormFactory> */
@@ -52,6 +53,7 @@ class SubscriptionForm extends Model
      */
     protected $attributes = [
         'collects_names' => true,
+        'requires_captcha' => false,
         'is_active' => true,
         'submissions_count' => 0,
     ];
@@ -64,6 +66,7 @@ class SubscriptionForm extends Model
         return [
             'type' => SubscriptionFormType::class,
             'collects_names' => 'boolean',
+            'requires_captcha' => 'boolean',
             'is_active' => 'boolean',
             'submissions_count' => 'integer',
         ];
