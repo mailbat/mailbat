@@ -37,7 +37,11 @@ return [
         ],
         'backups' => [
             'label' => 'Mentések',
-            'description' => 'Minden éjjel 02:30-kor (UTC) az adatbázis, a feltöltött képek és az APP_KEY egy fájlba mentődik, és a telepítők minden frissítés előtt is készítenek egyet. A mentések ezen a szerveren vannak: rendszeresen másold őket máshová is, mert ha maga a szerver vész el, ezek sem segítenek. Az APP_KEY-t is tartalmazzák, amellyel a tárolt SMTP-jelszó visszafejthető, ezért ugyanúgy vigyázz rájuk, mint a szerverre.',
+            'description' => 'Minden éjjel 02:30-kor (UTC) az adatbázis, a feltöltött képek és az APP_KEY egy fájlba mentődik, és a telepítők minden frissítés előtt is készítenek egyet. A mentések ezen a szerveren vannak; a távoli másolattal mindegyik a Tárolás fülön megadott S3-kompatibilis tárolóra is felkerül, így a szerver elvesztését is túlélik. Az APP_KEY-t is tartalmazzák, amellyel a tárolt SMTP-jelszó visszafejthető, ezért ugyanúgy vigyázz rájuk, mint a szerverre.',
+        ],
+        'storage' => [
+            'label' => 'Tárolás',
+            'description' => 'S3-kompatibilis tároló (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Hetzner stb.) a mentések távoli másolataihoz. Hozz létre egy privát bucketet, és egy kulcsot, amely csak azt a bucketet használhatja.',
         ],
     ],
     'fields' => [
@@ -91,7 +95,32 @@ return [
         'backups' => [
             'daily' => ['label' => 'Napi mentés'],
             'keep' => ['label' => 'Megtartott mentések száma', 'help' => 'Minden mentés után a régebbiek közül az e fölöttiek törlődnek.'],
+            'offsite' => ['label' => 'Távoli másolat', 'help' => 'Minden mentés felkerül a Tárolás fülön megadott S3-kompatibilis tárolóra is.'],
+            'offsite_keep' => ['label' => 'Megtartott távoli mentések száma', 'help' => 'Minden feltöltés után a tárolón lévő régebbiek közül az e fölöttiek törlődnek.'],
         ],
+        'storage' => [
+            'endpoint' => ['label' => 'Végpont', 'help' => 'AWS S3-hoz üresen hagyandó. Pl. https://<fiókazonosító>.r2.cloudflarestorage.com, https://s3.eu-central-003.backblazeb2.com vagy https://minio.example.com'],
+            'region' => ['label' => 'Régió', 'help' => 'Pl. eu-central-1; Cloudflare R2-nél auto.'],
+            'bucket' => ['label' => 'Bucket'],
+            'prefix' => ['label' => 'Mappa a bucketben', 'help' => 'Nem kötelező, pl. mailbat. A mentések ennek a backups mappájába kerülnek.'],
+            'access_key' => ['label' => 'Hozzáférési kulcs (access key ID)'],
+            'secret_key' => ['label' => 'Titkos kulcs (secret access key)'],
+            'path_style' => ['label' => 'Útvonal alapú címzés (path-style)', 'help' => 'MinIO-nál és a legtöbb saját üzemeltetésű tárolónál bekapcsolva; AWS-nél, R2-nél és B2-nél kikapcsolva.'],
+        ],
+    ],
+    'offsite' => [
+        'heading' => 'Távoli másolat',
+        'description' => 'Minden mentés rögtön az elkészülte után felkerül az S3-kompatibilis tárolóra; ott a legújabb :keep marad meg. Visszaállításhoz töltsd le a storage/backups mappába, és futtasd a php artisan mailbat:restore parancsot.',
+        'never' => 'Még egy mentés sem került fel. A következő fel fog: ma éjjel vagy a következő frissítéskor.',
+        'last_upload' => 'Utoljára feltöltve: :name, :date.',
+        'last_failed' => ':name feltöltése nem sikerült (:date): :error',
+        'warning' => 'A mentések csak ezen a szerveren vannak, ugyanazon a lemezen, mint az adatok: ha a szerver elvész, velük együtt vesznek el. Állíts be egy S3-kompatibilis tárolót a Tárolás fülön, és kapcsold be a távoli másolatot, vagy másold a mentéseket rendszeresen máshová magad (pl. rsync-kel vagy rclone-nal).',
+        'not_configured' => 'A bucketet, a hozzáférési kulcsot és a titkos kulcsot ki kell tölteni és menteni.',
+        'check_heading' => 'Kapcsolat',
+        'check_description' => 'A mentett beállításokkal egy kis tesztfájlt ír a tároló backups mappájába, visszaolvassa és törli.',
+        'check' => 'Kapcsolat kipróbálása',
+        'check_succeeded' => 'A tároló működik.',
+        'check_failed' => 'A tárolót nem sikerült használni: :error',
     ],
     'options' => [
         'enabled' => 'Bekapcsolva',

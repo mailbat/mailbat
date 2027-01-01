@@ -75,7 +75,7 @@ If no admin was created, open the setup address the installer prints at the end 
 
 Every night at 02:30 UTC, and before every update, Mailbat saves the database, the uploaded images and the `APP_KEY` into one file: `/opt/mailbat/backups` with Docker, `/var/www/mailbat/storage/backups` without it. The last 7 are kept; both can be changed under **System settings → Backups**. Make one by hand with `php artisan mailbat:backup` (with Docker: `cd /opt/mailbat && docker compose exec app php artisan mailbat:backup`).
 
-The backups stay on the server, so copy them somewhere else regularly (e.g. with `rsync` or the snapshots of your provider). They hold the `APP_KEY`, which decrypts the stored SMTP password: keep them as safe as the server.
+The backups stay on the server unless you switch on the **offsite copy**: fill in an S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO…) under **System settings → Storage**, and every backup is also copied to its bucket. Otherwise copy them somewhere else regularly (e.g. with `rsync` or the snapshots of your provider). They hold the `APP_KEY`, which decrypts the stored SMTP password: keep them as safe as the server.
 
 To restore one, also on a new server installed with the same domain:
 

@@ -37,7 +37,11 @@ return [
         ],
         'backups' => [
             'label' => 'Backups',
-            'description' => 'Every night at 02:30 UTC the database, the uploaded images and the APP_KEY are saved into one file, and the installers make one before every update too. The backups are on this server: copy them somewhere else regularly, as they do not help if the server itself is lost. They hold the APP_KEY, which decrypts the stored SMTP password: keep them as safe as the server.',
+            'description' => 'Every night at 02:30 UTC the database, the uploaded images and the APP_KEY are saved into one file, and the installers make one before every update too. The backups are on this server; with the offsite copy on, each is also copied to the S3-compatible storage of the Storage tab, so they survive the loss of the server. They hold the APP_KEY, which decrypts the stored SMTP password: keep them as safe as the server.',
+        ],
+        'storage' => [
+            'label' => 'Storage',
+            'description' => 'An S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Hetzner and the like) for the offsite copies of the backups. Create a private bucket and a key that may only use that bucket.',
         ],
     ],
     'fields' => [
@@ -91,7 +95,32 @@ return [
         'backups' => [
             'daily' => ['label' => 'Daily backup'],
             'keep' => ['label' => 'Backups to keep', 'help' => 'After each backup, the older ones over this number are deleted.'],
+            'offsite' => ['label' => 'Offsite copy', 'help' => 'Copy every backup to the S3-compatible storage of the Storage tab.'],
+            'offsite_keep' => ['label' => 'Offsite backups to keep', 'help' => 'After each copy, the older ones in the storage over this number are deleted.'],
         ],
+        'storage' => [
+            'endpoint' => ['label' => 'Endpoint', 'help' => 'Empty for AWS S3. e.g. https://<account id>.r2.cloudflarestorage.com, https://s3.eu-central-003.backblazeb2.com or https://minio.example.com'],
+            'region' => ['label' => 'Region', 'help' => 'e.g. eu-central-1; auto for Cloudflare R2.'],
+            'bucket' => ['label' => 'Bucket'],
+            'prefix' => ['label' => 'Folder in the bucket', 'help' => 'Optional, e.g. mailbat. The backups go into its backups folder.'],
+            'access_key' => ['label' => 'Access key ID'],
+            'secret_key' => ['label' => 'Secret access key'],
+            'path_style' => ['label' => 'Path-style addresses', 'help' => 'On for MinIO and most self-hosted storages; off for AWS, R2 and B2.'],
+        ],
+    ],
+    'offsite' => [
+        'heading' => 'Offsite copy',
+        'description' => 'Every backup is copied to the S3-compatible storage right after it is made; the newest :keep are kept there. To restore one, download it into storage/backups and run php artisan mailbat:restore.',
+        'never' => 'No backup has been copied yet. The next one will be, tonight or at the next update.',
+        'last_upload' => 'Last copied: :name, at :date.',
+        'last_failed' => 'The copy of :name failed at :date: :error',
+        'warning' => 'The backups are only on this server, on the same disk as the data: if the server is lost, they are lost with it. Set up an S3-compatible storage on the Storage tab and switch on the offsite copy, or copy the backups elsewhere regularly yourself (e.g. with rsync or rclone).',
+        'not_configured' => 'The bucket, the access key ID and the secret access key must be filled in and saved.',
+        'check_heading' => 'Connection',
+        'check_description' => 'Writes a small test file into the backups folder of the storage, reads it back and deletes it, with the settings saved.',
+        'check' => 'Test the connection',
+        'check_succeeded' => 'The storage works.',
+        'check_failed' => 'The storage could not be used: :error',
     ],
     'options' => [
         'enabled' => 'On',

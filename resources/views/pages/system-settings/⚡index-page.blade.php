@@ -2,6 +2,7 @@
 
 use App\Actions\BounceMailbox\CheckBounceMailbox;
 use App\Actions\BounceMailbox\OpenBounceMailbox;
+use App\Actions\OffsiteStorage;
 use App\Actions\CheckSenderDomain;
 use App\Actions\ListBackups;
 use App\Enums\BounceProvider;
@@ -157,6 +158,33 @@ new class extends Component
         }
 
         return $webhookUrls;
+    }
+
+    /**
+     * The outcome of the last copy of a backup to the offsite storage, if there was one.
+     *
+     * @return array{uploaded_at: string, name: string|null, error: string|null}|null
+     */
+    #[Computed]
+    public function lastOffsiteUpload(): ?array
+    {
+        return OffsiteStorage::lastUpload();
+    }
+
+    /**
+     * Try the connection to the S3-compatible storage with the settings saved.
+     */
+    public function checkOffsiteStorage(OffsiteStorage $offsiteStorage): void
+    {
+        $this->authorize(Permission::SettingsUpdate->value);
+
+        $error = $offsiteStorage->check();
+
+        if (is_null($error)) {
+            Toast::success(__('system_settings.offsite.check_succeeded'));
+        } else {
+            Toast::danger(__('system_settings.offsite.check_failed', ['error' => $error]));
+        }
     }
 
     /**
@@ -507,7 +535,9 @@ new class extends Component
         <x-card icon="photo" :heading="__('system_settings.logo.heading')" :description="__('system_settings.logo.description')" data-test="logo-card">
             <div class="grid gap-5 sm:grid-cols-2">
                 @foreach (\App\Enums\LogoVariant::cases() as $variant)
-                    @php($logoUrl = $this->logos[$variant->value])
+                    @php
+                        $logoUrl = $this->logos[$variant->value];
+                    @endphp
                     <div wire:key="logo-{{ $variant->value }}" class="flex flex-col gap-3" x-data="{ uploading: false }" x-on:livewire-upload-start="uploading = true" x-on:livewire-upload-finish="uploading = false" x-on:livewire-upload-error="uploading = false">
                         <div>
                             <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $variant->label() }}</p>
@@ -586,10 +616,44 @@ new class extends Component
                 <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('system_settings.backups.restore_help') }}</p>
             </x-slot:footer>
         </x-card>
+
+        @if (\App\Actions\OffsiteStorage::copiesBackups())
+            @php
+                $lastOffsiteUpload = $this->lastOffsiteUpload;
+            @endphp
+            <x-card icon="server-stack" :heading="__('system_settings.offsite.heading')" :description="__('system_settings.offsite.description', ['keep' => \App\Models\Setting::getValue(\App\Enums\SettingField::BackupsOffsiteKeep->value, \App\Enums\SettingField::BackupsOffsiteKeep->default())])" data-test="offsite-card">
+                <div class="text-sm">
+                    @if (is_null($lastOffsiteUpload))
+                        <p class="text-neutral-500 dark:text-neutral-400">{{ __('system_settings.offsite.never') }}</p>
+                    @elseif ($lastOffsiteUpload['error'])
+                        <p class="break-words text-red-600 dark:text-red-400" data-test="offsite-error">{{ __('system_settings.offsite.last_failed', ['date' => \Illuminate\Support\Carbon::parse($lastOffsiteUpload['uploaded_at'])->translatedFormat(__('formats.datetime')), 'name' => $lastOffsiteUpload['name'], 'error' => $lastOffsiteUpload['error']]) }}</p>
+                    @else
+                        <p class="text-neutral-900 dark:text-neutral-100" data-test="offsite-last-upload">{{ __('system_settings.offsite.last_upload', ['date' => \Illuminate\Support\Carbon::parse($lastOffsiteUpload['uploaded_at'])->translatedFormat(__('formats.datetime')), 'name' => $lastOffsiteUpload['name']]) }}</p>
+                    @endif
+                </div>
+            </x-card>
+        @else
+            <div class="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300" role="alert" data-test="offsite-warning">
+                <x-icon.exclamation-triangle class="mt-0.5 size-5 shrink-0" />
+                <p>{{ __('system_settings.offsite.warning') }}</p>
+            </div>
+        @endif
+    @endif
+
+    @if ($group === 'storage' && $this->canUpdate)
+        <x-card icon="server-stack" :heading="__('system_settings.offsite.check_heading')" :description="__('system_settings.offsite.check_description')" data-test="storage-check-card">
+            <x-slot:footer>
+                <x-button size="sm" icon="arrow-path" class="shrink-0 whitespace-nowrap" wire:click="checkOffsiteStorage" wire:loading.attr="disabled" wire:target="checkOffsiteStorage" data-test="check-storage">
+                    {{ __('system_settings.offsite.check') }}
+                </x-button>
+            </x-slot:footer>
+        </x-card>
     @endif
 
     @if ($group === 'bounces' && $this->canUpdate)
-        @php($lastCheck = $this->lastBounceMailboxCheck)
+        @php
+            $lastCheck = $this->lastBounceMailboxCheck;
+        @endphp
         <x-card icon="inbox" :heading="__('bounces.mailbox.heading')" :description="__('bounces.mailbox.description')" data-test="bounce-mailbox-card">
             <div class="flex flex-col gap-2 text-sm">
                 @if (! \App\Actions\BounceMailbox\OpenBounceMailbox::isConfigured())
@@ -685,8 +749,12 @@ new class extends Component
                     @if ($domainCheck)
                         <ul class="flex flex-col divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800" data-test="domain-check-results">
                             @foreach (['spf', 'dkim', 'dmarc'] as $recordType)
-                                @php($check = $domainCheck[$recordType])
-                                @php($status = \App\Enums\DnsCheckStatus::from($check['status']))
+                                @php
+                                    $check = $domainCheck[$recordType];
+                                @endphp
+                                @php
+                                    $status = \App\Enums\DnsCheckStatus::from($check['status']);
+                                @endphp
                                 <li wire:key="check-{{ $recordType }}" class="flex flex-col gap-2 p-4">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <span class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ strtoupper($recordType) }}</span>
@@ -703,7 +771,9 @@ new class extends Component
                 @endif
 
                 <div class="flex flex-col gap-4 text-sm text-neutral-600 dark:text-neutral-400">
-                    @php($exampleDomain = $this->senderDomain ?? 'example.com')
+                    @php
+                        $exampleDomain = $this->senderDomain ?? 'example.com';
+                    @endphp
 
                     @foreach (['spf', 'dkim', 'dmarc'] as $recordType)
                         <details wire:key="guide-{{ $recordType }}" class="group rounded-lg border border-neutral-200 dark:border-neutral-800">
