@@ -85,6 +85,7 @@ return [
             'webhook_deliveries' => ['label' => 'Webhook-napló (nap)', 'help' => 'A kimenő webhookok lezárult hívásai. Az újrapróbálásra váró hívások megmaradnak.'],
             'bounce_events' => ['label' => 'Visszapattanási események (nap)', 'help' => 'A levelezőszolgáltatók visszapattanási és panaszértesítései. A törlésük nem változtat a feliratkozók státuszán.'],
             'subscriber_imports' => ['label' => 'Importálási előzmények (nap)', 'help' => 'A befejezett és a sikertelen CSV-importok, a befejezésüktől számítva. Az importált feliratkozók megmaradnak.'],
+            'transactional_messages' => ['label' => 'Tranzakciós levelek (nap)', 'help' => 'Az API-n küldött tranzakciós levelek naplója. Az adataik és a mellékleteik a küldés után azonnal törlődnek.'],
             'failed_jobs' => ['label' => 'Sikertelen jobok (nap)', 'help' => 'A sikertelen háttérfeladatok. Törlés után már nem indíthatók újra.'],
         ],
         'backups' => [

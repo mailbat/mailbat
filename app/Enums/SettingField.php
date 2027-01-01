@@ -46,6 +46,7 @@ enum SettingField: string
     case RetentionBounceEvents = 'retention.bounce_events';
     case RetentionSubscriberImports = 'retention.subscriber_imports';
     case RetentionFailedJobs = 'retention.failed_jobs';
+    case RetentionTransactionalMessages = 'retention.transactional_messages';
 
     case BackupsDaily = 'backups.daily';
     case BackupsKeep = 'backups.keep';
@@ -92,8 +93,8 @@ enum SettingField: string
             self::SiteContactEmail, self::MailFromAddress, self::BouncesReturnPath => 'email',
             self::SiteUrl, self::SitePrivacyPolicyUrl => 'url',
             self::MailPort, self::SendingPerMinute, self::SendingPerHour, self::RetentionWebhookDeliveries,
-            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::BackupsKeep,
-            self::BouncesMailboxPort => 'number',
+            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::RetentionTransactionalMessages,
+            self::BackupsKeep, self::BouncesMailboxPort => 'number',
             self::MailPassword, self::BouncesMailboxPassword => 'password',
             self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
             self::BouncesMailboxEncryption => 'select',
@@ -152,7 +153,7 @@ enum SettingField: string
             self::MailEncryption => 'tls',
             self::BouncesMailboxProtocol => 'disabled',
             self::BouncesMailboxEncryption => 'ssl',
-            self::RetentionWebhookDeliveries, self::RetentionFailedJobs => 30,
+            self::RetentionWebhookDeliveries, self::RetentionFailedJobs, self::RetentionTransactionalMessages => 30,
             self::RetentionSubscriberImports => 90,
             self::RetentionBounceEvents => 365,
             default => null,
@@ -171,7 +172,7 @@ enum SettingField: string
             self::MailPort, self::BouncesMailboxPort => ['nullable', 'integer', 'between:1,65535'],
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
-            self::RetentionFailedJobs => ['nullable', 'integer', 'between:1,36500'],
+            self::RetentionFailedJobs, self::RetentionTransactionalMessages => ['nullable', 'integer', 'between:1,36500'],
             self::MailEncryption, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
             self::BouncesMailboxEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
             self::BackupsKeep => ['required', 'integer', 'between:1,365'],

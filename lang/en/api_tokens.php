@@ -22,6 +22,7 @@ return [
         'subscribers_write' => 'Add and change subscribers, and their list memberships',
         'subscribers_delete' => 'Delete subscribers',
         'lists_read' => 'Read mailing lists',
+        'tx_send' => 'Send transactional emails',
     ],
     'form' => [
         'name' => 'Name',
@@ -69,6 +70,8 @@ return [
             'subscribers_lists_add' => 'Puts the subscriber on the list.',
             'subscribers_lists_remove' => 'Takes the subscriber off the list.',
             'subscribers_destroy' => 'Deletes the subscriber for good.',
+            'tx_store' => 'Send a template as a transactional email to one address, with the values of its merge tags and attachments',
+            'tx_show' => 'Whether a transactional email was sent',
         ],
     ],
     'errors' => [

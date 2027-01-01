@@ -22,6 +22,7 @@ return [
         'subscribers_write' => 'Feliratkozók felvétele és módosítása, listatagságok kezelése',
         'subscribers_delete' => 'Feliratkozók törlése',
         'lists_read' => 'Levelezőlisták olvasása',
+        'tx_send' => 'Tranzakciós levelek küldése',
     ],
     'form' => [
         'name' => 'Név',
@@ -69,6 +70,8 @@ return [
             'subscribers_lists_add' => 'Felteszi a feliratkozót a listára.',
             'subscribers_lists_remove' => 'Leveszi a feliratkozót a listáról.',
             'subscribers_destroy' => 'Véglegesen törli a feliratkozót.',
+            'tx_store' => 'Sablon küldése tranzakciós levélként egy címre, a merge tagek értékeivel és mellékletekkel',
+            'tx_show' => 'Elment-e a tranzakciós levél',
         ],
     ],
     'errors' => [

@@ -3,6 +3,7 @@
 use App\Enums\ApiAbility;
 use App\Http\Controllers\Api\V1\MailingListController;
 use App\Http\Controllers\Api\V1\SubscriberController;
+use App\Http\Controllers\Api\V1\TransactionalMessageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -34,4 +35,9 @@ Route::prefix('v1')->name('api.v1.')->middleware('throttle:api')->group(function
 
     Route::delete('/subscribers/{subscriber:uuid}', [SubscriberController::class, 'destroy'])->name('subscribers.destroy')
         ->middleware('api.token:'.ApiAbility::SubscribersDelete->value);
+
+    Route::middleware('api.token:'.ApiAbility::TransactionalSend->value)->group(function () {
+        Route::post('/tx', [TransactionalMessageController::class, 'store'])->name('tx.store');
+        Route::get('/tx/{transactionalMessage:uuid}', [TransactionalMessageController::class, 'show'])->name('tx.show');
+    });
 });

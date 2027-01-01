@@ -85,6 +85,7 @@ return [
             'webhook_deliveries' => ['label' => 'Webhook log (days)', 'help' => 'The finished calls of the outgoing webhooks. Calls still waiting to be retried are kept.'],
             'bounce_events' => ['label' => 'Bounce events (days)', 'help' => 'The bounce and complaint notifications of the mail providers. The status of the subscribers does not change when they are deleted.'],
             'subscriber_imports' => ['label' => 'Import history (days)', 'help' => 'Finished and failed CSV imports, counted from when they finished. The imported subscribers stay.'],
+            'transactional_messages' => ['label' => 'Transactional emails (days)', 'help' => 'The log of the emails sent through the transactional API. Their data and attachments are deleted as soon as they are sent.'],
             'failed_jobs' => ['label' => 'Failed jobs (days)', 'help' => 'Failed background jobs. After deletion they can no longer be retried.'],
         ],
         'backups' => [

@@ -74,6 +74,8 @@ new class extends Component
             ['method' => 'PUT', 'path' => '/subscribers/{id}/lists/{list}', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_lists_add'],
             ['method' => 'DELETE', 'path' => '/subscribers/{id}/lists/{list}', 'ability' => ApiAbility::SubscribersWrite, 'key' => 'subscribers_lists_remove'],
             ['method' => 'DELETE', 'path' => '/subscribers/{id}', 'ability' => ApiAbility::SubscribersDelete, 'key' => 'subscribers_destroy'],
+            ['method' => 'POST', 'path' => '/tx', 'ability' => ApiAbility::TransactionalSend, 'key' => 'tx_store'],
+            ['method' => 'GET', 'path' => '/tx/{id}', 'ability' => ApiAbility::TransactionalSend, 'key' => 'tx_show'],
         ];
     }
 

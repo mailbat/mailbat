@@ -11,6 +11,7 @@ enum ApiAbility: string
     case SubscribersWrite = 'subscribers:write';
     case SubscribersDelete = 'subscribers:delete';
     case ListsRead = 'lists:read';
+    case TransactionalSend = 'tx:send';
 
     public function label(): string
     {
