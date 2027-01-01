@@ -5,15 +5,33 @@ namespace App\Mail;
 use App\Enums\EmailBlockType;
 use App\Enums\EmailFormat;
 use App\Models\CampaignEmail;
+use App\Models\Segment;
+use App\Models\Subscriber;
 use Illuminate\Mail\Markdown;
 
 /**
  * The content of a campaign email as HTML and as plain text, whichever format it is written in. With merge tags given
  * their tags are replaced in both; without them the tags stay as they are written (e.g. for the editor).
+ *
+ * A block shown only to the members of a segment (or only to those outside it) is shown to the recipient given if
+ * they belong there. Without a recipient every block is shown (the editor and its previews); to a recipient not
+ * saved (e.g. the public archive, where the email is for anyone) and for a segment deleted since, such a block is
+ * never shown.
  */
 final class EmailContent
 {
-    public function __construct(private readonly CampaignEmail $email, private readonly ?MergeTags $mergeTags = null) {}
+    /**
+     * Whether the recipient belongs to each segment asked about, by id; null for a segment that is gone.
+     *
+     * @var array<int, bool|null>
+     */
+    private array $segmentMemberships = [];
+
+    public function __construct(
+        private readonly CampaignEmail $email,
+        private readonly ?MergeTags $mergeTags = null,
+        private readonly ?Subscriber $recipient = null,
+    ) {}
 
     /**
      * Whether the email is a whole HTML document of its own, sent without the mail theme around it.
@@ -68,7 +86,7 @@ final class EmailContent
     }
 
     /**
-     * The blocks with their settings completed from the defaults, unknown kinds left out.
+     * The blocks the recipient sees, with their settings completed from the defaults, unknown kinds left out.
      *
      * @return list<array<string, mixed>>
      */
@@ -79,12 +97,62 @@ final class EmailContent
         foreach ($this->email->blocks ?? [] as $block) {
             $type = EmailBlockType::tryFrom((string) ($block['type'] ?? ''));
 
-            if ($type !== null) {
-                $blocks[] = [...$type->defaults(), ...$block, 'type' => $type];
+            if ($type === null || ! $this->showsBlock($block)) {
+                continue;
             }
+
+            $block = [...$type->defaults(), ...$block, 'type' => $type];
+
+            if ($type === EmailBlockType::Columns) {
+                $cells = is_array($block['cells']) ? array_values($block['cells']) : [];
+                $block['count'] = max(2, min(EmailBlockType::MAX_COLUMNS, (int) $block['count']));
+                $block['cells'] = array_map(
+                    fn (int $index): array => [...EmailBlockType::cellDefaults(), ...(is_array($cells[$index] ?? null) ? $cells[$index] : [])],
+                    range(0, $block['count'] - 1),
+                );
+            }
+
+            $blocks[] = $block;
         }
 
         return $blocks;
+    }
+
+    /**
+     * Whether the recipient sees the block, by its audience.
+     *
+     * @param  array<string, mixed>  $block
+     */
+    private function showsBlock(array $block): bool
+    {
+        $audience = $block['show_to'] ?? 'everyone';
+
+        if ($audience === 'everyone' || is_null($this->recipient)) {
+            return true;
+        }
+
+        if (! $this->recipient->exists) {
+            return false;
+        }
+
+        $isMember = $this->belongsToSegment((int) ($block['segment_id'] ?? 0));
+
+        return match ($audience) {
+            'segment' => $isMember === true,
+            'not_segment' => $isMember === false,
+            default => false,
+        };
+    }
+
+    private function belongsToSegment(int $segmentId): ?bool
+    {
+        if (! array_key_exists($segmentId, $this->segmentMemberships)) {
+            $segment = Segment::query()->find($segmentId);
+
+            $this->segmentMemberships[$segmentId] = $segment?->constrain(Subscriber::query()->whereKey($this->recipient?->getKey()))->exists();
+        }
+
+        return $this->segmentMemberships[$segmentId];
     }
 
     /**

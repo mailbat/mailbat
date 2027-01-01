@@ -12,6 +12,7 @@
     'newBlockPrefix',
     'reusableBlockPrefix',
     'canSaveReusableBlocks' => true,
+    'blockSegments' => collect(),
 ])
 
 @php
@@ -117,7 +118,15 @@
                         </span>
                     @endif
                     <x-icon :name="$blockType->icon()" class="size-4 text-neutral-500" />
-                    <span class="flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $blockType->label() }}</span>
+                    <span class="flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                        {{ $blockType->label() }}
+                        @if (in_array($block['show_to'] ?? 'everyone', ['segment', 'not_segment'], true))
+                            @php
+                                $blockSegmentName = $blockSegments->firstWhere('id', (int) ($block['segment_id'] ?? 0))?->name;
+                            @endphp
+                            <x-badge color="amber" class="ms-1" data-test="block-audience">{{ __('campaigns.blocks.audience_badges.'.$block['show_to'], ['segment' => $blockSegmentName ?? '?']) }}</x-badge>
+                        @endif
+                    </span>
 
                     @if ($editable)
                         <div class="flex items-center gap-0.5" wire:sort:ignore>
@@ -132,8 +141,7 @@
                     @endif
                 </div>
 
-                @if ($blockType !== \App\Enums\EmailBlockType::Divider)
-                    <div class="grid gap-3 p-3 sm:grid-cols-6" wire:sort:ignore>
+                <div class="grid gap-3 p-3 sm:grid-cols-6" wire:sort:ignore>
                         @switch ($blockType)
                             @case (\App\Enums\EmailBlockType::Heading)
                                 <div class="sm:col-span-6">
@@ -249,6 +257,105 @@
                                     <input id="{{ $field }}.url" type="url" wire:model.live.debounce.500ms="{{ $field }}.url" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
                                 </div>
                                 @break
+                            @case (\App\Enums\EmailBlockType::Columns)
+                                <div class="sm:col-span-3">
+                                    <label for="{{ $field }}.count" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.count') }}</label>
+                                    <div class="relative">
+                                        <select id="{{ $field }}.count" wire:model.live="{{ $field }}.count" class="{{ $selectClasses }}" @disabled(! $editable)>
+                                            @foreach (range(2, \App\Enums\EmailBlockType::MAX_COLUMNS) as $columnCount)
+                                                <option value="{{ $columnCount }}">{{ __('campaigns.blocks.column_counts.'.$columnCount) }}</option>
+                                            @endforeach
+                                        </select>
+                                        <x-icon.chevron-down class="{{ $selectIconClasses }}" />
+                                    </div>
+                                </div>
+                                <p class="text-xs text-neutral-500 sm:col-span-3 sm:self-end dark:text-neutral-400">{{ __('campaigns.blocks.columns_help') }}</p>
+                                @foreach (array_slice($block['cells'] ?? [], 0, (int) ($block['count'] ?? 2)) as $cellIndex => $cell)
+                                    @php
+                                        $cellField = "$field.cells.$cellIndex";
+                                    @endphp
+                                    <div class="grid gap-3 rounded-lg border border-neutral-200 p-3 sm:col-span-6 sm:grid-cols-6 dark:border-neutral-800" wire:key="block-{{ $block['id'] }}-cell-{{ $cellIndex }}" data-test="column-cell">
+                                        <p class="text-xs font-semibold text-neutral-700 sm:col-span-6 dark:text-neutral-300">{{ __('campaigns.blocks.column', ['number' => $cellIndex + 1]) }}</p>
+                                        <div class="flex items-center gap-3 sm:col-span-6">
+                                            @if (filled($cell['src'] ?? null))
+                                                <img src="{{ \App\Mail\MergeTags::withSiteValues((string) $cell['src']) }}" alt="{{ $cell['alt'] ?? '' }}" class="max-h-20 max-w-32 rounded-md object-contain">
+                                            @endif
+                                            @if ($editable)
+                                                <x-button size="sm" icon="photo" type="button" wire:click="openImageLibrary('{{ $block['id'] }}', {{ $cellIndex }})">
+                                                    {{ __('campaigns.blocks.pick_image') }}
+                                                </x-button>
+                                            @endif
+                                        </div>
+                                        <div class="sm:col-span-6">
+                                            <label for="{{ $cellField }}.src" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.src_optional') }}</label>
+                                            <input id="{{ $cellField }}.src" type="text" inputmode="url" wire:model.live.debounce.500ms="{{ $cellField }}.src" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
+                                        </div>
+                                        <div class="sm:col-span-3">
+                                            <label for="{{ $cellField }}.alt" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.alt') }}</label>
+                                            <input id="{{ $cellField }}.alt" type="text" wire:model.live.debounce.500ms="{{ $cellField }}.alt" class="{{ $fieldClasses }}" @disabled(! $editable)>
+                                        </div>
+                                        <div class="sm:col-span-3">
+                                            <label for="{{ $cellField }}.url" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.image_url') }}</label>
+                                            <input id="{{ $cellField }}.url" type="url" wire:model.live.debounce.500ms="{{ $cellField }}.url" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
+                                        </div>
+                                        <div class="sm:col-span-6">
+                                            <label for="{{ $cellField }}.text" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.text') }}</label>
+                                            <textarea id="{{ $cellField }}.text" rows="3" wire:model.live.debounce.600ms="{{ $cellField }}.text" class="{{ $fieldClasses }}" @disabled(! $editable)></textarea>
+                                        </div>
+                                        @foreach (['src', 'alt', 'url', 'text'] as $cellSetting)
+                                            @error("$cellField.$cellSetting")
+                                                <p class="text-sm text-red-600 sm:col-span-6 dark:text-red-400">{{ $message }}</p>
+                                            @enderror
+                                        @endforeach
+                                    </div>
+                                @endforeach
+                                @break
+                            @case (\App\Enums\EmailBlockType::Video)
+                                <div class="sm:col-span-6">
+                                    <label for="{{ $field }}.url" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.video_url') }}</label>
+                                    <input id="{{ $field }}.url" type="url" wire:model.live.debounce.500ms="{{ $field }}.url" class="{{ $fieldClasses }}" placeholder="https://www.youtube.com/watch?v=…" @disabled(! $editable)>
+                                    <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.blocks.video_help') }}</p>
+                                </div>
+                                <div class="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-neutral-200 px-4 py-5 text-center sm:col-span-6 dark:border-neutral-700" data-test="video-thumbnail">
+                                    @if (filled($block['src'] ?? null))
+                                        <img src="{{ \App\Mail\MergeTags::withSiteValues((string) $block['src']) }}" alt="{{ $block['alt'] ?? '' }}" class="max-h-40 max-w-full rounded-md object-contain">
+                                    @else
+                                        <x-icon.play-circle class="size-8 text-neutral-300 dark:text-neutral-600" />
+                                    @endif
+                                    @if ($editable)
+                                        <div class="flex flex-wrap justify-center gap-2">
+                                            @if (\App\Actions\VideoThumbnail::youTubeId((string) ($block['url'] ?? '')) || \App\Actions\VideoThumbnail::isVimeo((string) ($block['url'] ?? '')))
+                                                <x-button size="sm" icon="play" type="button" wire:click="addPlayButton('{{ $block['id'] }}')" wire:loading.attr="disabled" wire:target="addPlayButton" data-test="add-play-button">
+                                                    {{ __('campaigns.blocks.add_play_button') }}
+                                                </x-button>
+                                            @endif
+                                            <x-button size="sm" icon="photo" type="button" wire:click="openImageLibrary('{{ $block['id'] }}')">
+                                                {{ __('campaigns.blocks.pick_image') }}
+                                            </x-button>
+                                        </div>
+                                    @endif
+                                </div>
+                                <div class="sm:col-span-6">
+                                    <label for="{{ $field }}.src" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.thumbnail') }}</label>
+                                    <input id="{{ $field }}.src" type="text" inputmode="url" wire:model.live.debounce.500ms="{{ $field }}.src" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label for="{{ $field }}.alt" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.alt') }}</label>
+                                    <input id="{{ $field }}.alt" type="text" wire:model.live.debounce.500ms="{{ $field }}.alt" class="{{ $fieldClasses }}" placeholder="{{ __('campaigns.blocks.video_alt') }}" @disabled(! $editable)>
+                                </div>
+                                @break
+                            @case (\App\Enums\EmailBlockType::Social)
+                                <p class="text-xs text-neutral-500 sm:col-span-6 dark:text-neutral-400">{{ __('campaigns.blocks.social_help') }}</p>
+                                @foreach (\App\Enums\EmailBlockType::SOCIAL_NETWORKS as $network)
+                                    <div class="sm:col-span-3">
+                                        <label for="{{ $field }}.{{ $network }}" class="{{ $labelClasses }} flex items-center gap-1.5">
+                                            <img src="{{ asset('images/social/'.$network.'.png') }}" alt="" class="size-4">
+                                            {{ __('campaigns.blocks.social_networks.'.$network) }}
+                                        </label>
+                                        <input id="{{ $field }}.{{ $network }}" type="url" wire:model.live.debounce.500ms="{{ $field }}.{{ $network }}" class="{{ $fieldClasses }}" placeholder="https://" @disabled(! $editable)>
+                                    </div>
+                                @endforeach
+                                @break
                             @case (\App\Enums\EmailBlockType::Spacer)
                                 <div class="sm:col-span-3">
                                     <label for="{{ $field }}.height" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.height') }}</label>
@@ -271,13 +378,41 @@
                             </div>
                         @endif
 
-                        @foreach (array_keys($blockType->rules()) as $setting)
+                        <div class="grid gap-3 border-t border-neutral-100 pt-3 sm:col-span-6 sm:grid-cols-6 dark:border-neutral-800" data-test="block-audience-fields">
+                            <div class="sm:col-span-3">
+                                <label for="{{ $field }}.show_to" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.show_to') }}</label>
+                                <div class="relative">
+                                    <select id="{{ $field }}.show_to" wire:model.live="{{ $field }}.show_to" class="{{ $selectClasses }}" @disabled(! $editable)>
+                                        @foreach (\App\Enums\EmailBlockType::AUDIENCES as $audience)
+                                            <option value="{{ $audience }}">{{ __('campaigns.blocks.audiences.'.$audience) }}</option>
+                                        @endforeach
+                                    </select>
+                                    <x-icon.chevron-down class="{{ $selectIconClasses }}" />
+                                </div>
+                            </div>
+                            @if (in_array($block['show_to'] ?? 'everyone', ['segment', 'not_segment'], true))
+                                <div class="sm:col-span-3">
+                                    <label for="{{ $field }}.segment_id" class="{{ $labelClasses }}">{{ __('campaigns.blocks.fields.segment_id') }}</label>
+                                    <div class="relative">
+                                        <select id="{{ $field }}.segment_id" wire:model.live="{{ $field }}.segment_id" class="{{ $selectClasses }}" @disabled(! $editable)>
+                                            <option value="">{{ __('campaigns.blocks.choose_segment') }}</option>
+                                            @foreach ($blockSegments as $segment)
+                                                <option value="{{ $segment->id }}">{{ $segment->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <x-icon.chevron-down class="{{ $selectIconClasses }}" />
+                                    </div>
+                                </div>
+                                <p class="text-xs text-neutral-500 sm:col-span-6 dark:text-neutral-400">{{ __('campaigns.blocks.audience_help') }}</p>
+                            @endif
+                        </div>
+
+                        @foreach ([...array_keys($blockType->rules()), 'segment_id'] as $setting)
                             @error("$field.$setting")
                                 <p class="text-sm text-red-600 sm:col-span-6 dark:text-red-400">{{ $message }}</p>
                             @enderror
                         @endforeach
-                    </div>
-                @endif
+                </div>
             </div>
         @empty
             <div class="flex flex-1 flex-col items-center justify-center gap-1 py-10 text-center" wire:key="canvas-empty">

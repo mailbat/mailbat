@@ -73,7 +73,7 @@ class TransactionalMail extends Mailable
     public function content(): Content
     {
         $mergeTags = $this->mergeTags();
-        $emailContent = new EmailContent($this->email, $mergeTags);
+        $emailContent = new EmailContent($this->email, $mergeTags, $this->message->subscriber ?? new Subscriber(['email' => $this->message->to]));
 
         $data = [
             'contentText' => $emailContent->text(),

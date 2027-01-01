@@ -194,7 +194,8 @@ class CampaignMail extends Mailable
 
     public function content(): Content
     {
-        $emailContent = new EmailContent($this->campaignEmail, $this->mergeTags());
+        // The made-up data of a preview belongs to nobody: the preview shows every block.
+        $emailContent = new EmailContent($this->campaignEmail, $this->mergeTags(), $this->usesSampleData ? null : $this->subscriber);
 
         $data = [
             'contentText' => $emailContent->text(),

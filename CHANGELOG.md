@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- New blocks in the block editor: **Columns** (two or three columns of image and text, stacked on phones), **Video** (a preview picture linked to the video; YouTube and Vimeo thumbnails come by themselves and can get a play button drawn on them) and **Social icons** (Facebook, Instagram, LinkedIn, X, YouTube, TikTok).
+- Dynamic content: any block can be shown only to the members of a segment, or only to those outside it, decided for each recipient when the email is sent.
 - `php artisan mailbat:benchmark-seed`: fills an empty database with the data of a large installation (100 thousand subscribers and about 1.6 million deliveries by default) for performance tests. It does not run in production or on a database that has subscribers.
 - `docker/benchmark.sh` and `docker-compose.benchmark.yml`: a performance test environment, the production stack built from the source on 1 CPU and 1 GB RAM, with MariaDB, a slow query log and Mailpit to catch the emails.
 - `docker/benchmark.sh measure`: times the main pages, `campaigns:send-due`, `mailbat:prune`, `mailbat:backup`, a 100 thousand row import and the sending of a broadcast in the performance test environment, and writes the results with the slowest queries to `docs/benchmarks`. With `--only` it measures just the steps named; the steps other than the broadcast can be measured again without a new seed.

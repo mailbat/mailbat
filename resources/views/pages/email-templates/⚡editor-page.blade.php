@@ -215,6 +215,7 @@ new class extends Component
                 :reusable-blocks="$this->reusableBlocks"
                 :new-block-prefix="$this::NEW_BLOCK_PREFIX"
                 :reusable-block-prefix="$this::REUSABLE_BLOCK_PREFIX"
+                :block-segments="$blocks === [] ? collect() : $this->blockSegments"
             />
         </div>
 
