@@ -117,6 +117,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::livewire('/fields', 'pages::custom-fields.index-page')->name('fields.index')
         ->can(Permission::FieldsView->value);
+    Route::livewire('/blocklist', 'pages::blocklist.index-page')->name('blocklist.index')
+        ->can(Permission::SubscribersView->value);
+
     Route::livewire('/fields/create', 'pages::custom-fields.form-page')->name('fields.create')
         ->can(Permission::FieldsCreate->value);
     Route::livewire('/fields/{customField:uuid}/edit', 'pages::custom-fields.form-page')->name('fields.edit')

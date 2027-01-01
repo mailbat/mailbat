@@ -11,6 +11,7 @@ use App\Models\CustomField;
 use App\Models\MailingList;
 use App\Models\MailingListSubscription;
 use App\Models\Subscriber;
+use App\Rules\NotBlocked;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ class SubscriberController extends Controller
         $request->merge(['email' => is_string($request->input('email')) ? mb_strtolower(trim($request->input('email'))) : $request->input('email')]);
 
         $data = $request->validate([
-            'email' => ['required', 'string', 'email:rfc', 'max:255'],
+            'email' => ['required', 'string', 'email:rfc', 'max:255', new NotBlocked],
             'first_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
             ...$this->attributeRules(),

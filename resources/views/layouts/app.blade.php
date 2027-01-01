@@ -61,7 +61,7 @@
                     </x-sidebar.item>
 
                     @canany([\App\Enums\Permission::SubscribersView->value, \App\Enums\Permission::FieldsView->value])
-                        <x-sidebar.submenu icon="user-group" :heading="__('Subscribers')" :current="request()->routeIs('subscribers.*', 'fields.*')">
+                        <x-sidebar.submenu icon="user-group" :heading="__('Subscribers')" :current="request()->routeIs('subscribers.*', 'fields.*', 'blocklist.*')">
                             @can(\App\Enums\Permission::SubscribersView->value)
                                 <x-sidebar.item :href="route('subscribers.index')" :current="request()->routeIs('subscribers.*')" wire:navigate>
                                     {{ __('Subscribers') }}
@@ -70,6 +70,11 @@
                             @can(\App\Enums\Permission::FieldsView->value)
                                 <x-sidebar.item :href="route('fields.index')" :current="request()->routeIs('fields.*')" wire:navigate>
                                     {{ __('Custom fields') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::SubscribersView->value)
+                                <x-sidebar.item :href="route('blocklist.index')" :current="request()->routeIs('blocklist.*')" wire:navigate>
+                                    {{ __('blocklist.meta.title') }}
                                 </x-sidebar.item>
                             @endcan
                         </x-sidebar.submenu>

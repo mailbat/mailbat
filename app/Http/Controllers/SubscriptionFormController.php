@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\ProofOfWorkCaptcha;
 use App\Enums\CustomFieldType;
 use App\Models\SubscriptionForm;
+use App\Rules\NotBlocked;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,7 +93,7 @@ class SubscriptionFormController extends Controller
         $input['privacy'] = $request->boolean('privacy');
 
         $validator = Validator::make($input, [
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255', new NotBlocked],
             'privacy' => $requiresPrivacyConsent ? ['accepted'] : [],
             'first_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],

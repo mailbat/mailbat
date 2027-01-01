@@ -90,6 +90,7 @@ return [
             'missing_email' => 'Hiányzik az e-mail-cím',
             'invalid_email' => 'Érvénytelen e-mail-cím',
             'duplicate_in_file' => 'A cím egy korábbi sorban már szerepel',
+            'blocked' => 'A cím vagy a domainje tiltólistán van',
         ],
     ],
     'messages' => [

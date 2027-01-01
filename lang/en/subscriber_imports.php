@@ -90,6 +90,7 @@ return [
             'missing_email' => 'The email address is missing',
             'invalid_email' => 'Invalid email address',
             'duplicate_in_file' => 'The address already appears in an earlier row',
+            'blocked' => 'The address or its domain is on the blocklist',
         ],
     ],
     'messages' => [

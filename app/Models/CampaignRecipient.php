@@ -172,6 +172,7 @@ class CampaignRecipient extends Model
     public function isEligible(): bool
     {
         return $this->subscriber->status === SubscriberStatus::Subscribed
+            && ! BlockedAddress::isBlocked($this->subscriber->email)
             && $this->subscriber->activeMailingLists()
                 ->whereIn('mailing_lists.id', $this->campaign->mailingLists()->select('mailing_lists.id'))
                 ->exists();

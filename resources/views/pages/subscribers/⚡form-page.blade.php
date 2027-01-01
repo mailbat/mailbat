@@ -8,6 +8,7 @@ use App\Models\BounceEvent;
 use App\Models\CustomField;
 use App\Models\MailingList;
 use App\Models\Subscriber;
+use App\Rules\NotBlocked;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -156,7 +157,7 @@ new class extends Component
 
         $this->validate([
             ...$fieldRules,
-            'email' => ['required', 'email', 'max:255', Rule::unique('subscribers', 'email')->ignore($this->subscriber?->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('subscribers', 'email')->ignore($this->subscriber?->id), new NotBlocked],
             'lastName' => ['nullable', 'string', 'max:255'],
             'firstName' => ['nullable', 'string', 'max:255'],
             'status' => ['required', Rule::enum(SubscriberStatus::class)],
@@ -282,6 +283,13 @@ new class extends Component
             {{ $subscriber ? __('subscribers.form.edit_subheading') : __('subscribers.form.create_subheading') }}
         </p>
     </div>
+
+    @if ($subscriber && \App\Models\BlockedAddress::isBlocked($subscriber->email))
+        <div class="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300" data-test="blocked-subscriber">
+            <x-icon.exclamation-triangle class="mt-0.5 size-5 shrink-0" />
+            <p>{{ __('blocklist.subscriber_notice') }} <a href="{{ route('blocklist.index') }}" wire:navigate class="underline">{{ __('blocklist.meta.title') }}</a></p>
+        </div>
+    @endif
 
     <form wire:submit="save" class="flex flex-col gap-6">
         <x-card :heading="__('subscribers.form.details')">
