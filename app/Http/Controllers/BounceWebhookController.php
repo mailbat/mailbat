@@ -29,7 +29,7 @@ class BounceWebhookController extends Controller
 
     public function __invoke(Request $request, BounceProvider $provider, string $token): Response
     {
-        abort_unless(BounceProvider::isWebhookToken($token), 404);
+        abort_unless($provider !== BounceProvider::Mailbox && BounceProvider::isWebhookToken($token), 404);
 
         $payload = json_decode($request->getContent(), true);
 

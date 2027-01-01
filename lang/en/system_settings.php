@@ -29,7 +29,7 @@ return [
         ],
         'bounces' => [
             'label' => 'Bounces',
-            'description' => 'Mailgun and SendGrid sign their notifications; if you enter their key, only signed notifications are accepted. Without it, the secret token of the webhook address protects it.',
+            'description' => 'The bounces and spam complaints arrive from your sending provider\'s webhook, or from a bounce mailbox if you send through a plain SMTP server. Mailgun and SendGrid sign their notifications; if you enter their key, only signed notifications are accepted. Without it, the secret token of the webhook address protects it.',
         ],
         'retention' => [
             'label' => 'Data retention',
@@ -72,6 +72,13 @@ return [
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (the public key).'],
+            'return_path' => ['label' => 'Return-Path address', 'help' => 'The envelope sender of every email: mail servers send their bounces to this address, e.g. bounces@example.com. Use a domain your SPF record covers. Leave it empty to use the sender address.'],
+            'mailbox_protocol' => ['label' => 'Bounce mailbox'],
+            'mailbox_host' => ['label' => 'Mailbox server', 'help' => 'e.g. imap.example.com'],
+            'mailbox_port' => ['label' => 'Mailbox port', 'help' => 'Leave it empty for the usual port: IMAP 993 (SSL) or 143, POP3 995 (SSL) or 110.'],
+            'mailbox_encryption' => ['label' => 'Mailbox encryption'],
+            'mailbox_username' => ['label' => 'Mailbox username'],
+            'mailbox_password' => ['label' => 'Mailbox password'],
         ],
         'retention' => [
             'webhook_deliveries' => ['label' => 'Webhook log (days)', 'help' => 'The finished calls of the outgoing webhooks. Calls still waiting to be retried are kept.'],

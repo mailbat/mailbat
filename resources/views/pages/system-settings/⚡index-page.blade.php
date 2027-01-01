@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\BounceMailbox\CheckBounceMailbox;
+use App\Actions\BounceMailbox\OpenBounceMailbox;
 use App\Actions\CheckSenderDomain;
 use App\Actions\ListBackups;
 use App\Enums\BounceProvider;
@@ -150,11 +152,45 @@ new class extends Component
 
         $webhookUrls = [];
 
-        foreach (BounceProvider::cases() as $provider) {
+        foreach (BounceProvider::webhookProviders() as $provider) {
             $webhookUrls[$provider->value] = $provider->webhookUrl();
         }
 
         return $webhookUrls;
+    }
+
+    /**
+     * The outcome of the last check of the bounce mailbox, if it was checked.
+     *
+     * @return array{checked_at: string, messages: int, bounces: int, error: string|null}|null
+     */
+    #[Computed]
+    public function lastBounceMailboxCheck(): ?array
+    {
+        return CheckBounceMailbox::lastCheck();
+    }
+
+    /**
+     * Check the bounce mailbox right away, e.g. to try the settings just saved.
+     */
+    public function checkBounceMailbox(CheckBounceMailbox $checkBounceMailbox): void
+    {
+        $this->authorize(Permission::SettingsUpdate->value);
+
+        if (! OpenBounceMailbox::isConfigured()) {
+            Toast::danger(__('bounces.mailbox.not_configured'));
+
+            return;
+        }
+
+        $result = $checkBounceMailbox();
+        unset($this->lastBounceMailboxCheck);
+
+        if (is_null($result['error'])) {
+            Toast::success(__('bounces.mailbox.checked', ['messages' => $result['messages'], 'bounces' => $result['bounces']]));
+        } else {
+            Toast::danger(__('bounces.mailbox.failed'));
+        }
     }
 
     /**
@@ -553,9 +589,33 @@ new class extends Component
     @endif
 
     @if ($group === 'bounces' && $this->canUpdate)
+        @php($lastCheck = $this->lastBounceMailboxCheck)
+        <x-card icon="inbox" :heading="__('bounces.mailbox.heading')" :description="__('bounces.mailbox.description')" data-test="bounce-mailbox-card">
+            <div class="flex flex-col gap-2 text-sm">
+                @if (! \App\Actions\BounceMailbox\OpenBounceMailbox::isConfigured())
+                    <p class="text-neutral-500 dark:text-neutral-400">{{ __('bounces.mailbox.not_configured') }}</p>
+                @elseif (is_null($lastCheck))
+                    <p class="text-neutral-500 dark:text-neutral-400">{{ __('bounces.mailbox.never') }}</p>
+                @else
+                    <p class="text-neutral-900 dark:text-neutral-100">{{ __('bounces.mailbox.last_check', ['date' => \Illuminate\Support\Carbon::parse($lastCheck['checked_at'])->translatedFormat(__('formats.datetime')), 'messages' => $lastCheck['messages'], 'bounces' => $lastCheck['bounces']]) }}</p>
+                    @if ($lastCheck['error'])
+                        <p class="break-words text-red-600 dark:text-red-400" data-test="bounce-mailbox-error">{{ __('bounces.mailbox.last_error', ['error' => $lastCheck['error']]) }}</p>
+                    @endif
+                @endif
+            </div>
+
+            <x-slot:footer>
+                <p class="me-auto text-xs text-neutral-500 dark:text-neutral-400">{{ __('bounces.mailbox.schedule') }}</p>
+
+                <x-button size="sm" icon="arrow-path" class="shrink-0 whitespace-nowrap" wire:click="checkBounceMailbox" wire:loading.attr="disabled" wire:target="checkBounceMailbox" data-test="check-bounce-mailbox">
+                    {{ __('bounces.mailbox.check_now') }}
+                </x-button>
+            </x-slot:footer>
+        </x-card>
+
         <x-card icon="arrow-uturn-left" :heading="__('bounces.webhooks.heading')" :description="__('bounces.webhooks.description')" data-test="bounce-webhooks-card">
             <div class="flex flex-col divide-y divide-neutral-200 dark:divide-neutral-800">
-                @foreach (\App\Enums\BounceProvider::cases() as $provider)
+                @foreach (\App\Enums\BounceProvider::webhookProviders() as $provider)
                     <div wire:key="webhook-{{ $provider->value }}" class="flex flex-col gap-2 py-4 first:pt-0 last:pb-0" x-data="{ copied: false, webhookUrl: @js($this->bounceWebhookUrls[$provider->value]) }">
                         <div>
                             <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $provider->label() }}</p>

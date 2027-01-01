@@ -124,6 +124,11 @@ class AppServiceProvider extends ServiceProvider
         if (! is_null($fromName = $setting(SettingField::MailFromName))) {
             config(['mail.from.name' => $fromName]);
         }
+
+        // The envelope sender: the mail servers send their bounces here, e.g. to the bounce mailbox.
+        if (is_string($returnPath = Setting::getValue(SettingField::BouncesReturnPath->value)) && $returnPath !== '') {
+            config(['mail.return_path' => ['address' => $returnPath]]);
+        }
     }
 
     /**

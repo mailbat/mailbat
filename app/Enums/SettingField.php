@@ -33,6 +33,13 @@ enum SettingField: string
 
     case BouncesMailgunSigningKey = 'bounces.mailgun_signing_key';
     case BouncesSendgridVerificationKey = 'bounces.sendgrid_verification_key';
+    case BouncesReturnPath = 'bounces.return_path';
+    case BouncesMailboxProtocol = 'bounces.mailbox_protocol';
+    case BouncesMailboxHost = 'bounces.mailbox_host';
+    case BouncesMailboxPort = 'bounces.mailbox_port';
+    case BouncesMailboxEncryption = 'bounces.mailbox_encryption';
+    case BouncesMailboxUsername = 'bounces.mailbox_username';
+    case BouncesMailboxPassword = 'bounces.mailbox_password';
 
     case RetentionWebhookDeliveries = 'retention.webhook_deliveries';
     case RetentionBounceEvents = 'retention.bounce_events';
@@ -81,12 +88,14 @@ enum SettingField: string
     public function inputType(): string
     {
         return match ($this) {
-            self::SiteContactEmail, self::MailFromAddress => 'email',
+            self::SiteContactEmail, self::MailFromAddress, self::BouncesReturnPath => 'email',
             self::SiteUrl, self::SitePrivacyPolicyUrl => 'url',
             self::MailPort, self::SendingPerMinute, self::SendingPerHour, self::RetentionWebhookDeliveries,
-            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::BackupsKeep => 'number',
-            self::MailPassword => 'password',
-            self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::BackupsDaily => 'select',
+            self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::BackupsKeep,
+            self::BouncesMailboxPort => 'number',
+            self::MailPassword, self::BouncesMailboxPassword => 'password',
+            self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::BackupsDaily, self::BouncesMailboxProtocol,
+            self::BouncesMailboxEncryption => 'select',
             self::FooterAddress, self::FooterDetails => 'textarea',
             default => 'text',
         };
@@ -97,7 +106,7 @@ enum SettingField: string
      */
     public function isEncrypted(): bool
     {
-        return in_array($this, [self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey], true);
+        return in_array($this, [self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey, self::BouncesMailboxPassword], true);
     }
 
     /**
@@ -108,10 +117,15 @@ enum SettingField: string
     public function options(): array
     {
         return match ($this) {
-            self::MailEncryption => [
+            self::MailEncryption, self::BouncesMailboxEncryption => [
                 'tls' => 'TLS',
                 'ssl' => 'SSL',
                 'none' => __('system_settings.options.none'),
+            ],
+            self::BouncesMailboxProtocol => [
+                'disabled' => __('system_settings.options.disabled'),
+                'imap' => 'IMAP',
+                'pop3' => 'POP3',
             ],
             self::TrackingOpens, self::BackupsDaily => [
                 'enabled' => __('system_settings.options.enabled'),
@@ -135,6 +149,8 @@ enum SettingField: string
             self::BackupsKeep => 7,
             self::MailPort => 587,
             self::MailEncryption => 'tls',
+            self::BouncesMailboxProtocol => 'disabled',
+            self::BouncesMailboxEncryption => 'ssl',
             self::RetentionWebhookDeliveries, self::RetentionFailedJobs => 30,
             self::RetentionSubscriberImports => 90,
             self::RetentionBounceEvents => 365,
@@ -150,15 +166,17 @@ enum SettingField: string
         return match ($this) {
             self::SiteName => ['required', 'string', 'max:255'],
             self::SiteUrl, self::SitePrivacyPolicyUrl => ['nullable', 'url', 'max:255'],
-            self::SiteContactEmail, self::MailFromAddress => ['nullable', 'email', 'max:255'],
-            self::MailPort => ['nullable', 'integer', 'between:1,65535'],
+            self::SiteContactEmail, self::MailFromAddress, self::BouncesReturnPath => ['nullable', 'email', 'max:255'],
+            self::MailPort, self::BouncesMailboxPort => ['nullable', 'integer', 'between:1,65535'],
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
             self::RetentionFailedJobs => ['nullable', 'integer', 'between:1,36500'],
-            self::MailEncryption, self::TrackingOpens, self::BackupsDaily => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::MailEncryption, self::TrackingOpens, self::BackupsDaily, self::BouncesMailboxProtocol,
+            self::BouncesMailboxEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
             self::BackupsKeep => ['required', 'integer', 'between:1,365'],
             self::SiteTimezone => ['required', 'timezone:all'],
-            self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey => ['nullable', 'string', 'max:1000'],
+            self::MailPassword, self::BouncesMailgunSigningKey, self::BouncesSendgridVerificationKey,
+            self::BouncesMailboxPassword => ['nullable', 'string', 'max:1000'],
             self::FooterAddress, self::FooterDetails => ['nullable', 'string', 'max:500'],
             default => ['nullable', 'string', 'max:255'],
         };

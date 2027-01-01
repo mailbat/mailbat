@@ -29,7 +29,7 @@ return [
         ],
         'bounces' => [
             'label' => 'Visszapattanások',
-            'description' => 'A Mailgun és a SendGrid aláírja az értesítéseit; ha megadod a kulcsukat, csak az aláírt értesítéseket fogadjuk el. Nélküle a webhook-cím titkos tokenje véd.',
+            'description' => 'A visszapattanások és spampanaszok a küldőszolgáltató webhookján érkeznek, vagy sima SMTP-szerver esetén egy bounce-postafiókból. A Mailgun és a SendGrid aláírja az értesítéseit; ha megadod a kulcsukat, csak az aláírt értesítéseket fogadjuk el. Nélküle a webhook-cím titkos tokenje véd.',
         ],
         'retention' => [
             'label' => 'Adatmegőrzés',
@@ -71,6 +71,13 @@ return [
         ],
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
+            'return_path' => ['label' => 'Return-Path cím', 'help' => 'Minden levél borítékfeladója: a levelezőszerverek ide küldik a visszapattanó leveleket, pl. bounces@example.com. Olyan domaint használj, amelyet az SPF-rekordod lefed. Ha üres, a feladó címe lesz az.'],
+            'mailbox_protocol' => ['label' => 'Bounce-postafiók'],
+            'mailbox_host' => ['label' => 'Postafiók szervere', 'help' => 'pl. imap.example.com'],
+            'mailbox_port' => ['label' => 'Postafiók portja', 'help' => 'Üresen a szokásos port: IMAP 993 (SSL) vagy 143, POP3 995 (SSL) vagy 110.'],
+            'mailbox_encryption' => ['label' => 'Postafiók titkosítása'],
+            'mailbox_username' => ['label' => 'Postafiók felhasználóneve'],
+            'mailbox_password' => ['label' => 'Postafiók jelszava'],
             'sendgrid_verification_key' => ['label' => 'SendGrid – Verification key', 'help' => 'SendGrid: Settings → Mail Settings → Event Webhook → Signed Event Webhook (a nyilvános kulcs).'],
         ],
         'retention' => [

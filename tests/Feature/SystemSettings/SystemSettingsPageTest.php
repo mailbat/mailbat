@@ -158,7 +158,7 @@ test('the bounces tab shows the webhook address of each provider to those who ma
     $page = Livewire::test('pages::system-settings.index-page', ['group' => 'bounces'])
         ->assertSee('data-test="bounce-webhooks-card"', false);
 
-    foreach (BounceProvider::cases() as $provider) {
+    foreach (BounceProvider::webhookProviders() as $provider) {
         $page->assertSee(e($provider->webhookUrl()), false)
             ->assertSee(Js::from($provider->webhookUrl())->toHtml(), false);
     }
