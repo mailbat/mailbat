@@ -43,4 +43,10 @@ return [
             'started_at' => 'Indítva',
         ],
     ],
+    'deliverability' => [
+        'heading' => 'Panaszok és visszapattanások',
+        'description' => 'Az elmúlt :days nap spampanaszai és visszapattanásai az ezalatt kiküldött összes levélhez képest. A Gmail és a Yahoo :limit alatti panaszarányt vár.',
+        'campaign_warning' => 'A(z) „:campaign” kampány átlépte a határt: :complaint_rate spampanasz, :bounce_rate végleges visszapattanás.',
+        'view' => 'Statisztika megnyitása',
+    ],
 ];

@@ -446,4 +446,16 @@ return [
             'apple_privacy' => 'Apple Mail Privacy Protection',
         ],
     ],
+    'deliverability' => [
+        'heading' => 'Complaints and bounces',
+        'description' => 'Gmail and Yahoo expect the spam complaints to stay under :limit of the emails (aim for under :target). The complaints and bounces are put down to the campaign email the subscriber got last before them.',
+        'complaint_rate' => 'Spam complaint rate',
+        'bounce_rate' => 'Hard bounce rate',
+        'complaints' => '{1} :count complaint|[0,*] :count complaints',
+        'bounces' => ':hard hard, :soft soft bounces',
+        'limits' => 'aim for under :target, limit :limit',
+        'too_few' => 'Fewer than :count emails were sent: the rates are too uncertain yet to warn about.',
+        'complaint_warning' => 'The spam complaint rate of this campaign is :rate, over the :limit that Gmail and Yahoo accept: they may start to filter or refuse your emails. Check who the campaign goes to and whether they expect it, and make the unsubscribe link easy to find.',
+        'bounce_warning' => 'The hard bounce rate of this campaign is :rate, over :limit: the list holds many addresses that do not exist. Clean it (import only addresses that signed up, use double opt-in) before sending more.',
+    ],
 ];

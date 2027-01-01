@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\MeasureDeliverability;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
@@ -268,6 +269,17 @@ new class extends Component
     }
 
     /**
+     * The spam complaint and bounce rates of the campaign (see MeasureDeliverability).
+     *
+     * @return array{sent: int, complaints: int, hard_bounces: int, soft_bounces: int, complaint_rate: float, bounce_rate: float, complaint_level: string, bounce_level: string}
+     */
+    #[Computed]
+    public function deliverability(): array
+    {
+        return app(MeasureDeliverability::class)->forCampaign($this->campaign);
+    }
+
+    /**
      * The opens and clicks taken for machines' (see DetectMachineTraffic), left out of the figures.
      *
      * @return array{opens: int, clicks: int}
@@ -348,6 +360,21 @@ new class extends Component
                 {{ __('campaigns.machine_traffic.left_out', ['opens' => number_format($machineTraffic['opens'], 0, ',', ' '), 'clicks' => number_format($machineTraffic['clicks'], 0, ',', ' ')]) }}
             </p>
         @endif
+
+        {{-- Complaints and bounces --}}
+        @php
+            $deliverability = $this->deliverability;
+        @endphp
+        @if ($deliverability['complaint_level'] === 'danger' || $deliverability['bounce_level'] === 'danger')
+            <div class="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300" data-test="deliverability-warning">
+                <x-icon.exclamation-triangle class="mt-0.5 size-5 shrink-0" />
+                <p>{{ $deliverability['complaint_level'] === 'danger' ? __('campaigns.deliverability.complaint_warning', ['rate' => MeasureDeliverability::format($deliverability['complaint_rate']), 'limit' => MeasureDeliverability::format(MeasureDeliverability::COMPLAINT_LIMIT)]) : __('campaigns.deliverability.bounce_warning', ['rate' => MeasureDeliverability::format($deliverability['bounce_rate']), 'limit' => MeasureDeliverability::format(MeasureDeliverability::BOUNCE_LIMIT)]) }}</p>
+            </div>
+        @endif
+
+        <x-card icon="shield-check" :heading="__('campaigns.deliverability.heading')" :description="__('campaigns.deliverability.description', ['target' => MeasureDeliverability::format(MeasureDeliverability::COMPLAINT_TARGET), 'limit' => MeasureDeliverability::format(MeasureDeliverability::COMPLAINT_LIMIT)])" data-test="deliverability">
+            <x-deliverability-rates :rates="$deliverability" />
+        </x-card>
 
         {{-- Where the recipients are --}}
         <x-card icon="queue-list" :heading="__('campaigns.stats.funnel')" :description="__('campaigns.stats.funnel_description')" flush>

@@ -446,4 +446,16 @@ return [
             'apple_privacy' => 'Apple Mail Privacy Protection',
         ],
     ],
+    'deliverability' => [
+        'heading' => 'Panaszok és visszapattanások',
+        'description' => 'A Gmail és a Yahoo azt várja, hogy a spampanaszok a levelek :limit-a alatt maradjanak (a cél :target alatt). A panaszokat és a visszapattanásokat annak a kampánylevélnek tulajdonítjuk, amelyet a feliratkozó utoljára kapott előttük.',
+        'complaint_rate' => 'Spampanasz-arány',
+        'bounce_rate' => 'Végleges visszapattanási arány',
+        'complaints' => '{1} :count panasz|[0,*] :count panasz',
+        'bounces' => ':hard végleges, :soft átmeneti visszapattanás',
+        'limits' => 'cél :target alatt, határ :limit',
+        'too_few' => 'Még kevesebb mint :count levél ment ki: az arányok túl bizonytalanok ahhoz, hogy figyelmeztessünk.',
+        'complaint_warning' => 'A kampány spampanasz-aránya :rate, ez több a Gmail és a Yahoo által elfogadott :limit-nál: elkezdhetik szűrni vagy visszautasítani a leveleidet. Nézd meg, kiknek megy a kampány és számítanak-e rá, és legyen könnyen megtalálható a leiratkozó link.',
+        'bounce_warning' => 'A kampány végleges visszapattanási aránya :rate, ez több :limit-nál: a listán sok nem létező cím van. Tisztítsd meg (csak feliratkozott címeket importálj, használj dupla megerősítést), mielőtt tovább küldesz.',
+    ],
 ];
