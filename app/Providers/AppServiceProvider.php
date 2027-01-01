@@ -14,6 +14,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\QueryException;
+use Illuminate\Filesystem\Filesystem as Files;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Date;
@@ -52,7 +53,7 @@ class AppServiceProvider extends ServiceProvider
     protected function registerBladeCompiler(): void
     {
         $this->app->singleton('blade.compiler', function (Application $app): BladeCompiler {
-            $blade = new class($app['files'], $app['config']['view.compiled'], $app['config']->get('view.relative_hash', false) ? $app->basePath() : '', $app['config']->get('view.cache', true), $app['config']->get('view.compiled_extension', 'php'), $app['config']->get('view.check_cache_timestamps', true)) extends BladeCompiler
+            $blade = new class($app->make(Files::class), config('view.compiled'), config('view.relative_hash', false) ? $app->basePath() : '', config('view.cache', true), config('view.compiled_extension', 'php'), config('view.check_cache_timestamps', true)) extends BladeCompiler
             {
                 /**
                  * Get the path to the compiled version of a view, within the current cache path.
