@@ -85,7 +85,9 @@ class SendCampaignEmail implements ShouldQueue
         }
 
         try {
-            Mail::to($recipient->subscriber->email)->send(new CampaignMail($email, $recipient));
+            // Through the sender it was queued for (see campaigns:send-due), or the default one.
+            $pendingMail = is_null($recipient->sender) ? Mail::to($recipient->subscriber->email) : $recipient->sender->mailer()->to($recipient->subscriber->email);
+            $pendingMail->send(new CampaignMail($email, $recipient));
         } catch (Throwable $exception) {
             // The mail server did not take it: the next attempt may send it again.
             $delivery->delete();
@@ -132,6 +134,7 @@ class SendCampaignEmail implements ShouldQueue
 
         return $recipient->deliveries()->createOrFirst(['campaign_email_id' => $email->id], [
             'campaign_id' => $recipient->campaign_id,
+            'sender_id' => $recipient->sender_id,
             'subject' => $email->subjectFor($recipient),
             'subject_variant' => $email->testedSubjectVariantFor($recipient),
             'status' => $status,

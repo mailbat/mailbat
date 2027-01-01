@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $subject
  * @property int|null $subject_variant The variant of the subject's A/B test it was sent with (0 = A); null outside a test.
  * @property CampaignDeliveryStatus $status
+ * @property int|null $sender_id the sender it went out through; null: the default one (or one deleted since)
  * @property string|null $error
  * @property Carbon $sent_at
  * @property Carbon|null $opened_at
@@ -37,7 +38,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read CampaignEmail|null $email
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['campaign_id', 'campaign_email_id', 'subject', 'subject_variant', 'status', 'error', 'sent_at', 'opened_at', 'open_count', 'clicked_at', 'click_count'])]
+#[Fillable(['campaign_id', 'campaign_email_id', 'sender_id', 'subject', 'subject_variant', 'status', 'error', 'sent_at', 'opened_at', 'open_count', 'clicked_at', 'click_count'])]
 class CampaignDelivery extends Model
 {
     /** @use HasFactory<CampaignDeliveryFactory> */
@@ -116,6 +117,14 @@ class CampaignDelivery extends Model
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
+    }
+
+    /**
+     * @return BelongsTo<Sender, $this>
+     */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(Sender::class);
     }
 
     /**

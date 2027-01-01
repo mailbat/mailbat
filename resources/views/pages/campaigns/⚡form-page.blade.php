@@ -6,6 +6,7 @@ use App\Livewire\Toast;
 use App\Models\Campaign;
 use App\Models\MailingList;
 use App\Models\Segment;
+use App\Models\Sender;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
@@ -49,6 +50,12 @@ new class extends Component
      */
     public bool $inPublicArchive = false;
 
+    /**
+     * The sender the emails go out through: '' for the default one, 'rotate' for all active senders in turn, or the
+     * uuid of a sender.
+     */
+    public string $selectedSender = '';
+
     public function mount(?Campaign $campaign = null): void
     {
         $this->campaign = $campaign?->exists ? $campaign : null;
@@ -60,6 +67,7 @@ new class extends Component
             $this->selectedSegment = (string) $this->campaign->segment?->uuid;
             $this->tracksOpens = $this->campaign->tracks_opens;
             $this->inPublicArchive = $this->campaign->in_public_archive;
+            $this->selectedSender = $this->campaign->rotates_senders ? 'rotate' : (string) $this->campaign->sender?->uuid;
         }
 
         Head::title($this->campaign ? __('campaigns.form.edit_title') : __('campaigns.form.create_title'));
@@ -97,6 +105,28 @@ new class extends Component
     }
 
     /**
+     * The senders that can be chosen, keyed by their value in $selectedSender. A switched off sender is offered too,
+     * marked as such, as its campaigns fall back on the default one.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function availableSenders(): array
+    {
+        $senders = ['' => __('senders.campaign.default')];
+
+        foreach (Sender::query()->orderBy('name')->get() as $sender) {
+            $senders[$sender->uuid] = $sender->is_active ? $sender->name : __('senders.campaign.inactive', ['name' => $sender->name]);
+        }
+
+        if (count($senders) > 1) {
+            $senders['rotate'] = __('senders.campaign.rotate');
+        }
+
+        return $senders;
+    }
+
+    /**
      * Whether the segment can still be changed: until the campaign has ended.
      */
     public function canChangeSegment(): bool
@@ -126,18 +156,26 @@ new class extends Component
             'selectedSegment' => ['nullable', 'string', Rule::in(array_keys($this->availableSegments))],
             'tracksOpens' => ['boolean'],
             'inPublicArchive' => ['boolean'],
+            'selectedSender' => ['nullable', 'string', Rule::in(array_keys($this->availableSenders))],
         ], attributes: [
             'name' => __('campaigns.form.name'),
             'type' => __('campaigns.form.type'),
             'selectedLists' => __('campaigns.form.lists'),
             'selectedLists.*' => __('campaigns.form.lists'),
             'selectedSegment' => __('segments.campaign.heading'),
+            'selectedSender' => __('senders.campaign.heading'),
         ]);
 
         $isNewCampaign = is_null($this->campaign);
 
         $campaign = $this->campaign ?? new Campaign;
-        $campaign->fill(['name' => $this->name, 'tracks_opens' => $this->tracksOpens, 'in_public_archive' => $this->inPublicArchive]);
+        $campaign->fill([
+            'name' => $this->name,
+            'tracks_opens' => $this->tracksOpens,
+            'in_public_archive' => $this->inPublicArchive,
+            'rotates_senders' => $this->selectedSender === 'rotate',
+            'sender_id' => in_array($this->selectedSender, ['', 'rotate'], true) ? null : Sender::query()->where('uuid', $this->selectedSender)->value('id'),
+        ]);
 
         if ($this->canChangeType()) {
             $campaign->type = CampaignType::from($this->type);
@@ -270,6 +308,21 @@ new class extends Component
                 <p class="mt-3 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
             @enderror
         </x-card>
+
+        @if (count($this->availableSenders) > 1)
+            <x-card icon="server-stack" :heading="__('senders.campaign.heading')" :description="__('senders.campaign.description')" data-test="campaign-sender">
+                <x-select
+                    name="selectedSender"
+                    wire:model="selectedSender"
+                    :aria-label="__('senders.campaign.heading')"
+                    :options="$this->availableSenders"
+                />
+
+                @error('selectedSender')
+                    <p class="mt-3 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </x-card>
+        @endif
 
         <x-card icon="eye" :heading="__('campaigns.form.tracking')" :description="__('campaigns.form.tracking_description')">
             <div class="space-y-1.5">

@@ -208,6 +208,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::livewire('/system-settings', 'pages::system-settings.index-page')->name('system-settings.edit')
         ->can(Permission::SettingsView->value);
+
+    Route::livewire('/senders', 'pages::senders.index-page')->name('senders.index')
+        ->can(Permission::SettingsView->value);
+    Route::livewire('/senders/create', 'pages::senders.form-page')->name('senders.create')
+        ->can(Permission::SettingsUpdate->value);
+    Route::livewire('/senders/{sender:uuid}/edit', 'pages::senders.form-page')->name('senders.edit')
+        ->can(Permission::SettingsView->value);
 });
 
 require __DIR__.'/settings.php';

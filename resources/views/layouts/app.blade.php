@@ -154,6 +154,10 @@
                         <x-sidebar.item icon="cog-6-tooth" :href="route('system-settings.edit')" :current="request()->routeIs('system-settings.*')" wire:navigate>
                             {{ __('System settings') }}
                         </x-sidebar.item>
+
+                        <x-sidebar.item icon="server-stack" :href="route('senders.index')" :current="request()->routeIs('senders.*')" wire:navigate>
+                            {{ __('senders.meta.title') }}
+                        </x-sidebar.item>
                     @endcan
 
                     @can(\App\Enums\Permission::SettingsView->value)

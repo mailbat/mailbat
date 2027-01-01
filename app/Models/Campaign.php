@@ -32,6 +32,8 @@ use Illuminate\Support\Str;
  * @property CampaignType $type
  * @property CampaignStatus $status
  * @property int|null $segment_id
+ * @property int|null $sender_id The sender its emails go out through; null: the default one of the system settings.
+ * @property bool $rotates_senders Whether its emails go out through all the active senders in turn instead (see campaigns:send-due).
  * @property Carbon|null $scheduled_at When a draft broadcast is to be started by itself (stored in UTC).
  * @property Carbon|null $started_at
  * @property Carbon|null $paused_at
@@ -43,13 +45,14 @@ use Illuminate\Support\Str;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Segment|null $segment
+ * @property-read Sender|null $sender
  * @property-read Collection<int, MailingList> $mailingLists
  * @property-read Collection<int, CampaignEmail> $emails
  * @property-read Collection<int, CampaignRecipient> $recipients
  * @property-read Collection<int, CampaignDelivery> $deliveries
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['name', 'type', 'segment_id', 'scheduled_at', 'tracks_opens', 'in_public_archive', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
+#[Fillable(['name', 'type', 'segment_id', 'sender_id', 'rotates_senders', 'scheduled_at', 'tracks_opens', 'in_public_archive', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
 class Campaign extends Model
 {
     /** @use HasFactory<CampaignFactory> */
@@ -76,6 +79,7 @@ class Campaign extends Model
         'paused_seconds' => 0,
         'tracks_opens' => true,
         'in_public_archive' => false,
+        'rotates_senders' => false,
     ];
 
     /**
@@ -88,6 +92,7 @@ class Campaign extends Model
             'status' => CampaignStatus::class,
             'tracks_opens' => 'boolean',
             'in_public_archive' => 'boolean',
+            'rotates_senders' => 'boolean',
             'paused_seconds' => 'integer',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
@@ -125,6 +130,14 @@ class Campaign extends Model
     public function segment(): BelongsTo
     {
         return $this->belongsTo(Segment::class);
+    }
+
+    /**
+     * @return BelongsTo<Sender, $this>
+     */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(Sender::class);
     }
 
     /**
@@ -198,6 +211,8 @@ class Campaign extends Model
                 'name' => Str::limit(__('campaigns.duplicate.name', ['name' => $this->name]), 255, ''),
                 'type' => $this->type,
                 'segment_id' => $this->segment_id,
+                'sender_id' => $this->sender_id,
+                'rotates_senders' => $this->rotates_senders,
                 'tracks_opens' => $this->tracks_opens,
                 'status' => CampaignStatus::Draft,
             ]);

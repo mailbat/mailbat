@@ -10,7 +10,9 @@ use App\Jobs\SendCampaignEmail;
 use App\Models\Campaign;
 use App\Models\CampaignDelivery;
 use App\Models\CampaignRecipient;
+use App\Models\Sender;
 use App\Models\Setting;
+use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -20,7 +22,12 @@ use RuntimeException;
 
 /**
  * Runs every minute. The due emails of all running campaigns are queued in the order they became due, so when the
- * sending limits of the system settings hold some back, every campaign gets its turn; the rest wait for the next run.
+ * sending limits hold some back, every campaign gets its turn; the rest wait for the next run.
+ *
+ * Every sender has limits of its own: the default one (the Mail tab of the system settings) those of the Sending tab,
+ * the other senders (see Sender) their own. Each email is given its sender when it is queued: the one of its campaign,
+ * or for a campaign that rotates its senders the next active sender that has room left. A campaign whose sender is
+ * switched off goes out through the default one. When a sender reaches its limits only its campaigns wait.
  *
  * The limits count the emails waiting in the queue too, so a queue worker that was stopped for a while does not send a
  * pile of them at once when it starts again:
@@ -57,9 +64,40 @@ class SendDueCampaignEmails extends Command
      */
     private const int CLAIM_BATCH_SIZE = 500;
 
+    /**
+     * The key of the default sender (the Mail tab of the system settings) in the budgets.
+     */
+    private const string DEFAULT_SENDER = 'default';
+
+    /**
+     * The keys of the other senders in the budgets are this followed by their id.
+     */
+    private const string SENDER_KEY_PREFIX = 'sender:';
+
+    /**
+     * How many more emails each sender may be given in this run (see senderBudgets()).
+     *
+     * @var array<string, int|null>
+     */
+    private array $senderBudgets = [];
+
+    /**
+     * The campaigns whose senders reached their limits in this run.
+     *
+     * @var array<int, true>
+     */
+    private array $heldBackCampaignIds = [];
+
+    /**
+     * Where the campaigns that rotate their senders go on in the list of the senders.
+     */
+    private int $rotation = 0;
+
     public function handle(): int
     {
         $enrolledCount = 0;
+        $this->heldBackCampaignIds = [];
+        $this->rotation = 0;
 
         $this->startScheduledCampaigns();
 
@@ -75,13 +113,15 @@ class SendDueCampaignEmails extends Command
             $campaign->releaseDueBroadcastEmail();
         }
 
-        $waitingInQueue = CampaignRecipient::query()
+        $waitingBySender = CampaignRecipient::query()
             ->where('queued_at', '>=', now()->subHours(self::QUEUED_EMAILS_COUNTED_FOR_HOURS))
-            ->count();
-        $limitBudget = $this->sendingLimitBudget($waitingInQueue);
-        $queueRoom = $this->queueRoom($waitingInQueue);
-        $budget = is_null($limitBudget) ? $queueRoom : min($limitBudget, $queueRoom);
-        $queuedCount = $this->queueDueEmails($budget);
+            ->groupBy('sender_id')
+            ->selectRaw('sender_id, count(*) as aggregate')
+            ->toBase()
+            ->pluck('aggregate', 'sender_id');
+        $queueRoom = $this->queueRoom((int) $waitingBySender->sum());
+        $this->senderBudgets = $this->senderBudgets($waitingBySender->all());
+        $queuedCount = $this->queueDueEmails($queueRoom);
 
         foreach ($campaigns as $campaign) {
             // E.g. the last recipients dropped out, or the emails they waited for were deleted.
@@ -89,9 +129,9 @@ class SendDueCampaignEmails extends Command
         }
 
         $heldBack = match (true) {
-            $queuedCount < $budget => '',
-            ! is_null($limitBudget) && $limitBudget <= $queueRoom => ' (sending limit reached)',
-            default => ' (queue full)',
+            $this->heldBackCampaignIds !== [] => ' (sending limit reached)',
+            $queuedCount >= $queueRoom => ' (queue full)',
+            default => '',
         };
         $this->components->info("Enrolled: {$enrolledCount}, queued: {$queuedCount}{$heldBack}.");
 
@@ -120,38 +160,114 @@ class SendDueCampaignEmails extends Command
     }
 
     /**
-     * Queue the due emails of the running campaigns, the longest due first, at most $budget of them.
+     * Queue the due emails of the running campaigns, the longest due first, at most $queueRoom of them, each through
+     * the sender chosen for it. The campaigns whose senders reached their limits are skipped.
      */
-    private function queueDueEmails(int $budget): int
+    private function queueDueEmails(int $queueRoom): int
     {
         $queuedCount = 0;
 
-        // Every recipient fetched leaves the due ones (it is claimed, here or by a concurrent run), so each round
-        // takes the next ones from the top; paging would skip some.
-        while ($queuedCount < $budget) {
+        // Every recipient fetched leaves the due ones (it is claimed, here or by a concurrent run, or its campaign is
+        // held back), so each round takes the next ones from the top; paging would skip some.
+        while ($queuedCount < $queueRoom) {
             $recipients = CampaignRecipient::query()
+                ->with('campaign:id,sender_id,rotates_senders')
                 ->whereIn('campaign_id', Campaign::query()->where('status', CampaignStatus::Active)->select('id'))
+                ->whereNotIn('campaign_id', array_keys($this->heldBackCampaignIds))
                 ->where('status', CampaignRecipientStatus::Active)
                 ->whereNotNull('next_send_at')
                 ->where('next_send_at', '<=', now())
                 ->orderBy('next_send_at')
                 ->orderBy('id')
-                ->limit(min(self::CLAIM_BATCH_SIZE, $budget - $queuedCount))
+                ->limit(min(self::CLAIM_BATCH_SIZE, $queueRoom - $queuedCount))
                 ->get();
 
             if ($recipients->isEmpty()) {
                 break;
             }
 
-            $claimedIds = array_flip($this->claim($recipients->modelKeys()));
+            $senderKeys = [];
+
+            foreach ($recipients as $recipient) {
+                if (isset($this->heldBackCampaignIds[$recipient->campaign_id])) {
+                    continue;
+                }
+
+                $senderKey = $this->senderKeyFor($recipient->campaign);
+
+                if (is_null($senderKey)) {
+                    $this->heldBackCampaignIds[$recipient->campaign_id] = true;
+
+                    continue;
+                }
+
+                $senderKeys[$recipient->id] = $senderKey;
+
+                if (! is_null($this->senderBudgets[$senderKey])) {
+                    $this->senderBudgets[$senderKey]--;
+                }
+            }
+
+            if ($senderKeys === []) {
+                continue;
+            }
+
+            $claimedIds = array_flip($this->claim(array_keys($senderKeys)));
             $claimed = $recipients->filter(fn (CampaignRecipient $recipient): bool => isset($claimedIds[$recipient->id]));
 
-            $claimed->each(fn (CampaignRecipient $recipient) => $recipient->forceFill(['next_send_at' => null, 'queued_at' => now()])->syncOriginal());
+            foreach ($claimed->groupBy(fn (CampaignRecipient $recipient): string => $senderKeys[$recipient->id]) as $senderKey => $group) {
+                CampaignRecipient::query()->whereKey($group->modelKeys())->update(['sender_id' => $this->senderIdOf((string) $senderKey)]);
+            }
+
+            $claimed->each(fn (CampaignRecipient $recipient) => $recipient->forceFill([
+                'next_send_at' => null,
+                'queued_at' => now(),
+                'sender_id' => $this->senderIdOf($senderKeys[$recipient->id]),
+            ])->syncOriginal()->unsetRelation('campaign'));
             Queue::bulk($claimed->map(fn (CampaignRecipient $recipient): SendCampaignEmail => new SendCampaignEmail($recipient))->values()->all());
             $queuedCount += $claimed->count();
         }
 
         return $queuedCount;
+    }
+
+    /**
+     * The sender the next email of the campaign goes out through (see senderBudgets() for the keys), or null when it
+     * has no room left under its limits.
+     */
+    private function senderKeyFor(Campaign $campaign): ?string
+    {
+        $pool = array_values(array_filter(array_keys($this->senderBudgets), fn (string $key): bool => $key !== self::DEFAULT_SENDER));
+
+        if ($campaign->rotates_senders && $pool !== []) {
+            foreach (range(1, count($pool)) as $ignored) {
+                $senderKey = $pool[$this->rotation++ % count($pool)];
+
+                if ($this->hasRoom($senderKey)) {
+                    return $senderKey;
+                }
+            }
+
+            return null;
+        }
+
+        $senderKey = self::SENDER_KEY_PREFIX.$campaign->sender_id;
+
+        if ($campaign->rotates_senders || is_null($campaign->sender_id) || ! array_key_exists($senderKey, $this->senderBudgets)) {
+            $senderKey = self::DEFAULT_SENDER;
+        }
+
+        return $this->hasRoom($senderKey) ? $senderKey : null;
+    }
+
+    private function hasRoom(string $senderKey): bool
+    {
+        return is_null($this->senderBudgets[$senderKey]) || $this->senderBudgets[$senderKey] > 0;
+    }
+
+    private function senderIdOf(string $senderKey): ?int
+    {
+        return $senderKey === self::DEFAULT_SENDER ? null : (int) substr($senderKey, strlen(self::SENDER_KEY_PREFIX));
     }
 
     /**
@@ -180,13 +296,43 @@ class SendDueCampaignEmails extends Command
     }
 
     /**
-     * How many emails may be queued now under the sending limits of the system settings; null when there is none.
+     * How many emails each sender may be given now under its limits, null for one without limits: the default sender
+     * under DEFAULT_SENDER, the active senders under SENDER_KEY_PREFIX and their id.
+     *
+     * @param  array<int|string, int|string>  $waitingBySender  The emails waiting in the queue by sender id ('' for the default one).
+     * @return array<string, int|null>
      */
-    private function sendingLimitBudget(int $waitingInQueue): ?int
+    private function senderBudgets(array $waitingBySender): array
     {
         $perMinute = Setting::getValue(SettingField::SendingPerMinute->value);
         $perHour = Setting::getValue(SettingField::SendingPerHour->value);
 
+        $budgets = [self::DEFAULT_SENDER => $this->budgetUnder(
+            is_null($perMinute) ? null : (int) $perMinute,
+            is_null($perHour) ? null : (int) $perHour,
+            (int) ($waitingBySender[''] ?? 0),
+            fn (): int => CampaignDelivery::query()->whereNull('sender_id')->where('sent_at', '>', now()->subHour())->count(),
+        )];
+
+        foreach (Sender::query()->active()->orderBy('id')->get() as $sender) {
+            $budgets[self::SENDER_KEY_PREFIX.$sender->id] = $this->budgetUnder(
+                $sender->per_minute,
+                $sender->per_hour,
+                (int) ($waitingBySender[$sender->id] ?? 0),
+                fn (): int => $sender->deliveries()->where('sent_at', '>', now()->subHour())->count(),
+            );
+        }
+
+        return $budgets;
+    }
+
+    /**
+     * How many emails a sender may be given under its limits; null when it has none.
+     *
+     * @param  Closure(): int  $sentInLastHour
+     */
+    private function budgetUnder(?int $perMinute, ?int $perHour, int $waitingInQueue, Closure $sentInLastHour): ?int
+    {
         if (is_null($perMinute) && is_null($perHour)) {
             return null;
         }
@@ -194,13 +340,11 @@ class SendDueCampaignEmails extends Command
         $budgets = [];
 
         if (! is_null($perMinute)) {
-            $budgets[] = (int) $perMinute - $waitingInQueue;
+            $budgets[] = $perMinute - $waitingInQueue;
         }
 
         if (! is_null($perHour)) {
-            $sentInLastHour = CampaignDelivery::query()->where('sent_at', '>', now()->subHour())->count();
-
-            $budgets[] = (int) $perHour - $sentInLastHour - $waitingInQueue;
+            $budgets[] = $perHour - $sentInLastHour() - $waitingInQueue;
         }
 
         return max(0, min($budgets));
