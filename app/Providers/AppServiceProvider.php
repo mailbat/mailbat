@@ -12,6 +12,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\View\Compilers\BladeCompiler;
+use Illuminate\View\DynamicComponent;
 use Laravel\Head\Facades\Head;
 use Laravel\Head\HeadBuilder;
 
@@ -34,7 +37,47 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->registerBladeCompiler();
+    }
+
+    /**
+     * Register the framework's Blade compiler with one change: a compiled path remembered under another cache path is
+     * worked out again.
+     *
+     * Blaze renders folded components with the cache path of the compiler switched to a temporary folder, but it does
+     * not restore the compiled paths the compiler remembers since Laravel 13.50. A component first reached while
+     * folding would then keep its temporary compiled file, which defines the folded variant of its function, and a page
+     * rendering the component later fails with a call to an undefined function.
+     */
+    protected function registerBladeCompiler(): void
+    {
+        $this->app->singleton('blade.compiler', function (Application $app): BladeCompiler {
+            $blade = new class($app['files'], $app['config']['view.compiled'], $app['config']->get('view.relative_hash', false) ? $app->basePath() : '', $app['config']->get('view.cache', true), $app['config']->get('view.compiled_extension', 'php'), $app['config']->get('view.check_cache_timestamps', true)) extends BladeCompiler
+            {
+                /**
+                 * Get the path to the compiled version of a view, within the current cache path.
+                 *
+                 * @param  string  $path
+                 * @return string
+                 */
+                public function getCompiledPath($path)
+                {
+                    $compiledPath = parent::getCompiledPath($path);
+
+                    if (dirname($compiledPath) === rtrim($this->cachePath, '\/')) {
+                        return $compiledPath;
+                    }
+
+                    unset($this->compiledPaths[(string) $path]);
+
+                    return parent::getCompiledPath($path);
+                }
+            };
+
+            $blade->component('dynamic-component', DynamicComponent::class);
+
+            return $blade;
+        });
     }
 
     /**

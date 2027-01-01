@@ -14,14 +14,6 @@ beforeEach(function () {
     Mail::fake();
 });
 
-/**
- * The membership of the subscriber on the list, with its consent columns.
- */
-function membershipOf(Subscriber $subscriber, MailingList $mailingList): object
-{
-    return $subscriber->mailingLists()->whereKey($mailingList->id)->firstOrFail()->pivot;
-}
-
 test('signing up on a form records the form and the visitor address', function () {
     $form = SubscriptionForm::factory()->create(['name' => 'Footer form']);
 
