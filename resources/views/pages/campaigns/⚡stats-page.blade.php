@@ -69,7 +69,7 @@ new class extends Component
      * One row per email of the sequence (plus one for the deliveries of deleted emails, if any): how many recipients
      * wait for it, got it, opened it, clicked in it, or failed to get it.
      *
-     * @return list<array{position: int|null, subject: string, waiting: int, sent: int, opened: int, clicked: int, failed: int}>
+     * @return list<array{position: int|null, subject: string, waiting: int, sent: int, opened: int, clicked: int, failed: int, unsubscribed: int, bounced: int, complained: int}>
      */
     #[Computed]
     public function funnel(): array
@@ -168,6 +168,28 @@ new class extends Component
     public function deliverability(): array
     {
         return app(MeasureDeliverability::class)->forCampaign($this->campaign);
+    }
+
+    /**
+     * The first openings and the clicks in each of the first hours after the sending (see SummarizeCampaign::hourly()).
+     *
+     * @return array{opens: list<int>, clicks: list<int>, later_opens: int, later_clicks: int}
+     */
+    #[Computed]
+    public function hourly(): array
+    {
+        return app(SummarizeCampaign::class)->hourly($this->campaign);
+    }
+
+    /**
+     * The campaign beside the previous campaigns of its type (see SummarizeCampaign::comparison()).
+     *
+     * @return array{current: array<string, mixed>, previous: list<array<string, mixed>>, average: array<string, float>|null}
+     */
+    #[Computed]
+    public function comparison(): array
+    {
+        return app(SummarizeCampaign::class)->comparison($this->campaign);
     }
 
     /**
@@ -279,6 +301,9 @@ new class extends Component
                             <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.opened') }}</th>
                             <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.clicked') }}</th>
                             <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.failed') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.unsubscribed') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.bounced') }}</th>
+                            <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.complained') }}</th>
                             <th class="w-1/4 px-5 py-3 text-start font-medium">{{ __('campaigns.stats.columns.reach') }}</th>
                         </tr>
                     </thead>
@@ -313,6 +338,16 @@ new class extends Component
                                 <td class="px-5 py-3 text-end tabular-nums">
                                     <span @class(['text-red-600 dark:text-red-400' => $row['failed'] > 0, 'text-neutral-400' => $row['failed'] === 0])>{{ number_format($row['failed'], 0, ',', ' ') }}</span>
                                 </td>
+                                @foreach (['unsubscribed', 'bounced', 'complained'] as $lossColumn)
+                                    <td class="px-5 py-3 text-end tabular-nums whitespace-nowrap" data-test="funnel-{{ $lossColumn }}">
+                                        @if ($row[$lossColumn] > 0)
+                                            <span class="text-neutral-900 dark:text-neutral-100">{{ number_format($row[$lossColumn], 0, ',', ' ') }}</span>
+                                            <span class="ms-1 text-xs text-neutral-500 dark:text-neutral-400">({{ \App\Actions\MeasureDeliverability::format($row['sent'] === 0 ? 0.0 : round($row[$lossColumn] / $row['sent'] * 100, 2)) }})</span>
+                                        @else
+                                            <span class="text-neutral-400">0</span>
+                                        @endif
+                                    </td>
+                                @endforeach
                                 <td class="px-5 py-3">
                                     <div class="flex items-center gap-3">
                                         <div class="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
@@ -379,6 +414,113 @@ new class extends Component
                 </div>
             </x-card>
         @endforeach
+
+        {{-- When the recipients opened and clicked --}}
+        @php
+            $hourly = $this->hourly;
+            $hourlyCharts = [
+                'opens' => ['label' => __('campaigns.stats.hourly.opens'), 'color' => 'bg-accent', 'later' => $hourly['later_opens']],
+                'clicks' => ['label' => __('campaigns.stats.hourly.clicks'), 'color' => 'bg-sky-500', 'later' => $hourly['later_clicks']],
+            ];
+        @endphp
+        <x-card icon="clock" :heading="__('campaigns.stats.hourly.heading')" :description="__('campaigns.stats.hourly.description', ['hours' => \App\Actions\SummarizeCampaign::HOURLY_HOURS])" data-test="hourly">
+            <div class="flex flex-col gap-6">
+                @foreach ($hourlyCharts as $seriesKey => $chart)
+                    <div wire:key="hourly-{{ $seriesKey }}" data-test="hourly-{{ $seriesKey }}">
+                        <div class="mb-2 flex items-baseline justify-between gap-4">
+                            <h3 class="text-sm font-medium text-neutral-900 dark:text-neutral-100">{{ $chart['label'] }}</h3>
+                            @if ($chart['later'] > 0)
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ __('campaigns.stats.hourly.later', ['count' => number_format($chart['later'], 0, ',', ' '), 'hours' => \App\Actions\SummarizeCampaign::HOURLY_HOURS]) }}</p>
+                            @endif
+                        </div>
+                        <x-chart.bar
+                            height="h-32"
+                            :label="$chart['label']"
+                            :series="[$seriesKey => ['label' => $chart['label'], 'color' => $chart['color']]]"
+                            :bars="array_map(fn (int $count, int $hour): array => [
+                                'key' => $seriesKey.'-'.$hour,
+                                'label' => $hour % 6 === 0 ? __('campaigns.stats.hourly.hour', ['hour' => $hour]) : '',
+                                'title' => __('campaigns.stats.hourly.bar_title', ['from' => $hour, 'to' => $hour + 1, 'count' => $count, 'label' => mb_strtolower($chart['label'])]),
+                                'values' => [$seriesKey => $count],
+                            ], $hourly[$seriesKey], array_keys($hourly[$seriesKey]))"
+                            :empty="__('campaigns.stats.hourly.empty')"
+                        />
+                    </div>
+                @endforeach
+            </div>
+        </x-card>
+
+        {{-- Compared with the previous campaigns --}}
+        @php
+            $comparison = $this->comparison;
+            $comparedRates = [
+                'open_rate' => ['label' => __('campaigns.stats.comparison.open_rate'), 'higherIsBetter' => true],
+                'click_rate' => ['label' => __('campaigns.stats.comparison.click_rate'), 'higherIsBetter' => true],
+                'unsubscribe_rate' => ['label' => __('campaigns.stats.comparison.unsubscribe_rate'), 'higherIsBetter' => false],
+                'bounce_rate' => ['label' => __('campaigns.stats.comparison.bounce_rate'), 'higherIsBetter' => false],
+                'complaint_rate' => ['label' => __('campaigns.stats.comparison.complaint_rate'), 'higherIsBetter' => false],
+            ];
+        @endphp
+        <x-card icon="chart-bar" :heading="__('campaigns.stats.comparison.heading')" :description="__('campaigns.stats.comparison.description', ['count' => \App\Actions\SummarizeCampaign::PREVIOUS_CAMPAIGNS, 'type' => __('campaigns.types.'.$campaign->type->value.'.short')])" flush data-test="comparison">
+            @if ($comparison['previous'] === [])
+                <p class="px-5 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.stats.comparison.empty') }}</p>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-xs text-neutral-500 dark:text-neutral-400">
+                            <tr class="border-b border-neutral-200 dark:border-neutral-800">
+                                <th class="px-5 py-3 text-start font-medium">{{ __('campaigns.stats.comparison.campaign') }}</th>
+                                <th class="px-5 py-3 text-end font-medium">{{ __('campaigns.stats.columns.sent') }}</th>
+                                @foreach ($comparedRates as $rateKey => $rate)
+                                    <th class="px-5 py-3 text-end font-medium">{{ $rate['label'] }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                            <tr class="bg-accent/5" data-test="comparison-current">
+                                <td class="px-5 py-3 font-medium text-neutral-900 dark:text-neutral-100">{{ __('campaigns.stats.comparison.this_campaign') }}</td>
+                                <td class="px-5 py-3 text-end tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($comparison['current']['sent'], 0, ',', ' ') }}</td>
+                                @foreach ($comparedRates as $rateKey => $rate)
+                                    @php
+                                        $difference = is_null($comparison['average']) ? null : round($comparison['current'][$rateKey] - $comparison['average'][$rateKey], 2);
+                                        $isBetter = $difference !== null && $difference != 0.0 && (($difference > 0) === $rate['higherIsBetter']);
+                                    @endphp
+                                    <td class="px-5 py-3 text-end tabular-nums whitespace-nowrap">
+                                        <span class="font-medium text-neutral-900 dark:text-neutral-100">{{ MeasureDeliverability::format($comparison['current'][$rateKey]) }}</span>
+                                        @if ($difference !== null && $difference != 0.0 && $comparison['current']['sent'] > 0)
+                                            <span @class(['ms-1 block text-xs', 'text-green-600 dark:text-green-400' => $isBetter, 'text-red-600 dark:text-red-400' => ! $isBetter]) data-test="comparison-difference-{{ $rateKey }}">
+                                                {{ __('campaigns.stats.comparison.difference', ['difference' => ($difference > 0 ? '+' : '−').number_format(abs($difference), 2, ',', ' ')]) }}
+                                            </span>
+                                        @endif
+                                    </td>
+                                @endforeach
+                            </tr>
+                            @if ($comparison['average'])
+                                <tr data-test="comparison-average">
+                                    <td class="px-5 py-3 text-neutral-500 italic dark:text-neutral-400">{{ __('campaigns.stats.comparison.average', ['count' => count($comparison['previous'])]) }}</td>
+                                    <td class="px-5 py-3"></td>
+                                    @foreach ($comparedRates as $rateKey => $rate)
+                                        <td class="px-5 py-3 text-end tabular-nums text-neutral-600 dark:text-neutral-300">{{ MeasureDeliverability::format($comparison['average'][$rateKey]) }}</td>
+                                    @endforeach
+                                </tr>
+                            @endif
+                            @foreach ($comparison['previous'] as $previous)
+                                <tr wire:key="comparison-{{ $previous['campaign']->id }}">
+                                    <td class="px-5 py-3">
+                                        <a href="{{ route('campaigns.stats', $previous['campaign']) }}" wire:navigate class="text-accent-content hover:underline">{{ $previous['campaign']->name }}</a>
+                                        <span class="block text-xs text-neutral-500 dark:text-neutral-400">{{ $previous['campaign']->started_at?->translatedFormat(__('formats.date')) }}</span>
+                                    </td>
+                                    <td class="px-5 py-3 text-end tabular-nums text-neutral-900 dark:text-neutral-100">{{ number_format($previous['sent'], 0, ',', ' ') }}</td>
+                                    @foreach ($comparedRates as $rateKey => $rate)
+                                        <td class="px-5 py-3 text-end tabular-nums text-neutral-600 dark:text-neutral-300">{{ MeasureDeliverability::format($previous[$rateKey]) }}</td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </x-card>
 
         {{-- Why the recipients unsubscribed --}}
         @php

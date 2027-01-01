@@ -52,8 +52,8 @@ test('the statistics show the recipients, the deliveries per email and the lates
         ->assertSee('finisher@example.com');
 
     expect($component->get('funnel'))->toBe([
-        ['position' => 1, 'subject' => 'Welcome', 'waiting' => 0, 'sent' => 3, 'opened' => 0, 'clicked' => 0, 'failed' => 1],
-        ['position' => 2, 'subject' => 'Tips', 'waiting' => 2, 'sent' => 1, 'opened' => 0, 'clicked' => 0, 'failed' => 0],
+        ['position' => 1, 'subject' => 'Welcome', 'waiting' => 0, 'sent' => 3, 'opened' => 0, 'clicked' => 0, 'failed' => 1, 'unsubscribed' => 0, 'bounced' => 0, 'complained' => 0],
+        ['position' => 2, 'subject' => 'Tips', 'waiting' => 2, 'sent' => 1, 'opened' => 0, 'clicked' => 0, 'failed' => 0, 'unsubscribed' => 0, 'bounced' => 0, 'complained' => 0],
     ]);
 
     $today = collect($component->get('daily'))->last();

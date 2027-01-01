@@ -421,7 +421,16 @@ class BuildOpenApiDocument
                     'opened' => $count,
                     'clicked' => $count,
                     'failed' => $count,
+                    'unsubscribed' => $count,
+                    'bounced' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Hard and soft bounces.'],
+                    'complained' => $count,
                 ]]],
+                'hourly' => ['type' => 'object', 'description' => 'The first openings and the clicks of people in each of the first '.SummarizeCampaign::HOURLY_HOURS.' hours after each email was sent, and the number after that.', 'properties' => [
+                    'opens' => ['type' => 'array', 'items' => $count, 'minItems' => SummarizeCampaign::HOURLY_HOURS, 'maxItems' => SummarizeCampaign::HOURLY_HOURS],
+                    'clicks' => ['type' => 'array', 'items' => $count, 'minItems' => SummarizeCampaign::HOURLY_HOURS, 'maxItems' => SummarizeCampaign::HOURLY_HOURS],
+                    'later_opens' => $count,
+                    'later_clicks' => $count,
+                ]],
             ]],
             'Segment' => ['type' => 'object', 'properties' => [
                 'id' => $uuid,

@@ -208,6 +208,7 @@ class CampaignController extends Controller
             ],
             'top_links' => $summary->topLinks($campaign),
             'emails' => $summary->funnel($campaign),
+            'hourly' => $summary->hourly($campaign),
         ]]);
     }
 

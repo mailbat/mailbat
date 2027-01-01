@@ -185,7 +185,10 @@ test('the statistics of a campaign are read', function () {
         ->assertJsonPath('data.top_links.0', ['url' => 'https://example.com/shop', 'clicks' => 1, 'recipients' => 1])
         ->assertJsonPath('data.emails.0.subject', 'Welcome')
         ->assertJsonPath('data.deliverability.complaint_rate', 0)
-        ->assertJsonPath('data.unsubscriptions.total', 0);
+        ->assertJsonPath('data.unsubscriptions.total', 0)
+        ->assertJsonPath('data.hourly.opens.0', 1)
+        ->assertJsonPath('data.hourly.clicks.0', 1)
+        ->assertJsonCount(48, 'data.hourly.opens');
 });
 
 test('segments are listed by name', function () {
