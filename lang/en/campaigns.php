@@ -170,6 +170,11 @@ return [
         'days' => 'days',
     ],
     'form' => [
+        'utm' => [
+            'label' => 'Add UTM parameters to the links',
+            'help' => 'The clicked links get utm_source, utm_medium and utm_campaign, so your analytics (e.g. Google Analytics) tells the visits from this campaign. A parameter a link already has is kept. Leave a field empty for the value shown in it.',
+            'campaign_placeholder' => 'the name of the campaign',
+        ],
         'create_title' => 'New campaign',
         'edit_title' => 'Edit campaign',
         'create_subheading' => 'Enter the name of the campaign and choose which lists it goes to. You can add the emails in the next step.',

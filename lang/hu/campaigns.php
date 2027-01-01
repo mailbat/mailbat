@@ -170,6 +170,11 @@ return [
         'days' => 'nap',
     ],
     'form' => [
+        'utm' => [
+            'label' => 'UTM-paraméterek a linkekhez',
+            'help' => 'A kattintott linkek utm_source, utm_medium és utm_campaign paramétert kapnak, így az analitika (pl. Google Analytics) elkülöníti az ebből a kampányból érkező látogatásokat. A linkben már meglévő paramétert nem írjuk felül. Üresen hagyva a mezőben látható érték kerül a linkbe.',
+            'campaign_placeholder' => 'a kampány neve',
+        ],
         'create_title' => 'Új kampány',
         'edit_title' => 'Kampány szerkesztése',
         'create_subheading' => 'Add meg a kampány nevét, és válaszd ki, melyik listáknak megy ki. A leveleket a következő lépésben adhatod hozzá.',

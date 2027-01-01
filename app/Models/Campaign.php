@@ -40,6 +40,10 @@ use Illuminate\Support\Str;
  * @property Carbon|null $completed_at
  * @property Carbon|null $stopped_at
  * @property bool $tracks_opens Whether the opening of its emails is tracked (when the system settings allow it too).
+ * @property bool $adds_utm_parameters Whether the clicked links get UTM parameters (see withUtmParameters()).
+ * @property string|null $utm_source
+ * @property string|null $utm_medium
+ * @property string|null $utm_campaign
  * @property bool $in_public_archive Whether its sent emails are shown in the public archive (a broadcast only, see CampaignEmail::scopeInPublicArchive()).
  * @property int $paused_seconds The total length of the past pauses; the broadcast schedule is pushed back by it.
  * @property Carbon|null $created_at
@@ -52,11 +56,21 @@ use Illuminate\Support\Str;
  * @property-read Collection<int, CampaignDelivery> $deliveries
  * @property-read Collection<int, CampaignClick> $clicks
  */
-#[Fillable(['name', 'type', 'segment_id', 'sender_id', 'rotates_senders', 'scheduled_at', 'tracks_opens', 'in_public_archive', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
+#[Fillable(['name', 'type', 'segment_id', 'sender_id', 'rotates_senders', 'scheduled_at', 'tracks_opens', 'adds_utm_parameters', 'utm_source', 'utm_medium', 'utm_campaign', 'in_public_archive', 'status', 'started_at', 'paused_at', 'paused_seconds', 'completed_at', 'stopped_at'])]
 class Campaign extends Model
 {
     /** @use HasFactory<CampaignFactory> */
     use HasFactory, HasUuids;
+
+    /**
+     * The utm_source of the clicked links when the campaign sets none.
+     */
+    public const string DEFAULT_UTM_SOURCE = 'newsletter';
+
+    /**
+     * The utm_medium of the clicked links when the campaign sets none.
+     */
+    public const string DEFAULT_UTM_MEDIUM = 'email';
 
     /**
      * How many subscriber ids one query of enrollNewSubscribers() looks at.
@@ -78,6 +92,7 @@ class Campaign extends Model
         'status' => 'draft',
         'paused_seconds' => 0,
         'tracks_opens' => true,
+        'adds_utm_parameters' => false,
         'in_public_archive' => false,
         'rotates_senders' => false,
     ];
@@ -91,6 +106,7 @@ class Campaign extends Model
             'type' => CampaignType::class,
             'status' => CampaignStatus::class,
             'tracks_opens' => 'boolean',
+            'adds_utm_parameters' => 'boolean',
             'in_public_archive' => 'boolean',
             'rotates_senders' => 'boolean',
             'paused_seconds' => 'integer',
@@ -214,6 +230,10 @@ class Campaign extends Model
                 'sender_id' => $this->sender_id,
                 'rotates_senders' => $this->rotates_senders,
                 'tracks_opens' => $this->tracks_opens,
+                'adds_utm_parameters' => $this->adds_utm_parameters,
+                'utm_source' => $this->utm_source,
+                'utm_medium' => $this->utm_medium,
+                'utm_campaign' => $this->utm_campaign,
                 'status' => CampaignStatus::Draft,
             ]);
 
@@ -266,6 +286,51 @@ class Campaign extends Model
     /**
      * Whether the opening of the campaign's emails is tracked: the campaign wants it, and the system settings allow it.
      */
+    /**
+     * The UTM parameters the clicked links get: the ones set on the campaign, or the defaults (DEFAULT_UTM_SOURCE,
+     * DEFAULT_UTM_MEDIUM and the campaign's name as a slug). Empty while they are switched off.
+     *
+     * @return array{utm_source?: string, utm_medium?: string, utm_campaign?: string}
+     */
+    public function utmParameters(): array
+    {
+        if (! $this->adds_utm_parameters) {
+            return [];
+        }
+
+        return [
+            'utm_source' => filled($this->utm_source) ? $this->utm_source : self::DEFAULT_UTM_SOURCE,
+            'utm_medium' => filled($this->utm_medium) ? $this->utm_medium : self::DEFAULT_UTM_MEDIUM,
+            'utm_campaign' => filled($this->utm_campaign) ? $this->utm_campaign : (Str::slug($this->name) ?: (string) $this->id),
+        ];
+    }
+
+    /**
+     * The address with the UTM parameters of the campaign added, for the analytics of the site it leads to. A UTM
+     * parameter the link already has is kept as it is, and so are its other parameters and its fragment.
+     */
+    public function withUtmParameters(string $url): string
+    {
+        $parts = parse_url($url);
+
+        if ($parts === false || ! isset($parts['host'])) {
+            return $url;
+        }
+
+        parse_str($parts['query'] ?? '', $existing);
+        $missing = array_diff_key($this->utmParameters(), $existing);
+
+        if ($missing === []) {
+            return $url;
+        }
+
+        [$withoutFragment] = explode('#', $url, 2);
+        $fragment = isset($parts['fragment']) ? '#'.$parts['fragment'] : '';
+        $separator = str_contains($withoutFragment, '?') ? (str_ends_with($withoutFragment, '?') || str_ends_with($withoutFragment, '&') ? '' : '&') : '?';
+
+        return $withoutFragment.$separator.http_build_query($missing, encoding_type: PHP_QUERY_RFC3986).$fragment;
+    }
+
     public function tracksOpensNow(): bool
     {
         return $this->tracks_opens && Setting::tracksOpens();
