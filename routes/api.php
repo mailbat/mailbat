@@ -3,6 +3,7 @@
 use App\Enums\ApiAbility;
 use App\Http\Controllers\Api\V1\CampaignController;
 use App\Http\Controllers\Api\V1\MailingListController;
+use App\Http\Controllers\Api\V1\OpenApiController;
 use App\Http\Controllers\Api\V1\SegmentController;
 use App\Http\Controllers\Api\V1\SubscriberController;
 use App\Http\Controllers\Api\V1\TransactionalMessageController;
@@ -13,12 +14,15 @@ use Illuminate\Support\Facades\Route;
 | REST API (version 1)
 |--------------------------------------------------------------------------
 |
-| Every call needs an API token ("Authorization: Bearer ...") with the ability of the endpoint. Resources are addressed by
-| their uuid.
+| Every call needs an API token ("Authorization: Bearer ...") with the ability of the endpoint, except the OpenAPI
+| description (/api/v1/openapi.json). Resources are addressed by their uuid.
 |
 */
 
 Route::prefix('v1')->name('api.v1.')->middleware('throttle:api')->group(function () {
+    // The description of the API (see BuildOpenApiDocument): public, no token needed.
+    Route::get('/openapi.json', OpenApiController::class)->name('openapi');
+
     Route::get('/lists', [MailingListController::class, 'index'])->name('lists.index')
         ->middleware('api.token:'.ApiAbility::ListsRead->value);
 

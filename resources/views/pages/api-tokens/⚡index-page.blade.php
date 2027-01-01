@@ -241,6 +241,14 @@ new class extends Component
 
     <x-card :heading="__('api_tokens.reference.heading')" :description="__('api_tokens.reference.description', ['url' => url('/api/v1')])" data-test="api-reference">
         <div class="flex flex-col gap-6">
+            <p class="flex items-start gap-2 text-sm text-neutral-600 dark:text-neutral-300" data-test="openapi-link">
+                <x-icon.code-bracket class="mt-0.5 size-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
+                <span>
+                    {{ __('api_tokens.reference.openapi') }}
+                    <a href="{{ route('api.v1.openapi') }}" target="_blank" rel="noopener" class="font-mono text-xs text-accent-content underline">{{ route('api.v1.openapi') }}</a>
+                </span>
+            </p>
+
             <x-table>
                 <x-table.columns>
                     <x-table.column>{{ __('api_tokens.reference.method') }}</x-table.column>

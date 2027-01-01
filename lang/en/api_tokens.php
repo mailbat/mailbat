@@ -54,6 +54,7 @@ return [
         'revoked' => 'You revoked the ":name" token.',
     ],
     'reference' => [
+        'openapi' => 'The machine-readable OpenAPI description of the API, for Postman, n8n, Make or Zapier (no token needed):',
         'heading' => 'Endpoints',
         'description' => 'The API lives at :url. Every call needs a token that has the ability of the endpoint.',
         'method' => 'Method',

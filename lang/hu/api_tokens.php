@@ -54,6 +54,7 @@ return [
         'revoked' => 'Visszavontad a(z) ":name" tokent.',
     ],
     'reference' => [
+        'openapi' => 'Az API gépileg olvasható OpenAPI leírása, Postmanhez, n8n-hez, Make-hez vagy Zapierhez (token nélkül elérhető):',
         'heading' => 'Végpontok',
         'description' => 'Az API címe: :url. Minden híváshoz olyan token kell, amelynek megvan a végpont jogosultsága.',
         'method' => 'Metódus',
