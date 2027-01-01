@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\SubscriberTimeline\BuildSubscriberTimeline;
+use App\Actions\SubscriberTimeline\TimelineEvent;
 use App\Enums\CustomFieldType;
 use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
@@ -44,6 +46,21 @@ new class extends Component
      * @var list<array{id: string, key: string, value: string}>
      */
     public array $customAttributes = [];
+
+    /**
+     * How many events of the timeline are shown.
+     */
+    public int $timelineLimit = self::TIMELINE_PAGE;
+
+    /**
+     * The events of the timeline shown at first, and added by each "Show more".
+     */
+    private const int TIMELINE_PAGE = 25;
+
+    /**
+     * The most events of the timeline shown.
+     */
+    private const int TIMELINE_MAX = 1000;
 
     public function mount(?Subscriber $subscriber = null): void
     {
@@ -101,6 +118,27 @@ new class extends Component
         }
 
         return $this->subscriber->bounceEvents()->latest('occurred_at')->latest('id')->limit(10)->get();
+    }
+
+    /**
+     * The latest events of the subscriber.
+     *
+     * @return array{events: list<TimelineEvent>, hasMore: bool}
+     */
+    #[Computed]
+    public function timeline(): array
+    {
+        if (is_null($this->subscriber)) {
+            return ['events' => [], 'hasMore' => false];
+        }
+
+        return app(BuildSubscriberTimeline::class)($this->subscriber, min(max($this->timelineLimit, 1), self::TIMELINE_MAX));
+    }
+
+    public function showMoreTimeline(): void
+    {
+        $this->timelineLimit = min($this->timelineLimit + self::TIMELINE_PAGE, self::TIMELINE_MAX);
+        unset($this->timeline);
     }
 
     /**
@@ -472,6 +510,56 @@ new class extends Component
             </x-button>
         </div>
     </form>
+
+    @if ($subscriber)
+        @php($canViewCampaigns = auth()->user()->can(\App\Enums\Permission::CampaignsView->value))
+        <x-card icon="clock" :heading="__('subscribers.timeline.heading')" :description="__('subscribers.timeline.description')" data-test="timeline">
+            @if ($this->timeline['events'] === [])
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ __('subscribers.timeline.empty') }}</p>
+            @else
+                <ol class="flex flex-col">
+                    @foreach ($this->timeline['events'] as $event)
+                        <li wire:key="timeline-{{ $event->key }}" class="relative flex gap-3 pb-5 last:pb-0" data-test="timeline-event" data-type="{{ $event->type->value }}">
+                            @unless ($loop->last)
+                                <span class="absolute start-3.5 top-8 -bottom-0 w-px bg-neutral-200 dark:bg-neutral-800" aria-hidden="true"></span>
+                            @endunless
+                            <span @class([
+                                'relative flex size-7 shrink-0 items-center justify-center rounded-full',
+                                'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' => $event->type->color() === 'neutral',
+                                'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-400' => $event->type->color() === 'green',
+                                'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400' => $event->type->color() === 'blue',
+                                'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400' => $event->type->color() === 'amber',
+                                'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400' => $event->type->color() === 'red',
+                            ])>
+                                <x-icon :name="$event->type->icon()" class="size-4" />
+                            </span>
+                            <div class="min-w-0 flex-1 pt-0.5">
+                                <div class="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                                    <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                                        @if ($event->campaignUuid && $canViewCampaigns)
+                                            <a href="{{ route('campaigns.stats', $event->campaignUuid) }}" wire:navigate class="hover:underline" title="{{ __('subscribers.timeline.campaign_stats') }}">{{ $event->title }}</a>
+                                        @else
+                                            {{ $event->title }}
+                                        @endif
+                                    </p>
+                                    <time datetime="{{ $event->occurredAt->toIso8601String() }}" class="shrink-0 text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{{ $event->occurredAt->translatedFormat(__('formats.datetime')) }}</time>
+                                </div>
+                                @if ($event->detail)
+                                    <p class="mt-0.5 text-sm break-words text-neutral-600 dark:text-neutral-400">{{ $event->detail }}</p>
+                                @endif
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+            @endif
+
+            @if ($this->timeline['hasMore'])
+                <x-slot:footer class="justify-start!">
+                    <x-button variant="ghost" wire:click="showMoreTimeline" data-test="timeline-more">{{ __('subscribers.timeline.show_more') }}</x-button>
+                </x-slot:footer>
+            @endif
+        </x-card>
+    @endif
 
     @if ($this->bounceEvents->isNotEmpty())
         <x-card icon="arrow-uturn-left" :heading="__('bounces.history.heading')" :description="__('bounces.history.description')" flush data-test="bounce-history">
