@@ -62,6 +62,9 @@ Route::middleware(['throttle:20,1', SetPublicPageSecurityHeaders::class])->group
 Route::get('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'show'])
     ->middleware(['throttle:60,1', SetPublicPageSecurityHeaders::class])
     ->name('subscription-forms.show');
+Route::get('/subscribe/{subscriptionForm:uuid}/challenge', [SubscriptionFormController::class, 'challenge'])
+    ->middleware('throttle:60,1')
+    ->name('subscription-forms.challenge');
 Route::post('/subscribe/{subscriptionForm:uuid}', [SubscriptionFormController::class, 'store'])
     ->middleware(['throttle:subscription-forms', SetPublicPageSecurityHeaders::class])
     ->name('subscription-forms.store');
