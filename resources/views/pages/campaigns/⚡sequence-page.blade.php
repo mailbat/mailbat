@@ -133,6 +133,15 @@ new class extends Component
     }
 
     /**
+     * The emails of the campaign in the queue: handed to the queue, not yet taken by a worker.
+     */
+    #[Computed]
+    public function queuedEmailCount(): int
+    {
+        return $this->campaign->recipients()->whereNotNull('queued_at')->count();
+    }
+
+    /**
      * The subscribers the campaign would be sent to if it started now.
      */
     #[Computed]
@@ -711,6 +720,20 @@ new class extends Component
             </div>
         @elseif ($campaign->status === \App\Enums\CampaignStatus::Draft && $this->canSend && ! $campaign->canBeStarted())
             <p class="mt-4 text-sm text-neutral-500 dark:text-neutral-400">{{ __('campaigns.lifecycle.start_requirements') }}</p>
+        @endif
+
+        @if ($campaign->status !== \App\Enums\CampaignStatus::Draft && $this->queuedEmailCount > 0)
+            @php
+                $workerStatus = app(\App\Actions\TrackBackgroundProcesses::class)->status()['worker'];
+            @endphp
+            <p @class([
+                'mt-4 inline-flex items-center gap-2 text-sm',
+                'text-neutral-500 dark:text-neutral-400' => ! ($workerStatus['is_stale'] ?? false),
+                'font-medium text-red-700 dark:text-red-400' => $workerStatus['is_stale'] ?? false,
+            ]) data-test="queued-emails">
+                <x-icon.clock class="size-4 shrink-0" />
+                {{ trans_choice('background_processes.queued', $this->queuedEmailCount, ['count' => number_format($this->queuedEmailCount, 0, ',', ' ')]) }}
+            </p>
         @endif
     </div>
 

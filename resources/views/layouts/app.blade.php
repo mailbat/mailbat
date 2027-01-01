@@ -263,6 +263,7 @@
             </header>
 
             <main class="flex flex-1 border-x border-neutral-200 dark:border-neutral-800 flex-col gap-6 p-4 lg:p-6 dark:bg-neutral-900">
+                <x-background-processes-notice />
                 <x-failed-jobs-notice />
 
                 {{ $slot }}

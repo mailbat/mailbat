@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\NotifyAdminsOfFailure;
+use App\Actions\TrackBackgroundProcesses;
 use App\Enums\SettingField;
 use App\Enums\SystemRole;
 use App\Models\Setting;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -43,6 +45,16 @@ class AppServiceProvider extends ServiceProvider
         $this->configureMail();
         $this->configureRateLimiting();
         $this->configureFailureAlerts();
+        $this->configureHeartbeat();
+    }
+
+    /**
+     * Let every loop of a queue worker leave its time, so the pages can warn when no worker runs (see
+     * TrackBackgroundProcesses).
+     */
+    protected function configureHeartbeat(): void
+    {
+        Queue::looping(fn () => app(TrackBackgroundProcesses::class)->recordWorker());
     }
 
     /**
