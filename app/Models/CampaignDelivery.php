@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Actions\DetectMachineTraffic;
+use App\Actions\DispatchWebhooks;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\MachineTrafficReason;
+use App\Enums\WebhookEvent;
 use Database\Factories\CampaignDeliveryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -66,7 +68,7 @@ class CampaignDelivery extends Model
 
     /**
      * The tracking image was loaded. An open of a machine (see DetectMachineTraffic) is only counted as such: it does
-     * not make the email opened.
+     * not make the email opened. The webhooks hear of the first opening of the email (email.opened).
      */
     public function recordOpen(?MachineTrafficReason $machineReason = null): void
     {
@@ -77,11 +79,15 @@ class CampaignDelivery extends Model
             return;
         }
 
-        $this->newQuery()->whereKey($this->getKey())->whereNull('opened_at')->update(['opened_at' => now()]);
+        $isFirstOpen = $this->newQuery()->whereKey($this->getKey())->whereNull('opened_at')->update(['opened_at' => now()]) > 0;
         $this->newQuery()->whereKey($this->getKey())->increment('open_count');
         $this->resetSoftBounces();
 
         $this->refresh();
+
+        if ($isFirstOpen) {
+            $this->announce(WebhookEvent::EmailOpened, ['opened_at' => $this->opened_at?->toIso8601String()]);
+        }
     }
 
     /**
@@ -92,10 +98,14 @@ class CampaignDelivery extends Model
      * email clicked or opened. A click on another link than one clicked within BURST_SECONDS is a scanner following the
      * links: it is marked, and so are the clicks of that burst taken for the recipient's before, whose counts are taken
      * back. (The open such a click counted is kept: the tracking image may have been loaded as well.)
+     *
+     * The webhooks hear of a person's click (email.clicked), and of the opening it meant when the email was not opened
+     * yet (email.opened). A click announced before a burst showed it to be a scanner's is not taken back.
      */
     public function recordClick(string $url, ?MachineTrafficReason $machineReason = null): void
     {
-        DB::transaction(function () use ($url, $machineReason): void {
+        // Null for a click of a machine; for a person's, whether it opened the email too.
+        $opensEmail = DB::transaction(function () use ($url, $machineReason): ?bool {
             $burst = $this->clicks()
                 ->where('clicked_at', '>=', now()->subSeconds(DetectMachineTraffic::BURST_SECONDS))
                 ->where('url', '!=', $url);
@@ -114,20 +124,32 @@ class CampaignDelivery extends Model
 
                 $this->recountClicks();
 
-                return;
+                return null;
             }
 
             if (! is_null($machineReason)) {
-                return;
+                return null;
             }
 
             $this->newQuery()->whereKey($this->getKey())->whereNull('clicked_at')->update(['clicked_at' => now()]);
             $this->newQuery()->whereKey($this->getKey())->increment('click_count');
-            $this->newQuery()->whereKey($this->getKey())->whereNull('opened_at')->update(['opened_at' => now(), 'open_count' => 1]);
+            $opensEmail = $this->newQuery()->whereKey($this->getKey())->whereNull('opened_at')->update(['opened_at' => now(), 'open_count' => 1]) > 0;
             $this->resetSoftBounces();
+
+            return $opensEmail;
         });
 
         $this->refresh();
+
+        if (is_null($opensEmail)) {
+            return;
+        }
+
+        if ($opensEmail) {
+            $this->announce(WebhookEvent::EmailOpened, ['opened_at' => $this->opened_at?->toIso8601String()]);
+        }
+
+        $this->announce(WebhookEvent::EmailClicked, ['url' => $url, 'clicked_at' => now()->toIso8601String()]);
     }
 
     /**
@@ -141,6 +163,32 @@ class CampaignDelivery extends Model
             'click_count' => (clone $humanClicks)->count(),
             'clicked_at' => (clone $humanClicks)->min('clicked_at'),
         ]);
+    }
+
+    /**
+     * Tell the webhooks about the email (see WebhookEvent): the campaign, the email of the sequence and the subscriber
+     * it went to, with what the event adds (e.g. the clicked link). The data is only built when a webhook listens.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    public function announce(WebhookEvent $event, array $extra = []): void
+    {
+        app(DispatchWebhooks::class)($event, function () use ($extra): array {
+            $this->loadMissing(['campaign', 'email', 'recipient.subscriber']);
+            $subscriber = $this->recipient->subscriber;
+
+            return [
+                'email' => [
+                    'campaign' => ['id' => $this->campaign->uuid, 'name' => $this->campaign->name, 'type' => $this->campaign->type->value],
+                    'position' => $this->email?->position,
+                    'subject' => $this->subject,
+                    'status' => $this->status->value,
+                    'sent_at' => $this->sent_at->toIso8601String(),
+                    'subscriber' => ['id' => $subscriber->uuid, 'email' => $subscriber->email],
+                    ...$extra,
+                ],
+            ];
+        });
     }
 
     /**

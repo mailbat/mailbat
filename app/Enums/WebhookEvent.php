@@ -19,6 +19,16 @@ enum WebhookEvent: string
     case CampaignCompleted = 'campaign.completed';
 
     /**
+     * The events of one email of a campaign to one subscriber (see CampaignDelivery::announce()).
+     */
+    case EmailSent = 'email.sent';
+    case EmailFailed = 'email.failed';
+    case EmailOpened = 'email.opened';
+    case EmailClicked = 'email.clicked';
+    case EmailBounced = 'email.bounced';
+    case EmailComplained = 'email.complained';
+
+    /**
      * Sent only by the "send a test" button of a webhook; a webhook cannot subscribe to it.
      */
     case Ping = 'ping';

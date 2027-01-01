@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\CampaignRecipientStatus;
 use App\Enums\CampaignStatus;
+use App\Enums\WebhookEvent;
 use App\Mail\CampaignMail;
 use App\Models\CampaignDelivery;
 use App\Models\CampaignEmail;
@@ -177,6 +178,11 @@ class SendCampaignEmail implements ShouldQueue
             $recipient->update(['waiting_since' => $delivery->sent_at, 'last_sent_at' => $delivery->sent_at]);
             $recipient->scheduleNextEmail();
         });
+
+        $delivery->announce(
+            $status === CampaignDeliveryStatus::Sent ? WebhookEvent::EmailSent : WebhookEvent::EmailFailed,
+            $status === CampaignDeliveryStatus::Failed ? ['error' => $delivery->error] : [],
+        );
 
         // The last email of the last recipient completes the campaign.
         $recipient->campaign->completeIfFinished();

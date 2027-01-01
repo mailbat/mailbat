@@ -6,6 +6,7 @@ use App\Enums\BounceProvider;
 use App\Enums\BounceType;
 use App\Enums\CampaignDeliveryStatus;
 use App\Enums\SettingField;
+use App\Enums\WebhookEvent;
 use Carbon\CarbonInterface;
 use Database\Factories\BounceEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -98,6 +99,12 @@ class BounceEvent extends Model
                 ]);
 
                 $subscriber?->recordBounce($notification['type']);
+
+                $delivery?->announce($notification['type'] === BounceType::Complaint ? WebhookEvent::EmailComplained : WebhookEvent::EmailBounced, [
+                    ...($notification['type'] === BounceType::Complaint ? [] : ['bounce_type' => $notification['type']->value]),
+                    'reason' => $notification['reason'],
+                    'occurred_at' => $notification['occurred_at']->toIso8601String(),
+                ]);
 
                 return $bounceEvent;
             });
