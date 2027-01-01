@@ -7,6 +7,8 @@ return [
     'heading' => 'Feliratkozók',
     'subheading' => 'A levelezőlistákra feliratkozott címek.',
     'search' => 'Keresés név vagy e-mail-cím alapján',
+    'segment_filter' => 'Szegmens',
+    'all_segments' => 'Minden feliratkozó (szegmens nélkül)',
     'filter' => 'Szűrés státusz szerint',
     'all' => 'Összes',
     'columns' => [

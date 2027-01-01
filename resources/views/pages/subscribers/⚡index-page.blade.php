@@ -5,6 +5,7 @@ use App\Enums\Permission;
 use App\Enums\SubscriberStatus;
 use App\Livewire\Toast;
 use App\Models\MailingList;
+use App\Models\Segment;
 use App\Models\Subscriber;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,6 +36,13 @@ new class extends Component
      */
     #[Url(except: '')]
     public string $status = '';
+
+    /**
+     * The uuid of the segment to narrow the list to, or an empty string for none. Every status is listed, so a
+     * segment with a status condition (see SegmentField::Status) can be looked at here.
+     */
+    #[Url(except: '')]
+    public string $segment = '';
 
     #[Url(except: 'created_at')]
     public string $sortBy = 'created_at';
@@ -78,6 +86,37 @@ new class extends Component
     {
         $this->resetPage();
         $this->clearSelection();
+    }
+
+    public function updatedSegment(): void
+    {
+        unset($this->chosenSegment, $this->statusCounts);
+        $this->resetPage();
+        $this->clearSelection();
+    }
+
+    /**
+     * The segments to choose from, keyed by uuid.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function segments(): array
+    {
+        return Segment::query()->orderBy('name')->pluck('name', 'uuid')->all();
+    }
+
+    /**
+     * The segment the list is narrowed to. An unknown uuid (the URL can be tampered with) narrows it to nobody.
+     */
+    #[Computed]
+    public function chosenSegment(): ?Segment
+    {
+        if ($this->segment === '') {
+            return null;
+        }
+
+        return Segment::query()->where('uuid', $this->segment)->first() ?? new Segment(['conditions' => []]);
     }
 
     public function updatedSelected(): void
@@ -311,9 +350,18 @@ new class extends Component
         // URL parameters can be tampered with, so only known values reach the query.
         $status = SubscriberStatus::tryFrom($this->status);
 
-        return Subscriber::query()
+        return $this->inChosenSegment(Subscriber::query())
             ->when($status, fn (Builder $query, SubscriberStatus $status) => $query->where('status', $status))
             ->search(trim($this->search));
+    }
+
+    /**
+     * @param  Builder<Subscriber>  $query
+     * @return Builder<Subscriber>
+     */
+    private function inChosenSegment(Builder $query): Builder
+    {
+        return is_null($this->chosenSegment) ? $query : $this->chosenSegment->constrain($query);
     }
 
     /**
@@ -395,7 +443,7 @@ new class extends Component
     #[Computed]
     public function statusCounts(): array
     {
-        return Subscriber::query()
+        return $this->inChosenSegment(Subscriber::query())
             ->toBase()
             ->selectRaw('status, count(*) as aggregate')
             ->groupBy('status')
@@ -446,6 +494,19 @@ new class extends Component
                     {{ __('subscribers.create') }}
                 </x-button>
             @endcan
+
+            @if ($this->segments !== [])
+                <div class="w-full sm:w-56">
+                    <x-select
+                        name="segment"
+                        wire:model.live="segment"
+                        :aria-label="__('subscribers.segment_filter')"
+                        :placeholder="__('subscribers.all_segments')"
+                        :options="$this->segments"
+                        data-test="segment-filter"
+                    />
+                </div>
+            @endif
 
             <div class="w-full sm:w-72">
                 <x-input
@@ -519,7 +580,7 @@ new class extends Component
         </div>
     @endif
 
-    <x-table :paginate="$this->subscribers" wire:loading.class="opacity-60" wire:target="search, status, filterByStatus, sort, gotoPage, nextPage, previousPage">
+    <x-table :paginate="$this->subscribers" wire:loading.class="opacity-60" wire:target="search, status, segment, filterByStatus, sort, gotoPage, nextPage, previousPage">
         <x-table.columns>
             @if ($canBulkEdit)
                 <x-table.column class="w-10">

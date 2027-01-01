@@ -7,6 +7,8 @@ return [
     'heading' => 'Subscribers',
     'subheading' => 'The addresses subscribed to the mailing lists.',
     'search' => 'Search by name or email address',
+    'segment_filter' => 'Segment',
+    'all_segments' => 'All subscribers (no segment)',
     'filter' => 'Filter by status',
     'all' => 'All',
     'columns' => [
