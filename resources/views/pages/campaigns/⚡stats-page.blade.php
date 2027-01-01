@@ -86,7 +86,8 @@ new class extends Component
     }
 
     /**
-     * The links clicked most often: all their clicks, and the number of deliveries they were clicked in.
+     * The links clicked most often: all their clicks, and the number of deliveries they were clicked in. The clicks of
+     * machines are left out.
      *
      * @return list<array{url: string, clicks: int, recipients: int}>
      */
@@ -94,6 +95,7 @@ new class extends Component
     public function topLinks(): array
     {
         return $this->campaign->clicks()
+            ->byPeople()
             ->groupBy('url')
             ->selectRaw('url, count(*) as clicks, count(distinct campaign_delivery_id) as recipients')
             ->orderByDesc('clicks')
@@ -265,6 +267,20 @@ new class extends Component
         return ['total' => (int) $counts->sum(), 'reasons' => $reasons];
     }
 
+    /**
+     * The opens and clicks taken for machines' (see DetectMachineTraffic), left out of the figures.
+     *
+     * @return array{opens: int, clicks: int}
+     */
+    #[Computed]
+    public function machineTraffic(): array
+    {
+        return [
+            'opens' => (int) $this->campaign->deliveries()->sum('machine_open_count'),
+            'clicks' => $this->campaign->clicks()->whereNotNull('machine_reason')->count(),
+        ];
+    }
+
     public function percentage(int $part, int $whole): int
     {
         return $whole === 0 ? 0 : (int) round($part / $whole * 100);
@@ -322,6 +338,16 @@ new class extends Component
                 <x-stat-card wire:key="figure-{{ $loop->index }}" :label="$figure['label']" :value="$figure['value']" :icon="$figure['icon']" :note="$figure['note']" />
             @endforeach
         </div>
+
+        @php
+            $machineTraffic = $this->machineTraffic;
+        @endphp
+        @if ($machineTraffic['opens'] + $machineTraffic['clicks'] > 0)
+            <p class="-mt-2 flex items-start gap-2 text-sm text-neutral-500 dark:text-neutral-400" data-test="machine-traffic">
+                <x-icon.information-circle class="mt-0.5 size-4 shrink-0" />
+                {{ __('campaigns.machine_traffic.left_out', ['opens' => number_format($machineTraffic['opens'], 0, ',', ' '), 'clicks' => number_format($machineTraffic['clicks'], 0, ',', ' ')]) }}
+            </p>
+        @endif
 
         {{-- Where the recipients are --}}
         <x-card icon="queue-list" :heading="__('campaigns.stats.funnel')" :description="__('campaigns.stats.funnel_description')" flush>

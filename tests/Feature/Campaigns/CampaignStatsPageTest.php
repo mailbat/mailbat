@@ -102,6 +102,8 @@ test('the clicks are counted per delivery, and the most clicked links are listed
     $clicker->recordClick('https://example.com/shop');
     $clicker->recordClick('https://example.com/shop');
     $other->recordClick('https://example.com/shop');
+    // A minute later: two links clicked within seconds would be taken for a link scanner.
+    $this->travel(1)->minute();
     $other->recordClick('https://example.com/blog');
 
     $component = Livewire::test('pages::campaigns.stats-page', ['campaign' => $campaign])

@@ -30,6 +30,7 @@ enum SettingField: string
     case SendingPerHour = 'sending.per_hour';
 
     case TrackingOpens = 'tracking.opens';
+    case TrackingMachineFilter = 'tracking.machine_filter';
 
     case BouncesMailgunSigningKey = 'bounces.mailgun_signing_key';
     case BouncesSendgridVerificationKey = 'bounces.sendgrid_verification_key';
@@ -94,7 +95,7 @@ enum SettingField: string
             self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::BackupsKeep,
             self::BouncesMailboxPort => 'number',
             self::MailPassword, self::BouncesMailboxPassword => 'password',
-            self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::BackupsDaily, self::BouncesMailboxProtocol,
+            self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
             self::BouncesMailboxEncryption => 'select',
             self::FooterAddress, self::FooterDetails => 'textarea',
             default => 'text',
@@ -127,7 +128,7 @@ enum SettingField: string
                 'imap' => 'IMAP',
                 'pop3' => 'POP3',
             ],
-            self::TrackingOpens, self::BackupsDaily => [
+            self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily => [
                 'enabled' => __('system_settings.options.enabled'),
                 'disabled' => __('system_settings.options.disabled'),
             ],
@@ -145,7 +146,7 @@ enum SettingField: string
             self::SiteName => config('app.name'),
             self::SiteUrl => config('app.url'),
             self::SiteTimezone => 'Europe/Budapest',
-            self::TrackingOpens, self::BackupsDaily => 'enabled',
+            self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily => 'enabled',
             self::BackupsKeep => 7,
             self::MailPort => 587,
             self::MailEncryption => 'tls',
@@ -171,7 +172,7 @@ enum SettingField: string
             self::SendingPerMinute, self::SendingPerHour => ['nullable', 'integer', 'between:1,1000000'],
             self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
             self::RetentionFailedJobs => ['nullable', 'integer', 'between:1,36500'],
-            self::MailEncryption, self::TrackingOpens, self::BackupsDaily, self::BouncesMailboxProtocol,
+            self::MailEncryption, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
             self::BouncesMailboxEncryption => ['required', 'in:'.implode(',', array_keys($this->options()))],
             self::BackupsKeep => ['required', 'integer', 'between:1,365'],
             self::SiteTimezone => ['required', 'timezone:all'],

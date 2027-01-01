@@ -108,6 +108,15 @@ class Setting extends Model
     }
 
     /**
+     * Whether the opens and clicks of machines (link scanners, Apple Mail Privacy Protection) are left out of the
+     * statistics (see DetectMachineTraffic).
+     */
+    public static function filtersMachineTraffic(): bool
+    {
+        return self::getValue(SettingField::TrackingMachineFilter->value, SettingField::TrackingMachineFilter->default()) !== 'disabled';
+    }
+
+    /**
      * Whether the database and the files are backed up every night (see mailbat:backup).
      */
     public static function backsUpDaily(): bool

@@ -26,7 +26,8 @@ class CampaignDeliveryFactory extends Factory
             'campaign_recipient_id' => fn (array $attributes): int => CampaignRecipient::factory()->create(['campaign_id' => $attributes['campaign_id']])->id,
             'subject' => fn (array $attributes): string => CampaignEmail::query()->whereKey($attributes['campaign_email_id'])->firstOrFail()->subject,
             'status' => CampaignDeliveryStatus::Sent,
-            'sent_at' => now(),
+            // A few minutes ago: an open or a click right after the sending would be taken for a machine's.
+            'sent_at' => now()->subMinutes(5),
         ];
     }
 

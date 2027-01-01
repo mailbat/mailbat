@@ -340,7 +340,7 @@ new class extends Component
             'name' => $campaign->name,
             'sent' => $campaign->deliveries()->count(),
             'opened' => $campaign->deliveries()->whereNotNull('opened_at')->count(),
-            'clicks' => $campaign->clicks()->count(),
+            'clicks' => $campaign->clicks()->byPeople()->count(),
         ] : null;
     }
 

@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Actions\DetectMachineTraffic;
 use App\Enums\CampaignDeliveryStatus;
+use App\Enums\MachineTrafficReason;
 use Database\Factories\CampaignDeliveryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon $sent_at
  * @property Carbon|null $opened_at
  * @property int $open_count
+ * @property int $machine_open_count the loads of the tracking image taken for a machine's (see DetectMachineTraffic), not counted as opens
  * @property Carbon|null $clicked_at
  * @property int $click_count
  * @property Carbon|null $created_at
@@ -55,16 +58,25 @@ class CampaignDelivery extends Model
             'opened_at' => 'datetime',
             'subject_variant' => 'integer',
             'open_count' => 'integer',
+            'machine_open_count' => 'integer',
             'clicked_at' => 'datetime',
             'click_count' => 'integer',
         ];
     }
 
     /**
-     * The email was opened (its tracking pixel was loaded): count it, and keep the time of the first opening.
+     * The tracking image was loaded. An open of a machine (see DetectMachineTraffic) is only counted as such: it does
+     * not make the email opened.
      */
-    public function recordOpen(): void
+    public function recordOpen(?MachineTrafficReason $machineReason = null): void
     {
+        if (! is_null($machineReason)) {
+            $this->newQuery()->whereKey($this->getKey())->increment('machine_open_count');
+            $this->refresh();
+
+            return;
+        }
+
         $this->newQuery()->whereKey($this->getKey())->whereNull('opened_at')->update(['opened_at' => now()]);
         $this->newQuery()->whereKey($this->getKey())->increment('open_count');
         $this->resetSoftBounces();
@@ -75,11 +87,39 @@ class CampaignDelivery extends Model
     /**
      * A link of the email was clicked: the click is kept with its address. Clicking also means the email was opened,
      * even if its tracking image was blocked.
+     *
+     * A click of a machine (see DetectMachineTraffic) is kept too, marked with the reason, but it does not make the
+     * email clicked or opened. A click on another link than one clicked within BURST_SECONDS is a scanner following the
+     * links: it is marked, and so are the clicks of that burst taken for the recipient's before, whose counts are taken
+     * back. (The open such a click counted is kept: the tracking image may have been loaded as well.)
      */
-    public function recordClick(string $url): void
+    public function recordClick(string $url, ?MachineTrafficReason $machineReason = null): void
     {
-        DB::transaction(function () use ($url): void {
-            $this->clicks()->create(['campaign_id' => $this->campaign_id, 'url' => $url, 'clicked_at' => now()]);
+        DB::transaction(function () use ($url, $machineReason): void {
+            $burst = $this->clicks()
+                ->where('clicked_at', '>=', now()->subSeconds(DetectMachineTraffic::BURST_SECONDS))
+                ->where('url', '!=', $url);
+
+            if (is_null($machineReason) && Setting::filtersMachineTraffic() && $burst->exists()) {
+                $machineReason = MachineTrafficReason::Burst;
+            }
+
+            $this->clicks()->create(['campaign_id' => $this->campaign_id, 'url' => $url, 'clicked_at' => now(), 'machine_reason' => $machineReason]);
+
+            if ($machineReason === MachineTrafficReason::Burst) {
+                $this->clicks()
+                    ->whereNull('machine_reason')
+                    ->where('clicked_at', '>=', now()->subSeconds(DetectMachineTraffic::BURST_SECONDS))
+                    ->update(['machine_reason' => MachineTrafficReason::Burst]);
+
+                $this->recountClicks();
+
+                return;
+            }
+
+            if (! is_null($machineReason)) {
+                return;
+            }
 
             $this->newQuery()->whereKey($this->getKey())->whereNull('clicked_at')->update(['clicked_at' => now()]);
             $this->newQuery()->whereKey($this->getKey())->increment('click_count');
@@ -88,6 +128,19 @@ class CampaignDelivery extends Model
         });
 
         $this->refresh();
+    }
+
+    /**
+     * Count the clicks taken for the recipient's again, after some of them turned out to be a machine's.
+     */
+    private function recountClicks(): void
+    {
+        $humanClicks = $this->clicks()->whereNull('machine_reason');
+
+        $this->newQuery()->whereKey($this->getKey())->update([
+            'click_count' => (clone $humanClicks)->count(),
+            'clicked_at' => (clone $humanClicks)->min('clicked_at'),
+        ]);
     }
 
     /**

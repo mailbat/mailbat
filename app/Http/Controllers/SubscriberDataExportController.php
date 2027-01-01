@@ -63,9 +63,11 @@ class SubscriberDataExportController extends Controller
                     'sent_at' => $delivery->sent_at->toIso8601String(),
                     'opened_at' => $delivery->opened_at?->toIso8601String(),
                     'open_count' => $delivery->open_count,
+                    'machine_open_count' => $delivery->machine_open_count,
                     'clicks' => $delivery->clicks->map(fn ($click): array => [
                         'url' => $click->url,
                         'clicked_at' => $click->clicked_at->toIso8601String(),
+                        'machine_reason' => $click->machine_reason?->value,
                     ])->values()->all(),
                 ])->values()->all(),
             ])->values()->all(),

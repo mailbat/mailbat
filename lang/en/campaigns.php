@@ -437,4 +437,13 @@ return [
         'link' => 'View in browser',
         'text' => 'If this email does not display correctly, view it in your browser:',
     ],
+    'machine_traffic' => [
+        'left_out' => 'Left out as machine traffic (link scanners, Apple Mail Privacy Protection): :opens opens and :clicks clicks.',
+        'reasons' => [
+            'user_agent' => 'Scanner or bot',
+            'too_fast' => 'Within seconds of sending',
+            'burst' => 'Several links at once',
+            'apple_privacy' => 'Apple Mail Privacy Protection',
+        ],
+    ],
 ];

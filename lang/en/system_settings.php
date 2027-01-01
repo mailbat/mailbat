@@ -68,6 +68,7 @@ return [
         ],
         'tracking' => [
             'opens' => ['label' => 'Open tracking', 'help' => 'When off, the open statistics stay empty, and segment conditions based on opening cannot be relied on.'],
+            'machine_filter' => ['label' => 'Leave out machine opens and clicks', 'help' => 'The security scanners of company mail servers click every link seconds after an email arrives, and Apple Mail Privacy Protection loads every image in advance. When on, these are recognized (known scanners, clicks within seconds of sending, several links at once, Apple\'s image servers) and left out of the open and click statistics, the A/B tests and the segments; the campaign statistics show how many were left out.'],
         ],
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],

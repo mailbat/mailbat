@@ -437,4 +437,13 @@ return [
         'link' => 'Megnyitás böngészőben',
         'text' => 'Ha a levél nem jelenik meg jól, nyisd meg böngészőben:',
     ],
+    'machine_traffic' => [
+        'left_out' => 'Gépi forgalomként kihagyva (linkszkennerek, Apple Mail Privacy Protection): :opens megnyitás és :clicks kattintás.',
+        'reasons' => [
+            'user_agent' => 'Szkenner vagy bot',
+            'too_fast' => 'A küldés utáni másodpercekben',
+            'burst' => 'Egyszerre több link',
+            'apple_privacy' => 'Apple Mail Privacy Protection',
+        ],
+    ],
 ];

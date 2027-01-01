@@ -68,6 +68,7 @@ return [
         ],
         'tracking' => [
             'opens' => ['label' => 'Nyitáskövetés', 'help' => 'Kikapcsolva a nyitási statisztika üres marad, és a szegmensekben a megnyitás szerinti feltételek sem használhatók megbízhatóan.'],
+            'machine_filter' => ['label' => 'Gépi megnyitások és kattintások kihagyása', 'help' => 'A céges levelezők biztonsági szkennerei a levél megérkezése után másodpercekkel minden linkre rákattintanak, az Apple Mail Privacy Protection pedig előre betölti a képeket. Bekapcsolva ezeket felismerjük (ismert szkennerek, a küldés utáni másodpercekben érkező vagy egyszerre több linkre jövő kattintások, az Apple képszerverei), és kihagyjuk a megnyitási és kattintási statisztikából, az A/B tesztből és a szegmensekből; a kampánystatisztika mutatja, hányat hagytunk ki.'],
         ],
         'bounces' => [
             'mailgun_signing_key' => ['label' => 'Mailgun – HTTP webhook signing key', 'help' => 'Mailgun: Sending → Webhooks → HTTP webhook signing key.'],
