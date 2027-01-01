@@ -99,6 +99,18 @@
         </x-card>
     @endif
 
+    {{-- Collapsing every block at once; each block can be collapsed on its own as well --}}
+    @if ($blocks !== [])
+        <div class="-mb-3 flex justify-end gap-1" data-test="block-collapse-all">
+            <x-button size="sm" variant="ghost" icon="chevron-up" type="button" x-on:click="$dispatch('email-blocks-collapse', { collapsed: true })">
+                {{ __('campaigns.blocks.collapse_all') }}
+            </x-button>
+            <x-button size="sm" variant="ghost" icon="chevron-down" type="button" x-on:click="$dispatch('email-blocks-collapse', { collapsed: false })">
+                {{ __('campaigns.blocks.expand_all') }}
+            </x-button>
+        </div>
+    @endif
+
     {{-- Canvas --}}
     <div
         class="flex min-h-40 flex-col gap-3 rounded-xl border-2 border-dashed border-neutral-200 p-3 dark:border-neutral-800"
@@ -109,17 +121,54 @@
             @php
                 $blockType = \App\Enums\EmailBlockType::tryFrom($block['type'] ?? '') ?? \App\Enums\EmailBlockType::Text;
                 $field = "blocks.$index";
+                // A short line of the block's content, shown next to its name while it is collapsed.
+                $blockSummary = match ($blockType) {
+                    \App\Enums\EmailBlockType::Heading, \App\Enums\EmailBlockType::Text => (string) ($block['text'] ?? ''),
+                    \App\Enums\EmailBlockType::Button => (string) ($block['label'] ?? ''),
+                    \App\Enums\EmailBlockType::Image, \App\Enums\EmailBlockType::Video => (string) (($block['alt'] ?? '') ?: ($block['url'] ?? '') ?: ($block['src'] ?? '')),
+                    \App\Enums\EmailBlockType::Columns => __('campaigns.blocks.column_counts.'.(int) ($block['count'] ?? 2)),
+                    \App\Enums\EmailBlockType::Social => collect(\App\Enums\EmailBlockType::SOCIAL_NETWORKS)->filter(fn (string $network): bool => filled($block[$network] ?? null))->map(fn (string $network): string => __('campaigns.blocks.social_networks.'.$network))->implode(', '),
+                    \App\Enums\EmailBlockType::Spacer => ((int) ($block['height'] ?? 0)).' px',
+                    default => '',
+                };
+                $blockSummary = \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish(strip_tags($blockSummary)), 80);
             @endphp
-            <div wire:key="block-{{ $block['id'] }}" wire:sort:item="{{ $block['id'] }}" class="rounded-lg border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
-                <div class="flex items-center gap-2 border-b border-neutral-100 px-3 py-2 dark:border-neutral-800">
+            <div
+                wire:key="block-{{ $block['id'] }}"
+                wire:sort:item="{{ $block['id'] }}"
+                x-data="{ collapsed: false }"
+                x-on:email-blocks-collapse.window="collapsed = $event.detail.collapsed"
+                class="rounded-lg border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-900"
+                data-test="editor-block"
+            >
+                {{-- A block with a validation error opens, so the error can be seen. --}}
+                @if ($errors->has("$field.*") || $errors->has('imageUploads.'.$block['id']))
+                    <span x-init="collapsed = false" wire:key="block-{{ $block['id'] }}-errors" hidden></span>
+                @endif
+                <div class="flex items-center gap-2 px-3 py-2" x-bind:class="collapsed ? '' : 'border-b border-neutral-100 dark:border-neutral-800'">
+                    <button
+                        type="button"
+                        class="rounded p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                        x-on:click="collapsed = ! collapsed"
+                        x-bind:aria-expanded="(! collapsed).toString()"
+                        aria-label="{{ __('campaigns.blocks.toggle') }}"
+                        title="{{ __('campaigns.blocks.toggle') }}"
+                        wire:sort:ignore
+                        data-test="toggle-block"
+                    >
+                        <x-icon.chevron-right class="size-4 transition-transform" x-bind:class="collapsed ? '' : 'rotate-90'" />
+                    </button>
                     @if ($editable)
                         <span wire:sort:handle class="cursor-grab p-1 text-neutral-400 active:cursor-grabbing" title="{{ __('campaigns.blocks.drag') }}">
                             <x-icon.bars-2 class="size-4" />
                         </span>
                     @endif
                     <x-icon :name="$blockType->icon()" class="size-4 text-neutral-500" />
-                    <span class="flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                    <span class="min-w-0 flex-1 truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
                         {{ $blockType->label() }}
+                        @if ($blockSummary !== '')
+                            <span x-show="collapsed" x-cloak class="ms-1 font-normal text-neutral-500 dark:text-neutral-400" data-test="block-summary">– {{ $blockSummary }}</span>
+                        @endif
                         @if (in_array($block['show_to'] ?? 'everyone', ['segment', 'not_segment'], true))
                             @php
                                 $blockSegmentName = $blockSegments->firstWhere('id', (int) ($block['segment_id'] ?? 0))?->name;
@@ -141,7 +190,7 @@
                     @endif
                 </div>
 
-                <div class="grid gap-3 p-3 sm:grid-cols-6" wire:sort:ignore>
+                <div class="grid gap-3 p-3 sm:grid-cols-6" x-show="! collapsed" wire:sort:ignore>
                         @switch ($blockType)
                             @case (\App\Enums\EmailBlockType::Heading)
                                 <div class="sm:col-span-6">
