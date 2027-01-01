@@ -74,9 +74,24 @@ class OffsiteStorage
             return app(self::FAKE_BINDING);
         }
 
+        return Storage::build([
+            ...self::s3Config(),
+            'root' => trim((string) Setting::getValue(SettingField::StorageS3Prefix->value), '/'),
+            'visibility' => 'private',
+        ]);
+    }
+
+    /**
+     * The connection to the storage as the configuration of an s3 disk, without its root: the backups and the image
+     * library (MediaStorage) share it.
+     *
+     * @return array<string, mixed>
+     */
+    public static function s3Config(): array
+    {
         $endpoint = Setting::getValue(SettingField::StorageS3Endpoint->value);
 
-        return Storage::build([
+        return [
             'driver' => 's3',
             'key' => (string) Setting::getValue(SettingField::StorageS3AccessKey->value),
             'secret' => (string) Setting::getValue(SettingField::StorageS3SecretKey->value),
@@ -84,13 +99,11 @@ class OffsiteStorage
             'bucket' => (string) Setting::getValue(SettingField::StorageS3Bucket->value),
             'endpoint' => filled($endpoint) ? (string) $endpoint : null,
             'use_path_style_endpoint' => Setting::getValue(SettingField::StorageS3PathStyle->value) === 'enabled',
-            'root' => trim((string) Setting::getValue(SettingField::StorageS3Prefix->value), '/'),
-            'visibility' => 'private',
-            // A storage that does not answer fails the connection soon; the upload itself may take as long as it needs.
+            // A storage that does not answer fails the connection soon; an upload itself may take as long as it needs.
             'http' => ['connect_timeout' => self::CONNECT_TIMEOUT_SECONDS],
             'throw' => true,
             'report' => false,
-        ]);
+        ];
     }
 
     /**

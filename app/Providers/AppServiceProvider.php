@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Actions\MediaStorage;
 use App\Actions\NotifyAdminsOfFailure;
 use App\Actions\TrackBackgroundProcesses;
 use App\Enums\SettingField;
@@ -10,6 +11,7 @@ use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Head\Facades\Head;
@@ -46,6 +49,15 @@ class AppServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         $this->configureFailureAlerts();
         $this->configureHeartbeat();
+        $this->configureMediaStorage();
+    }
+
+    /**
+     * The disk of the image library in the S3-compatible storage, configured on the System settings page.
+     */
+    protected function configureMediaStorage(): void
+    {
+        Storage::extend(MediaStorage::DRIVER, fn (): Filesystem => Storage::createS3Driver(MediaStorage::diskConfig()));
     }
 
     /**

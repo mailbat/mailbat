@@ -49,6 +49,12 @@ return [
 
         // The backups of mailbat:backup. Outside storage/app, so no route ever serves them: they hold the APP_KEY.
         // The Docker installation mounts a folder of the host here (see docker-compose.yml).
+        // The image library in the S3-compatible storage of the System settings: built from the settings by its
+        // driver (see App\Actions\MediaStorage), so it has no configuration here.
+        'media-s3' => [
+            'driver' => 'mailbat-media-s3',
+        ],
+
         'backups' => [
             'driver' => 'local',
             'root' => storage_path('backups'),

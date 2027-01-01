@@ -61,6 +61,10 @@ enum SettingField: string
     case StorageS3SecretKey = 'storage.s3_secret_key';
     case StorageS3PathStyle = 'storage.s3_path_style';
 
+    case MediaStorage = 'media.storage';
+    case MediaS3Bucket = 'media.s3_bucket';
+    case MediaPublicUrl = 'media.public_url';
+
     /**
      * The group the setting belongs to, e.g. "site".
      */
@@ -101,13 +105,13 @@ enum SettingField: string
     {
         return match ($this) {
             self::SiteContactEmail, self::MailFromAddress, self::BouncesReturnPath => 'email',
-            self::SiteUrl, self::SitePrivacyPolicyUrl, self::StorageS3Endpoint => 'url',
+            self::SiteUrl, self::SitePrivacyPolicyUrl, self::StorageS3Endpoint, self::MediaPublicUrl => 'url',
             self::MailPort, self::SendingPerMinute, self::SendingPerHour, self::RetentionWebhookDeliveries,
             self::RetentionBounceEvents, self::RetentionSubscriberImports, self::RetentionFailedJobs, self::RetentionTransactionalMessages,
             self::BackupsKeep, self::BackupsOffsiteKeep, self::BouncesMailboxPort => 'number',
             self::MailPassword, self::BouncesMailboxPassword, self::StorageS3SecretKey => 'password',
             self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
-            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle => 'select',
+            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage => 'select',
             self::FooterAddress, self::FooterDetails => 'textarea',
             default => 'text',
         };
@@ -133,6 +137,10 @@ enum SettingField: string
                 'tls' => 'TLS',
                 'ssl' => 'SSL',
                 'none' => __('system_settings.options.none'),
+            ],
+            self::MediaStorage => [
+                'local' => __('system_settings.options.media_local'),
+                's3' => __('system_settings.options.media_s3'),
             ],
             self::BouncesMailboxProtocol => [
                 'disabled' => __('system_settings.options.disabled'),
@@ -161,6 +169,7 @@ enum SettingField: string
             self::BackupsKeep => 7,
             self::BackupsOffsite, self::StorageS3PathStyle => 'disabled',
             self::BackupsOffsiteKeep => 30,
+            self::MediaStorage => 'local',
             self::StorageS3Region => 'us-east-1',
             self::MailPort => 587,
             self::MailEncryption => 'tls',
@@ -187,11 +196,12 @@ enum SettingField: string
             self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
             self::RetentionFailedJobs, self::RetentionTransactionalMessages => ['nullable', 'integer', 'between:1,36500'],
             self::MailEncryption, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
-            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage => ['required', 'in:'.implode(',', array_keys($this->options()))],
             self::BackupsKeep, self::BackupsOffsiteKeep => ['required', 'integer', 'between:1,365'],
             self::StorageS3Endpoint => ['nullable', 'url:https,http', 'max:255'],
             self::StorageS3Region => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9-]+$/'],
-            self::StorageS3Bucket => ['nullable', 'string', 'max:63', 'regex:/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/'],
+            self::StorageS3Bucket, self::MediaS3Bucket => ['nullable', 'string', 'max:63', 'regex:/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/'],
+            self::MediaPublicUrl => ['nullable', 'url:https,http', 'max:255'],
             self::StorageS3Prefix => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9._\/-]*$/', 'not_regex:/(^|\/)\.\.(\/|$)/'],
             self::StorageS3SecretKey => ['nullable', 'string', 'max:1000'],
             self::SiteTimezone => ['required', 'timezone:all'],

@@ -41,7 +41,11 @@ return [
         ],
         'storage' => [
             'label' => 'Storage',
-            'description' => 'An S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Hetzner and the like) for the offsite copies of the backups. Create a private bucket and a key that may only use that bucket.',
+            'description' => 'An S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Hetzner and the like) for the offsite copies of the backups and, if you choose, the images of the image library. Create a private bucket and a key that may only use that bucket.',
+        ],
+        'media' => [
+            'label' => 'Image library',
+            'description' => 'Where the uploaded images are stored. In the storage they do not fill the disk of the server and the backups. Only new uploads go there: the images already uploaded stay where they are, as the emails already sent load them from there.',
         ],
     ],
     'fields' => [
@@ -107,6 +111,21 @@ return [
             'secret_key' => ['label' => 'Secret access key'],
             'path_style' => ['label' => 'Path-style addresses', 'help' => 'On for MinIO and most self-hosted storages; off for AWS, R2 and B2.'],
         ],
+        'media' => [
+            'storage' => ['label' => 'Store new images', 'help' => 'In the storage, the connection of the Storage tab is used.'],
+            's3_bucket' => ['label' => 'Bucket of the images', 'help' => 'Empty: the bucket of the Storage tab, in its email-images folder. The images must be readable by everyone, the backups never: use a separate public bucket, or make only the email-images folder public.'],
+            'public_url' => ['label' => 'Public address of the images', 'help' => 'The address the images are loaded from, e.g. a CDN, a custom domain or the public r2.dev domain of an R2 bucket. Empty: the address of the storage itself.'],
+        ],
+    ],
+    'media' => [
+        'not_configured' => 'The connection of the Storage tab is not filled in, so the new images are still stored on this server.',
+        'check_heading' => 'Image storage',
+        'check_description' => 'Stores a small test file where the new images go, loads it from its public address the way a mail client would, and deletes it, with the settings saved.',
+        'check' => 'Test the image storage',
+        'check_succeeded' => 'The images are stored and can be loaded from their public address.',
+        'check_failed' => 'The image storage does not work: :error',
+        'not_public' => 'the test file was stored, but loading it from :url answered HTTP :status. Make the images readable by everyone (a bucket policy or a public domain), or set their public address.',
+        'not_absolute' => 'the address of the images (:url) is not a full address. Set their public address.',
     ],
     'offsite' => [
         'heading' => 'Offsite copy',
@@ -123,6 +142,8 @@ return [
         'check_failed' => 'The storage could not be used: :error',
     ],
     'options' => [
+        'media_local' => 'On this server',
+        'media_s3' => 'In the S3-compatible storage',
         'enabled' => 'On',
         'disabled' => 'Off',
         'none' => 'None',

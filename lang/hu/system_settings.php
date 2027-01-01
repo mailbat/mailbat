@@ -41,7 +41,11 @@ return [
         ],
         'storage' => [
             'label' => 'Tárolás',
-            'description' => 'S3-kompatibilis tároló (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Hetzner stb.) a mentések távoli másolataihoz. Hozz létre egy privát bucketet, és egy kulcsot, amely csak azt a bucketet használhatja.',
+            'description' => 'S3-kompatibilis tároló (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Hetzner stb.) a mentések távoli másolataihoz, és ha úgy döntesz, a médiatár képeihez. Hozz létre egy privát bucketet, és egy kulcsot, amely csak azt a bucketet használhatja.',
+        ],
+        'media' => [
+            'label' => 'Médiatár',
+            'description' => 'Hová kerüljenek a feltöltött képek. A tárolón nem töltik a szerver lemezét és a mentéseket. Csak az új feltöltések kerülnek oda: a már feltöltött képek a helyükön maradnak, mert a már kiküldött levelek onnan töltik be őket.',
         ],
     ],
     'fields' => [
@@ -107,6 +111,21 @@ return [
             'secret_key' => ['label' => 'Titkos kulcs (secret access key)'],
             'path_style' => ['label' => 'Útvonal alapú címzés (path-style)', 'help' => 'MinIO-nál és a legtöbb saját üzemeltetésű tárolónál bekapcsolva; AWS-nél, R2-nél és B2-nél kikapcsolva.'],
         ],
+        'media' => [
+            'storage' => ['label' => 'Új képek tárolása', 'help' => 'A tárolón a Tárolás fülön megadott kapcsolatot használja.'],
+            's3_bucket' => ['label' => 'A képek bucketje', 'help' => 'Üresen: a Tárolás fül bucketje, annak email-images mappájában. A képeknek mindenki számára olvashatónak kell lenniük, a mentéseknek soha: használj külön publikus bucketet, vagy csak az email-images mappát tedd publikussá.'],
+            'public_url' => ['label' => 'A képek publikus címe', 'help' => 'Ahonnan a képek betöltődnek, pl. CDN, saját domain vagy egy R2-bucket publikus r2.dev domainje. Üresen: magának a tárolónak a címe.'],
+        ],
+    ],
+    'media' => [
+        'not_configured' => 'A Tárolás fül kapcsolata nincs kitöltve, ezért az új képek továbbra is ezen a szerveren tárolódnak.',
+        'check_heading' => 'Képtárolás',
+        'check_description' => 'A mentett beállításokkal egy kis tesztfájlt tárol oda, ahová az új képek kerülnek, betölti a publikus címéről úgy, ahogy egy levelezőprogram tenné, majd törli.',
+        'check' => 'Képtárolás kipróbálása',
+        'check_succeeded' => 'A képek tárolódnak, és betölthetők a publikus címükről.',
+        'check_failed' => 'A képtárolás nem működik: :error',
+        'not_public' => 'a tesztfájl eltárolódott, de a(z) :url címről betöltve HTTP :status volt a válasz. Tedd a képeket mindenki számára olvashatóvá (bucket policy vagy publikus domain), vagy add meg a publikus címüket.',
+        'not_absolute' => 'a képek címe (:url) nem teljes cím. Add meg a publikus címüket.',
     ],
     'offsite' => [
         'heading' => 'Távoli másolat',
@@ -123,6 +142,8 @@ return [
         'check_failed' => 'A tárolót nem sikerült használni: :error',
     ],
     'options' => [
+        'media_local' => 'Ezen a szerveren',
+        'media_s3' => 'Az S3-kompatibilis tárolón',
         'enabled' => 'Bekapcsolva',
         'disabled' => 'Kikapcsolva',
         'none' => 'Nincs',

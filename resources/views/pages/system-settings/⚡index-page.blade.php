@@ -2,6 +2,7 @@
 
 use App\Actions\BounceMailbox\CheckBounceMailbox;
 use App\Actions\BounceMailbox\OpenBounceMailbox;
+use App\Actions\MediaStorage;
 use App\Actions\OffsiteStorage;
 use App\Actions\CheckSenderDomain;
 use App\Actions\ListBackups;
@@ -184,6 +185,22 @@ new class extends Component
             Toast::success(__('system_settings.offsite.check_succeeded'));
         } else {
             Toast::danger(__('system_settings.offsite.check_failed', ['error' => $error]));
+        }
+    }
+
+    /**
+     * Try the storage of the image library: store a file and load it from its public address.
+     */
+    public function checkMediaStorage(MediaStorage $mediaStorage): void
+    {
+        $this->authorize(Permission::SettingsUpdate->value);
+
+        $error = $mediaStorage->check();
+
+        if (is_null($error)) {
+            Toast::success(__('system_settings.media.check_succeeded'));
+        } else {
+            Toast::danger(__('system_settings.media.check_failed', ['error' => $error]));
         }
     }
 
@@ -637,6 +654,25 @@ new class extends Component
                 <x-icon.exclamation-triangle class="mt-0.5 size-5 shrink-0" />
                 <p>{{ __('system_settings.offsite.warning') }}</p>
             </div>
+        @endif
+    @endif
+
+    @if ($group === 'media')
+        @if (\App\Enums\SettingField::MediaStorage->default() !== \App\Models\Setting::getValue(\App\Enums\SettingField::MediaStorage->value, \App\Enums\SettingField::MediaStorage->default()) && ! \App\Actions\OffsiteStorage::isConfigured())
+            <div class="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300" role="alert" data-test="media-not-configured">
+                <x-icon.exclamation-triangle class="mt-0.5 size-5 shrink-0" />
+                <p>{{ __('system_settings.media.not_configured') }}</p>
+            </div>
+        @endif
+
+        @if ($this->canUpdate)
+            <x-card icon="photo" :heading="__('system_settings.media.check_heading')" :description="__('system_settings.media.check_description')" data-test="media-check-card">
+                <x-slot:footer>
+                    <x-button size="sm" icon="arrow-path" class="shrink-0 whitespace-nowrap" wire:click="checkMediaStorage" wire:loading.attr="disabled" wire:target="checkMediaStorage" data-test="check-media">
+                        {{ __('system_settings.media.check') }}
+                    </x-button>
+                </x-slot:footer>
+            </x-card>
         @endif
     @endif
 

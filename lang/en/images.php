@@ -6,6 +6,8 @@ return [
     ],
     'heading' => 'Image library',
     'subheading' => 'The images uploaded for campaign emails. Any of them can be reused in the block editor.',
+    'stored_locally' => 'New images are stored on this server (System settings → Image library).',
+    'stored_in_s3' => 'New images are stored in the S3-compatible storage (System settings → Image library).',
     'image' => 'Image',
     'search' => 'Search by name…',
     'upload' => 'Upload images',
