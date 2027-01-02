@@ -2,11 +2,12 @@
 
 return [
     'heading' => 'Profile settings',
-    'subheading' => 'Your own account details, security and appearance.',
+    'subheading' => 'Your own account details, security, appearance and connected AI apps.',
     'tabs' => [
         'profile' => 'Profile',
         'security' => 'Security',
         'appearance' => 'Appearance',
+        'ai_apps' => 'AI apps',
     ],
     'profile' => [
         'meta' => [
@@ -111,5 +112,41 @@ return [
         'light' => 'Light',
         'dark' => 'Dark',
         'system' => 'System',
+    ],
+    'ai_apps' => [
+        'meta' => [
+            'title' => 'AI apps',
+        ],
+        'connect' => [
+            'heading' => 'Connect an AI app',
+            'description' => 'Claude and ChatGPT can work with Mailbat in your name: look up your lists and campaigns, manage subscribers and prepare campaigns.',
+            'url' => 'MCP server address',
+            'copy' => 'Copy',
+            'copied' => 'Copied',
+            'claude' => [
+                'heading' => 'Claude',
+                'steps' => 'Settings → Connectors → Add custom connector. Paste the address above, then sign in to Mailbat and allow the access.',
+            ],
+            'chatgpt' => [
+                'heading' => 'ChatGPT',
+                'steps' => 'Settings → Apps & Connectors → Create (developer mode may be needed). Paste the address above, choose OAuth, then sign in to Mailbat and allow the access.',
+            ],
+            'permissions' => 'The app can do what your role allows, and it asks you before sending a campaign or deleting data. The server has to be reachable from the internet over HTTPS.',
+        ],
+        'connected' => [
+            'heading' => 'Connected apps',
+            'description' => 'The AI apps you allowed to use Mailbat in your name.',
+            'name' => 'App',
+            'connected_at' => 'Connected',
+            'actions' => 'Actions',
+            'empty' => 'You have not connected any AI app yet.',
+        ],
+        'revoke' => [
+            'button' => 'Revoke access',
+            'heading' => 'Revoke access?',
+            'message' => ':name will not be able to use Mailbat any more. To use it again, connect it again.',
+            'confirm' => 'Revoke',
+        ],
+        'revoked' => 'The access of :name was revoked.',
     ],
 ];

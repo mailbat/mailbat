@@ -2,11 +2,12 @@
 
 return [
     'heading' => 'Profilbeállítások',
-    'subheading' => 'A saját fiókod adatai, biztonsága és megjelenése.',
+    'subheading' => 'A saját fiókod adatai, biztonsága, megjelenése és az összekapcsolt AI alkalmazások.',
     'tabs' => [
         'profile' => 'Profil',
         'security' => 'Biztonság',
         'appearance' => 'Megjelenés',
+        'ai_apps' => 'AI alkalmazások',
     ],
     'profile' => [
         'meta' => [
@@ -111,5 +112,41 @@ return [
         'light' => 'Világos',
         'dark' => 'Sötét',
         'system' => 'Rendszer',
+    ],
+    'ai_apps' => [
+        'meta' => [
+            'title' => 'AI alkalmazások',
+        ],
+        'connect' => [
+            'heading' => 'AI alkalmazás összekapcsolása',
+            'description' => 'A Claude és a ChatGPT a nevedben dolgozhat a Mailbattal: megnézheti a listáidat és kampányaidat, kezelheti a feliratkozókat és kampányokat készíthet elő.',
+            'url' => 'Az MCP szerver címe',
+            'copy' => 'Másolás',
+            'copied' => 'Másolva',
+            'claude' => [
+                'heading' => 'Claude',
+                'steps' => 'Beállítások → Connectors → Add custom connector. Illeszd be a fenti címet, majd jelentkezz be a Mailbatba és engedélyezd a hozzáférést.',
+            ],
+            'chatgpt' => [
+                'heading' => 'ChatGPT',
+                'steps' => 'Beállítások → Apps & Connectors → Create (ehhez a fejlesztői mód kellhet). Illeszd be a fenti címet, válaszd az OAuth hitelesítést, majd jelentkezz be a Mailbatba és engedélyezd a hozzáférést.',
+            ],
+            'permissions' => 'Az alkalmazás azt teheti, amit a szerepköröd enged, és kampány indítása vagy adat törlése előtt rákérdez. A szervernek HTTPS-en, az internetről elérhetőnek kell lennie.',
+        ],
+        'connected' => [
+            'heading' => 'Összekapcsolt alkalmazások',
+            'description' => 'Azok az AI alkalmazások, amelyeknek engedélyezted, hogy a nevedben használják a Mailbatot.',
+            'name' => 'Alkalmazás',
+            'connected_at' => 'Összekapcsolva',
+            'actions' => 'Műveletek',
+            'empty' => 'Még nem kapcsoltál össze AI alkalmazást.',
+        ],
+        'revoke' => [
+            'button' => 'Hozzáférés visszavonása',
+            'heading' => 'Visszavonod a hozzáférést?',
+            'message' => 'A(z) :name többé nem használhatja a Mailbatot. Ha újra használnád, kapcsold össze újra.',
+            'confirm' => 'Visszavonás',
+        ],
+        'revoked' => 'A(z) :name hozzáférése visszavonva.',
     ],
 ];

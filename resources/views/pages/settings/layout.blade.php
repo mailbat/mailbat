@@ -19,6 +19,9 @@
         <x-tabs.tab :href="route('appearance.edit')" :current="$current === 'appearance'" wire:navigate>
             {{ __('account_settings.tabs.appearance') }}
         </x-tabs.tab>
+        <x-tabs.tab :href="route('ai-apps.edit')" :current="$current === 'ai-apps'" wire:navigate>
+            {{ __('account_settings.tabs.ai_apps') }}
+        </x-tabs.tab>
     </x-tabs>
 
     {{ $slot }}
