@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Actions\MeasureDeliverability;
-use App\Actions\SummarizeCampaign;
+use App\Actions\ReportCampaignStatistics;
 use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
 use App\Enums\DelayUnit;
@@ -174,42 +173,11 @@ class CampaignController extends Controller
     }
 
     /**
-     * The figures of the statistics page: the opens and clicks of people (see DetectMachineTraffic), the complaint
-     * and bounce rates (see MeasureDeliverability), the unsubscriptions, the most clicked links and each email.
+     * The figures of the statistics page (see ReportCampaignStatistics).
      */
-    public function stats(Campaign $campaign, SummarizeCampaign $summary, MeasureDeliverability $measureDeliverability): JsonResponse
+    public function stats(Campaign $campaign, ReportCampaignStatistics $statistics): JsonResponse
     {
-        $deliveries = $summary->deliveryCounts($campaign);
-        $unsubscriptions = $summary->unsubscriptions($campaign);
-        $deliverability = $measureDeliverability->forCampaign($campaign);
-        $rateOf = fn (int $part, int $whole): float => $whole === 0 ? 0.0 : round($part / $whole * 100, 2);
-
-        return response()->json(['data' => [
-            'campaign' => $campaign->uuid,
-            'recipients' => $summary->recipientCounts($campaign),
-            'deliveries' => [
-                ...$deliveries,
-                'open_rate' => $rateOf($deliveries['opened'], $deliveries['sent']),
-                'click_rate' => $rateOf($deliveries['clicked'], $deliveries['sent']),
-            ],
-            'machine_traffic' => $summary->machineTraffic($campaign),
-            'deliverability' => [
-                'complaints' => $deliverability['complaints'],
-                'hard_bounces' => $deliverability['hard_bounces'],
-                'soft_bounces' => $deliverability['soft_bounces'],
-                'complaint_rate' => $deliverability['complaint_rate'],
-                'bounce_rate' => $deliverability['bounce_rate'],
-                'complaint_level' => $deliverability['complaint_level'],
-                'bounce_level' => $deliverability['bounce_level'],
-            ],
-            'unsubscriptions' => [
-                'total' => $unsubscriptions['total'],
-                'reasons' => array_map(fn (array $row): array => ['reason' => $row['reason']?->value, 'count' => $row['count']], $unsubscriptions['reasons']),
-            ],
-            'top_links' => $summary->topLinks($campaign),
-            'emails' => $summary->funnel($campaign),
-            'hourly' => $summary->hourly($campaign),
-        ]]);
+        return response()->json(['data' => $statistics($campaign)]);
     }
 
     /**

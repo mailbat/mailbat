@@ -11,4 +11,8 @@ return [
         'deny' => 'Mégse',
         'approve' => 'Engedélyezés',
     ],
+
+    'errors' => [
+        'not_found' => 'Nincs :id azonosítójú elem, vagy törölték.',
+    ],
 ];

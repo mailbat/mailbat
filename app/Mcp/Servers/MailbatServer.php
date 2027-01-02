@@ -2,6 +2,13 @@
 
 namespace App\Mcp\Servers;
 
+use App\Mcp\Tools\GetCampaignStatisticsTool;
+use App\Mcp\Tools\GetCampaignTool;
+use App\Mcp\Tools\GetSubscriberTool;
+use App\Mcp\Tools\ListCampaignsTool;
+use App\Mcp\Tools\ListMailingListsTool;
+use App\Mcp\Tools\ListSegmentsTool;
+use App\Mcp\Tools\ListSubscribersTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -20,7 +27,13 @@ class MailbatServer extends Server
      * @var array<int, class-string<Tool>>
      */
     protected array $tools = [
-        //
+        ListMailingListsTool::class,
+        ListSubscribersTool::class,
+        GetSubscriberTool::class,
+        ListSegmentsTool::class,
+        ListCampaignsTool::class,
+        GetCampaignTool::class,
+        GetCampaignStatisticsTool::class,
     ];
 
     /**

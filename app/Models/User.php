@@ -54,6 +54,15 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable,
     use HasRoles;
 
     /**
+     * The guard of the user's roles and permissions. The AI apps sign in through the "api" guard (Passport), and
+     * without this the permission checks would look for permissions of that guard, which do not exist.
+     */
+    public function guardName(): string
+    {
+        return 'web';
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

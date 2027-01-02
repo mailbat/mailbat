@@ -11,4 +11,8 @@ return [
         'deny' => 'Cancel',
         'approve' => 'Allow',
     ],
+
+    'errors' => [
+        'not_found' => 'There is nothing with the id :id, or it was deleted.',
+    ],
 ];
