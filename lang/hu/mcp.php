@@ -12,7 +12,10 @@ return [
         'approve' => 'Engedélyezés',
     ],
 
+    'subscriber_deleted' => 'A(z) :email feliratkozó törölve.',
+
     'errors' => [
+        'email_mismatch' => 'Az e-mail cím nem ehhez a feliratkozóhoz tartozik, ezért semmi nem törlődött.',
         'not_found' => 'Nincs :id azonosítójú elem, vagy törölték.',
     ],
 ];

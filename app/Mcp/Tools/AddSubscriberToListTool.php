@@ -17,10 +17,12 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 
 #[Name('add_subscriber_to_list')]
 #[Description('Puts an existing subscriber on a mailing list that is not archived. Only do it if they agreed to receive emails from that list.')]
+#[IsDestructive(false)]
 #[IsIdempotent]
 class AddSubscriberToListTool extends Tool
 {

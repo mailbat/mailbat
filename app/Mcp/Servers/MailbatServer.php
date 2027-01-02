@@ -5,6 +5,7 @@ namespace App\Mcp\Servers;
 use App\Mcp\Tools\AddSubscriberToListTool;
 use App\Mcp\Tools\AddSubscriberTool;
 use App\Mcp\Tools\CreateCampaignDraftTool;
+use App\Mcp\Tools\DeleteSubscriberTool;
 use App\Mcp\Tools\GetCampaignStatisticsTool;
 use App\Mcp\Tools\GetCampaignTool;
 use App\Mcp\Tools\GetSubscriberTool;
@@ -12,7 +13,11 @@ use App\Mcp\Tools\ListCampaignsTool;
 use App\Mcp\Tools\ListMailingListsTool;
 use App\Mcp\Tools\ListSegmentsTool;
 use App\Mcp\Tools\ListSubscribersTool;
+use App\Mcp\Tools\PauseCampaignTool;
 use App\Mcp\Tools\RemoveSubscriberFromListTool;
+use App\Mcp\Tools\ResumeCampaignTool;
+use App\Mcp\Tools\StartCampaignTool;
+use App\Mcp\Tools\StopCampaignTool;
 use App\Mcp\Tools\UpdateSubscriberTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -29,6 +34,11 @@ use Laravel\Mcp\Server\Tool;
 class MailbatServer extends Server
 {
     /**
+     * Every tool in one answer of tools/list (the default page is 15), so the AI apps see all of them at once.
+     */
+    public int $defaultPaginationLength = 50;
+
+    /**
      * @var array<int, class-string<Tool>>
      */
     protected array $tools = [
@@ -44,6 +54,11 @@ class MailbatServer extends Server
         AddSubscriberToListTool::class,
         RemoveSubscriberFromListTool::class,
         CreateCampaignDraftTool::class,
+        StartCampaignTool::class,
+        PauseCampaignTool::class,
+        ResumeCampaignTool::class,
+        StopCampaignTool::class,
+        DeleteSubscriberTool::class,
     ];
 
     /**

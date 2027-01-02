@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\CreateCampaignDraft;
 use App\Actions\ReportCampaignStatistics;
+use App\Actions\StartCampaign;
 use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
 use App\Http\Controllers\Controller;
@@ -12,9 +13,7 @@ use App\Models\Campaign;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * The campaigns through the API: list and read them, create a draft with its emails, start (or schedule), pause,
@@ -58,29 +57,15 @@ class CampaignController extends Controller
     /**
      * Start the draft now, or at "scheduled_at" (a broadcast only). It needs lists and emails with content.
      */
-    public function start(Request $request, Campaign $campaign): JsonResponse
+    public function start(Request $request, Campaign $campaign, StartCampaign $startCampaign): JsonResponse
     {
-        $data = $request->validate([
-            'scheduled_at' => ['sometimes', 'nullable', 'date', 'after:'.now()->addMinute()->toIso8601String()],
-        ]);
-
         abort_unless($campaign->status === CampaignStatus::Draft, 409, __('api.campaigns.not_draft'));
 
-        if (! $campaign->canBeStarted()) {
-            throw ValidationException::withMessages(['campaign' => __('campaigns.lifecycle.start_requirements')]);
-        }
+        $enrolledCount = $startCampaign($campaign, $request->all());
 
-        if (isset($data['scheduled_at'])) {
-            if (! $campaign->canBeScheduled()) {
-                throw ValidationException::withMessages(['scheduled_at' => __('api.campaigns.not_schedulable')]);
-            }
-
-            $campaign->schedule(Carbon::parse($data['scheduled_at']));
-
+        if (is_null($enrolledCount)) {
             return $this->resource($campaign)->response();
         }
-
-        $enrolledCount = $campaign->start();
 
         return $this->resource($campaign)->additional(['meta' => ['subscribers_count' => $enrolledCount]])->response();
     }

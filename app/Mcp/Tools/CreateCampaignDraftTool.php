@@ -18,9 +18,11 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 
 #[Name('create_campaign_draft')]
 #[Description('Creates a draft campaign with its mailing lists, optional segment and the emails of its sequence. Nothing is sent: the user reviews and starts the draft in Mailbat. A broadcast sends each email at a fixed time after the start to everyone on the lists; a drip walks every subscriber through the sequence from their own enrolment.')]
+#[IsDestructive(false)]
 class CreateCampaignDraftTool extends Tool
 {
     use AuthorizesAndPaginates;

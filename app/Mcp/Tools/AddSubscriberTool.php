@@ -15,9 +15,11 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 
 #[Name('add_subscriber')]
 #[Description('Adds a subscriber and puts them on mailing lists. If the email address is already a subscriber, only their missing details are filled in and they are put on the lists. On a double opt-in list a new subscriber gets a confirmation email first. Only add people who agreed to receive emails from these lists.')]
+#[IsDestructive(false)]
 class AddSubscriberTool extends Tool
 {
     use AuthorizesAndPaginates, RecordsConsent;

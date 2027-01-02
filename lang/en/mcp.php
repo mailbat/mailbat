@@ -12,7 +12,10 @@ return [
         'approve' => 'Allow',
     ],
 
+    'subscriber_deleted' => 'The subscriber :email was deleted.',
+
     'errors' => [
+        'email_mismatch' => 'The email address does not belong to this subscriber: nothing was deleted.',
         'not_found' => 'There is nothing with the id :id, or it was deleted.',
     ],
 ];
