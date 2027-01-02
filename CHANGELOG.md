@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- An MCP server at `/mcp`, so Claude, ChatGPT and other AI apps that speak the Model Context Protocol can work with Mailbat in the name of a user. The apps sign in with OAuth 2.1 (Laravel Passport): they register themselves, the user signs in to Mailbat and allows them on a consent screen, and the tokens are renewed with refresh tokens. New dependencies: `laravel/mcp` and `laravel/passport`.
+- 17 tools for the AI apps: reading the lists, subscribers, segments, campaigns and campaign statistics; adding and changing subscribers and their lists; creating a campaign draft; starting, scheduling, pausing, resuming and stopping a campaign; and deleting a subscriber (with their email address as a check). An app only sees the tools the user's role allows, the tools that send emails or delete data are marked as destructive so the apps ask before running them, and a subscriber an app puts on a list gets the *Admin* source of consent with the user and the app as its name.
+- **Profile settings → AI apps**: the address of the MCP server with how to connect Claude and ChatGPT, and the apps the user connected, with **Revoke access**.
+- `php artisan mailbat:oauth-keys` creates the OAuth keys if there are none yet. The installers, the Docker image and `composer setup` run it, on every install, update and start.
+- The scheduler deletes the expired and revoked OAuth tokens every night at 03:15 UTC (`passport:purge`).
+- CORS on the MCP server, the client registration, the token endpoint and the OAuth metadata, for browser-based MCP clients such as the MCP Inspector. They use Bearer tokens, not cookies.
+
+### Changed
+
+- The campaign statistics, the creation of subscribers and campaign drafts and the start of a campaign are shared by the REST API and the MCP server, so both validate and answer the same way. `POST /api/v1/campaigns/{id}/start` now answers a campaign that is not a draft with `409` before it checks `scheduled_at` (an invalid time on such a campaign gave `422`).
+
+### Fixed
+
+- On SQLite, parallel requests no longer fail with "database is locked": a write waits up to 5 seconds for another one (`DB_BUSY_TIMEOUT`). The rate limits of the API count in the database cache, so parallel API calls could fail with `500`.
+
 ## [1.0.0] - 2027-01-01
 
 ### Added

@@ -86,6 +86,10 @@ sudo bash /var/www/mailbat/install-native.sh restore /root/mailbat-2026-12-28-02
 
 The data before the restore is backed up first, and the `APP_KEY` of the backup is put into the configuration. A backup made by a newer version of Mailbat is refused: update first. Set `MAILBAT_SKIP_BACKUP=1` to update without a backup.
 
+### AI apps (MCP)
+
+Claude, ChatGPT and other MCP clients can connect to `https://<your domain>/mcp` and work with Mailbat in the name of a user, with the permissions of their role (OAuth 2.1 sign-in through the Mailbat login page). The address and the connected apps are under **Profile settings → AI apps**. The installation must be reachable from the internet over HTTPS. Both installers and the Docker image create the OAuth keys (`php artisan mailbat:oauth-keys`); on another host run that command once. See the [MCP documentation](docs/app/user-documentation.md#21-integrations-ai-apps-mcp).
+
 ## Compatibility
 
 Mailbat follows [Semantic Versioning](https://semver.org). Within a major version (`1.x`), an update does not break what other systems and scripts rely on:
@@ -93,7 +97,7 @@ Mailbat follows [Semantic Versioning](https://semver.org). Within a major versio
 - **The REST API** (`/api/v1`): its endpoints, parameters, abilities, status codes and the fields of its answers (see the [API documentation](docs/app/user-documentation.md#19-integrations-rest-api)).
 - **The webhooks:** the event names, the body of the call (`id`, `event`, `created_at`, `data`) with the `data` of each event, the headers and the signature (see the [webhook documentation](docs/app/user-documentation.md#20-integrations-outgoing-webhooks)).
 - **The merge tags** of the emails: the built-in tags, the fallback syntax (`{{ first_name|Dear reader }}`) and the tags of the custom fields.
-- **The commands:** `php artisan mailbat:backup`, `mailbat:restore`, `mailbat:create-admin`, `mailbat:setup-url`, `mailbat:prune` and `campaigns:send-due`, with their options, and the commands and options of `install.sh` and `install-native.sh`.
+- **The commands:** `php artisan mailbat:backup`, `mailbat:restore`, `mailbat:create-admin`, `mailbat:setup-url`, `mailbat:oauth-keys`, `mailbat:prune` and `campaigns:send-due`, with their options, and the commands and options of `install.sh` and `install-native.sh`.
 
 What may still come in a minor version, so integrations should allow for it:
 

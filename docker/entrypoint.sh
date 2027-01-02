@@ -23,6 +23,8 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
 
     php artisan migrate --force
     php artisan db:seed --class=PermissionSeeder --force
+    # The keys of the OAuth server the AI apps sign in with (see the MCP server), kept in the storage volume.
+    php artisan mailbat:oauth-keys
     php artisan optimize
 
     # With MAILBAT_ADMIN_EMAIL set, the first start creates the super admin and completes the setup, so the

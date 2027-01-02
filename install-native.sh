@@ -352,6 +352,7 @@ prepare_app() {
     step "Running the migrations"
     artisan migrate --force
     artisan db:seed --class=PermissionSeeder --force
+    artisan mailbat:oauth-keys
     artisan storage:link --force
     artisan optimize
 }
@@ -552,6 +553,7 @@ run_update() {
 
     step "Migrating"
     artisan migrate --force
+    artisan mailbat:oauth-keys
     artisan optimize
     artisan queue:restart
     artisan up
