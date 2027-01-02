@@ -38,7 +38,10 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
-            'busy_timeout' => null,
+            // Milliseconds a write waits for another one to finish, instead of failing with "database is locked" at
+            // once: parallel requests (e.g. an MCP client listing its tools, resources and prompts at the same time)
+            // each count against the rate limit in the database cache.
+            'busy_timeout' => env('DB_BUSY_TIMEOUT', 5000),
             'journal_mode' => null,
             'synchronous' => null,
             'transaction_mode' => 'DEFERRED',

@@ -63,3 +63,20 @@ test('the client registration is rate limited', function () {
     $this->postJson(route('mcp.oauth.register'), ['redirect_uris' => ['https://claude.ai/api/mcp/auth_callback']])
         ->assertTooManyRequests();
 });
+
+test('browser-based mcp clients may call the server and its oauth endpoints from another origin', function (string $path) {
+    $this->call('OPTIONS', $path, server: [
+        'HTTP_ORIGIN' => 'http://localhost:6274',
+        'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
+        'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'authorization,content-type,mcp-protocol-version',
+    ])
+        ->assertNoContent()
+        ->assertHeader('Access-Control-Allow-Origin', '*');
+})->with(['/mcp', '/oauth/register', '/oauth/token', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource/mcp']);
+
+test('a browser-based mcp client can read where to sign in', function () {
+    $this->withHeader('Origin', 'http://localhost:6274')
+        ->postJson(route('mcp'), initializeMessage())
+        ->assertUnauthorized()
+        ->assertHeader('Access-Control-Expose-Headers', 'WWW-Authenticate, Mcp-Session-Id');
+});
