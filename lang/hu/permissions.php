@@ -10,6 +10,7 @@ return [
         'campaigns' => 'Kampányok',
         'api_tokens' => 'API tokenek',
         'webhooks' => 'Webhookok',
+        'ai_apps' => 'AI alkalmazások',
         'users' => 'Felhasználók',
         'roles' => 'Szerepkörök',
         'settings' => 'Rendszerbeállítások',
@@ -21,5 +22,6 @@ return [
         'delete' => 'Törlés',
         'send' => 'Indítás és szüneteltetés',
         'export' => 'Exportálás',
+        'revoke' => 'Visszavonás',
     ],
 ];

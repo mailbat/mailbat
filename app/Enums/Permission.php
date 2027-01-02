@@ -59,6 +59,9 @@ enum Permission: string
     case WebhooksUpdate = 'webhooks.update';
     case WebhooksDelete = 'webhooks.delete';
 
+    case AiAppsView = 'ai_apps.view';
+    case AiAppsRevoke = 'ai_apps.revoke';
+
     case SettingsView = 'settings.view';
     case SettingsUpdate = 'settings.update';
 

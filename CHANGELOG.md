@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 17 tools for the AI apps: reading the lists, subscribers, segments, campaigns and campaign statistics; adding and changing subscribers and their lists; creating a campaign draft; starting, scheduling, pausing, resuming and stopping a campaign; and deleting a subscriber (with their email address as a check). An app only sees the tools the user's role allows, the tools that send emails or delete data are marked as destructive so the apps ask before running them, and a subscriber an app puts on a list gets the *Admin* source of consent with the user and the app as its name.
 - Client ID Metadata Documents (CIMD): an AI app can identify itself with the JSON description it publishes at an https address instead of registering, as Claude does by default. The consent screen shows the host that published it; an app that registered itself is marked as having named itself. The documents are fetched only from public addresses, without redirects, at most 5 KB, and cached as their `Cache-Control` allows (5 minutes to a day).
 - **System settings → AI apps**: any MCP client may connect (the default), or only those whose return address starts with one of the listed addresses, by default those of Claude and ChatGPT.
+- **Integrations → AI apps**: the AI apps of every user, with the user and whether the app was identified by its metadata document, and **Revoke access** for any of them. New permissions: *view AI apps* and *revoke AI apps* (the super admin role gets them).
 - **Profile settings → AI apps**: the address of the MCP server with how to connect Claude and ChatGPT, and the apps the user connected, with **Revoke access**.
 - `php artisan mailbat:oauth-keys` creates the OAuth keys if there are none yet. The installers, the Docker image and `composer setup` run it, on every install, update and start.
 - The scheduler deletes the expired and revoked OAuth tokens every night at 03:15 UTC (`passport:purge`).
@@ -25,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `install-native.sh update` creates the permissions of the new version (`PermissionSeeder`), like the Docker image does on every start: before, the roles could not be given a new permission after an update.
 - On SQLite, parallel requests no longer fail with "database is locked": a write waits up to 5 seconds for another one (`DB_BUSY_TIMEOUT`). The rate limits of the API count in the database cache, so parallel API calls could fail with `500`.
 
 ## [1.0.0] - 2027-01-01

@@ -553,6 +553,7 @@ run_update() {
 
     step "Migrating"
     artisan migrate --force
+    artisan db:seed --class=PermissionSeeder --force
     artisan mailbat:oauth-keys
     artisan optimize
     artisan queue:restart

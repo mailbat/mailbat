@@ -140,8 +140,8 @@
                         </x-sidebar.submenu>
                     @endcanany
 
-                    @canany([\App\Enums\Permission::ApiTokensView->value, \App\Enums\Permission::WebhooksView->value])
-                        <x-sidebar.submenu icon="key" :heading="__('Integrations')" :current="request()->routeIs('api-tokens.*', 'webhooks.*')">
+                    @canany([\App\Enums\Permission::ApiTokensView->value, \App\Enums\Permission::WebhooksView->value, \App\Enums\Permission::AiAppsView->value])
+                        <x-sidebar.submenu icon="key" :heading="__('Integrations')" :current="request()->routeIs('api-tokens.*', 'webhooks.*', 'ai-apps.index')">
                             @can(\App\Enums\Permission::ApiTokensView->value)
                                 <x-sidebar.item :href="route('api-tokens.index')" :current="request()->routeIs('api-tokens.*')" wire:navigate>
                                     {{ __('API tokens') }}
@@ -150,6 +150,11 @@
                             @can(\App\Enums\Permission::WebhooksView->value)
                                 <x-sidebar.item :href="route('webhooks.index')" :current="request()->routeIs('webhooks.*')" wire:navigate>
                                     {{ __('Webhooks') }}
+                                </x-sidebar.item>
+                            @endcan
+                            @can(\App\Enums\Permission::AiAppsView->value)
+                                <x-sidebar.item :href="route('ai-apps.index')" :current="request()->routeIs('ai-apps.index')" wire:navigate>
+                                    {{ __('AI apps') }}
                                 </x-sidebar.item>
                             @endcan
                         </x-sidebar.submenu>

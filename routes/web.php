@@ -128,6 +128,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/api-tokens', 'pages::api-tokens.index-page')->name('api-tokens.index')
         ->can(Permission::ApiTokensView->value);
 
+    Route::livewire('/ai-apps', 'pages::ai-apps.index-page')->name('ai-apps.index')
+        ->can(Permission::AiAppsView->value);
+
     Route::livewire('/webhooks', 'pages::webhooks.index-page')->name('webhooks.index')
         ->can(Permission::WebhooksView->value);
     Route::livewire('/webhooks/create', 'pages::webhooks.form-page')->name('webhooks.create')

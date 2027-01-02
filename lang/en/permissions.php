@@ -10,6 +10,7 @@ return [
         'campaigns' => 'Campaigns',
         'api_tokens' => 'API tokens',
         'webhooks' => 'Webhooks',
+        'ai_apps' => 'AI apps',
         'users' => 'Users',
         'roles' => 'Roles',
         'settings' => 'System settings',
@@ -21,5 +22,6 @@ return [
         'delete' => 'Delete',
         'send' => 'Start and pause',
         'export' => 'Export',
+        'revoke' => 'Revoke',
     ],
 ];

@@ -12,6 +12,9 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Laravel\Passport\Client;
+use Laravel\Passport\RefreshToken;
+use Laravel\Passport\Token;
 use Tests\TestCase;
 
 /*
@@ -127,4 +130,30 @@ function fakeDatabaseDump(string $sql = "-- dump\n", ?Throwable $loadFailure = n
     app()->instance(DatabaseDump::class, $fake);
 
     return $fake;
+}
+
+/**
+ * An access token of the app for the user, with a refresh token unless it is null.
+ */
+function aiAppToken(User $user, Client $app, string $expiresAt = '+15 days', ?string $refreshExpiresAt = '+30 days', bool $revoked = false): Token
+{
+    $token = Token::query()->forceCreate([
+        'id' => Str::random(80),
+        'user_id' => $user->id,
+        'client_id' => $app->id,
+        'scopes' => ['mcp:use'],
+        'revoked' => $revoked,
+        'expires_at' => now()->modify($expiresAt),
+    ]);
+
+    if (! is_null($refreshExpiresAt)) {
+        RefreshToken::query()->forceCreate([
+            'id' => Str::random(80),
+            'access_token_id' => $token->id,
+            'revoked' => $revoked,
+            'expires_at' => now()->modify($refreshExpiresAt),
+        ]);
+    }
+
+    return $token;
 }
