@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Mcp\Servers;
+
+use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Attributes\Instructions;
+use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Prompt;
+use Laravel\Mcp\Server\Tool;
+
+#[Name('Mailbat')]
+#[Instructions(<<<'MARKDOWN'
+    Mailbat is a self-hosted email marketing application: mailing lists, subscribers, segments and email campaigns.
+    You act in the name of the signed-in Mailbat user, and only see and do what their role allows.
+    Resources are addressed by their uuid. Ask the user before a tool that sends emails or deletes data.
+    MARKDOWN)]
+class MailbatServer extends Server
+{
+    /**
+     * @var array<int, class-string<Tool>>
+     */
+    protected array $tools = [
+        //
+    ];
+
+    /**
+     * @var array<int, class-string<Server\Resource>>
+     */
+    protected array $resources = [
+        //
+    ];
+
+    /**
+     * @var array<int, class-string<Prompt>>
+     */
+    protected array $prompts = [
+        //
+    ];
+
+    /**
+     * The server reports the released version of Mailbat.
+     */
+    protected function boot(): void
+    {
+        $this->version = config('app.version');
+    }
+}

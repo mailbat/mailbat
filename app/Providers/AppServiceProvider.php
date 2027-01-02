@@ -41,6 +41,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->registerBladeCompiler();
+
+        Passport::$deviceCodeGrantEnabled = false;
     }
 
     /**
@@ -99,13 +101,9 @@ class AppServiceProvider extends ServiceProvider
         $this->configurePassport();
     }
 
-    /**
-     * The OAuth server the AI apps (Claude, ChatGPT) sign in to the MCP server with: Mailbat's own consent screen, and
-     * short-lived access tokens that the apps renew with their refresh token.
-     */
     protected function configurePassport(): void
     {
-        Passport::authorizationView(fn (array $parameters) => view('mcp.authorize', $parameters));
+        Passport::authorizationView('mcp.authorize');
         Passport::tokensExpireIn(CarbonInterval::days(15));
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
     }
