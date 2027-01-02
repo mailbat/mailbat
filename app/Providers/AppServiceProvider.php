@@ -10,6 +10,7 @@ use App\Enums\SystemRole;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterval;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Foundation\Application;
@@ -30,6 +31,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use Illuminate\View\DynamicComponent;
 use Laravel\Head\Facades\Head;
 use Laravel\Head\HeadBuilder;
+use Laravel\Passport\Passport;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -94,6 +96,18 @@ class AppServiceProvider extends ServiceProvider
         $this->configureFailureAlerts();
         $this->configureHeartbeat();
         $this->configureMediaStorage();
+        $this->configurePassport();
+    }
+
+    /**
+     * The OAuth server the AI apps (Claude, ChatGPT) sign in to the MCP server with: Mailbat's own consent screen, and
+     * short-lived access tokens that the apps renew with their refresh token.
+     */
+    protected function configurePassport(): void
+    {
+        Passport::authorizationView(fn (array $parameters) => view('mcp.authorize', $parameters));
+        Passport::tokensExpireIn(CarbonInterval::days(15));
+        Passport::refreshTokensExpireIn(CarbonInterval::days(30));
     }
 
     /**

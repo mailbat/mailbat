@@ -1,0 +1,43 @@
+{{--
+    The consent screen of the MCP server's OAuth flow: the signed-in user lets an AI app (Claude, ChatGPT) use Mailbat
+    in their name, or refuses it. Passport renders it with $client, $user, $scopes, $request and $authToken.
+--}}
+<x-layouts::auth :title="__('mcp.authorize.title', ['name' => $client->name])">
+    <div class="flex flex-col gap-6">
+        <div class="flex flex-col items-center gap-2 text-center">
+            <flux:heading size="xl">{{ __('mcp.authorize.heading', ['name' => $client->name]) }}</flux:heading>
+            <flux:text>{{ __('mcp.authorize.description', ['name' => $client->name]) }}</flux:text>
+        </div>
+
+        <flux:callout icon="user">
+            <flux:callout.heading>{{ __('mcp.authorize.signed_in_as') }}</flux:callout.heading>
+            <flux:callout.text>{{ $user->name }} ({{ $user->email }})</flux:callout.text>
+        </flux:callout>
+
+        <flux:text class="text-sm">{{ __('mcp.authorize.revoke') }}</flux:text>
+
+        @php($redirectUri = $request->query('redirect_uri', $client->redirect_uris[0] ?? null))
+        @if ($redirectUri)
+            <flux:text class="text-xs break-all">{{ __('mcp.authorize.redirect', ['uri' => $redirectUri]) }}</flux:text>
+        @endif
+
+        <div class="flex gap-3">
+            <form method="POST" action="{{ route('passport.authorizations.deny') }}" class="flex-1">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="state" value="">
+                <input type="hidden" name="client_id" value="{{ $client->id }}">
+                <input type="hidden" name="auth_token" value="{{ $authToken }}">
+                <flux:button type="submit" class="w-full" data-test="deny-button">{{ __('mcp.authorize.deny') }}</flux:button>
+            </form>
+
+            <form method="POST" action="{{ route('passport.authorizations.approve') }}" class="flex-1">
+                @csrf
+                <input type="hidden" name="state" value="">
+                <input type="hidden" name="client_id" value="{{ $client->id }}">
+                <input type="hidden" name="auth_token" value="{{ $authToken }}">
+                <flux:button type="submit" variant="primary" class="w-full" data-test="approve-button">{{ __('mcp.authorize.approve') }}</flux:button>
+            </form>
+        </div>
+    </div>
+</x-layouts::auth>

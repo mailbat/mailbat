@@ -33,13 +33,19 @@ return [
     | users are actually retrieved out of your database or other storage
     | system used by the application. Typically, Eloquent is utilized.
     |
-    | Supported: "session"
+    | Supported: "session", "passport"
     |
     */
 
     'guards' => [
         'web' => [
             'driver' => 'session',
+            'provider' => 'users',
+        ],
+
+        // The AI apps (Claude, ChatGPT) connected to the MCP server call it with a Passport OAuth access token.
+        'api' => [
+            'driver' => 'passport',
             'provider' => 'users',
         ],
     ],

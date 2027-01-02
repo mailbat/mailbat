@@ -16,6 +16,8 @@
         "laravel/fortify": "^1.45.0",
         "laravel/framework": "^v13.50.0",
         "laravel/head": "^0.3.0",
+        "laravel/mcp": "^1.4",
+        "laravel/passport": "^13.15",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.35",
         "livewire/blaze": "^1.0",
