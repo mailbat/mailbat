@@ -129,6 +129,18 @@ class Webhook extends Model
     }
 
     /**
+     * The entry that makes curl connect to the checked address for the host of the URL ("host:port:address"), for the
+     * CURLOPT_RESOLVE option, so the call goes to the address resolveAddress() checked.
+     */
+    public static function pinnedResolveEntry(string $url, string $address): string
+    {
+        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+        $port = parse_url($url, PHP_URL_PORT) ?? (strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https' ? 443 : 80);
+
+        return $host.':'.$port.':'.(str_contains($address, ':') ? '['.$address.']' : $address);
+    }
+
+    /**
      * @return HasMany<WebhookDelivery, $this>
      */
     public function deliveries(): HasMany

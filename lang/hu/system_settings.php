@@ -49,7 +49,7 @@ return [
         ],
         'mcp' => [
             'label' => 'AI alkalmazások',
-            'description' => 'Mely AI alkalmazások csatlakozhatnak az MCP szerverhez (/mcp). Az alkalmazás magát regisztrálja azzal a címmel, ahová a jóváhagyás után visszaküldjük a felhasználót; korlátozva csak az az alkalmazás regisztrálhat, amelynek a címe az alábbiak egyikével kezdődik. A már összekapcsolt alkalmazásokat ez nem érinti: azokat a Profilbeállítások → AI alkalmazások alatt lehet visszavonni.',
+            'description' => 'Mely AI alkalmazások csatlakozhatnak az MCP szerverhez (/mcp). Az alkalmazás magát regisztrálja azzal a címmel, ahová a jóváhagyás után visszaküldjük a felhasználót; korlátozva csak az az alkalmazás regisztrálhat vagy jelentkezhet be az általa közzétett leírással (Client ID Metadata Document), amelynek a címe az alábbiak egyikével kezdődik. A már összekapcsolt alkalmazásokat ez nem érinti: azokat a Profilbeállítások → AI alkalmazások alatt lehet visszavonni.',
         ],
     ],
     'fields' => [

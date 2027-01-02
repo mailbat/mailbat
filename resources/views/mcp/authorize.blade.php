@@ -9,6 +9,17 @@
             <flux:text>{{ __('mcp.authorize.description', ['name' => $client->name]) }}</flux:text>
         </div>
 
+        @php($metadataDocumentUrl = $client->getAttribute('metadata_document_url'))
+        @if ($metadataDocumentUrl)
+            <flux:callout icon="check-badge" color="green" data-test="client-verified">
+                <flux:callout.text>{{ __('mcp.authorize.verified', ['host' => parse_url($metadataDocumentUrl, PHP_URL_HOST)]) }}</flux:callout.text>
+            </flux:callout>
+        @else
+            <flux:callout icon="exclamation-triangle" color="amber" data-test="client-unverified">
+                <flux:callout.text>{{ __('mcp.authorize.unverified') }}</flux:callout.text>
+            </flux:callout>
+        @endif
+
         <flux:callout icon="user">
             <flux:callout.heading>{{ __('mcp.authorize.signed_in_as') }}</flux:callout.heading>
             <flux:callout.text>{{ $user->name }} ({{ $user->email }})</flux:callout.text>

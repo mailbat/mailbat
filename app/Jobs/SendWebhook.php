@@ -87,7 +87,7 @@ class SendWebhook implements ShouldQueue
                 return;
             }
 
-            $options['curl'] = [CURLOPT_RESOLVE => [$this->pinnedResolveEntry($webhook->url, $address)]];
+            $options['curl'] = [CURLOPT_RESOLVE => [Webhook::pinnedResolveEntry($webhook->url, $address)]];
         }
 
         try {
@@ -133,17 +133,6 @@ class SendWebhook implements ShouldQueue
         $delivery->update(['response_status' => $responseStatus, 'error' => $error]);
 
         $this->release(self::BACKOFF[min($delivery->attempts, count(self::BACKOFF)) - 1]);
-    }
-
-    /**
-     * The entry that makes curl connect to the checked address for the host of the URL ("host:port:address").
-     */
-    private function pinnedResolveEntry(string $url, string $address): string
-    {
-        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
-        $port = parse_url($url, PHP_URL_PORT) ?? (strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https' ? 443 : 80);
-
-        return $host.':'.$port.':'.(str_contains($address, ':') ? '['.$address.']' : $address);
     }
 
     private function markFailed(WebhookDelivery $delivery, ?int $responseStatus, string $error): void

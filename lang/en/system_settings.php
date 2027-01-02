@@ -49,7 +49,7 @@ return [
         ],
         'mcp' => [
             'label' => 'AI apps',
-            'description' => 'Which AI apps may connect to the MCP server (/mcp). An app registers itself with the address the user is sent back to after the consent screen; restricted, only the apps whose address starts with one of the addresses below can register. The apps already connected are not affected: revoke them under Profile settings → AI apps.',
+            'description' => 'Which AI apps may connect to the MCP server (/mcp). An app registers itself with the address the user is sent back to after the consent screen; restricted, only the apps whose address starts with one of the addresses below can register or sign in with the description they publish (Client ID Metadata Document). The apps already connected are not affected: revoke them under Profile settings → AI apps.',
         ],
     ],
     'fields' => [

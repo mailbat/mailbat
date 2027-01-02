@@ -125,13 +125,13 @@ return [
             'copied' => 'Copied',
             'claude' => [
                 'heading' => 'Claude',
-                'steps' => 'Settings → Connectors → Add custom connector. Paste the address above, then sign in to Mailbat and allow the access.',
+                'steps' => 'Customize → Connectors → + Add → Add custom connector (on Team and Enterprise plans an owner adds it under Organization settings → Connectors). Paste the address above and choose OAuth as the sign-in method (Claude\'s own client or automatic registration both work), then click Connect, sign in to Mailbat and allow the access.',
             ],
             'chatgpt' => [
                 'heading' => 'ChatGPT',
-                'steps' => 'Settings → Apps & Connectors → Create (developer mode may be needed). Paste the address above, choose OAuth, then sign in to Mailbat and allow the access.',
+                'steps' => 'On the web, under Plugins (chatgpt.com/plugins): + → Add custom MCP server. Give it a name, paste the address above as the server URL, choose OAuth, accept the warning and create it as a plugin. Install it, sign in to Mailbat and allow the access, then call it with @ in a chat. Available on the Business, Enterprise and Edu plans, where an admin may have to create it.',
             ],
-            'permissions' => 'The app can do what your role allows, and it asks you before sending a campaign or deleting data. The server has to be reachable from the internet over HTTPS.',
+            'permissions' => 'The app can do what your role allows, and it asks you before sending a campaign or deleting data. The server has to be reachable from the internet over HTTPS, on the standard port 443.',
         ],
         'connected' => [
             'heading' => 'Connected apps',

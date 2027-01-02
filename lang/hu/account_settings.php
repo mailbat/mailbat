@@ -125,13 +125,13 @@ return [
             'copied' => 'Másolva',
             'claude' => [
                 'heading' => 'Claude',
-                'steps' => 'Beállítások → Connectors → Add custom connector. Illeszd be a fenti címet, majd jelentkezz be a Mailbatba és engedélyezd a hozzáférést.',
+                'steps' => 'Customize → Connectors → + Add → Add custom connector (Team és Enterprise csomagban a tulajdonos adja hozzá az Organization settings → Connectors alatt). Illeszd be a fenti címet, bejelentkezési módnak válaszd az OAuth-ot (a Claude saját kliense és az automatikus regisztráció is működik), majd kattints a Connect gombra, jelentkezz be a Mailbatba és engedélyezd a hozzáférést.',
             ],
             'chatgpt' => [
                 'heading' => 'ChatGPT',
-                'steps' => 'Beállítások → Apps & Connectors → Create (ehhez a fejlesztői mód kellhet). Illeszd be a fenti címet, válaszd az OAuth hitelesítést, majd jelentkezz be a Mailbatba és engedélyezd a hozzáférést.',
+                'steps' => 'A weben, a Plugins oldalon (chatgpt.com/plugins): + → Add custom MCP server. Adj neki nevet, szerver URL-nek illeszd be a fenti címet, válaszd az OAuth-ot, fogadd el a figyelmeztetést, és hozd létre pluginként. Telepítsd, jelentkezz be a Mailbatba és engedélyezd a hozzáférést, majd a beszélgetésben @-cal hívd meg. Business, Enterprise és Edu csomagban érhető el, ahol lehet, hogy egy adminnak kell létrehoznia.',
             ],
-            'permissions' => 'Az alkalmazás azt teheti, amit a szerepköröd enged, és kampány indítása vagy adat törlése előtt rákérdez. A szervernek HTTPS-en, az internetről elérhetőnek kell lennie.',
+            'permissions' => 'Az alkalmazás azt teheti, amit a szerepköröd enged, és kampány indítása vagy adat törlése előtt rákérdez. A szervernek HTTPS-en, a szabványos 443-as porton, az internetről elérhetőnek kell lennie.',
         ],
         'connected' => [
             'heading' => 'Összekapcsolt alkalmazások',

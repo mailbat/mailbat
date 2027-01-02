@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Actions\MediaStorage;
 use App\Actions\NotifyAdminsOfFailure;
+use App\Actions\ResolveClientMetadataDocument;
 use App\Actions\TrackBackgroundProcesses;
 use App\Enums\SettingField;
 use App\Enums\SystemRole;
@@ -31,6 +32,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use Illuminate\View\DynamicComponent;
 use Laravel\Head\Facades\Head;
 use Laravel\Head\HeadBuilder;
+use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
 
 class AppServiceProvider extends ServiceProvider
@@ -106,6 +108,7 @@ class AppServiceProvider extends ServiceProvider
         Passport::authorizationView('mcp.authorize');
         Passport::tokensExpireIn(CarbonInterval::days(15));
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
+        Passport::resolveClientsUsing(fn (string $clientId, ?Client $stored): ?Client => app(ResolveClientMetadataDocument::class)($clientId, $stored));
     }
 
     /**
