@@ -11,6 +11,10 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    foreach (File::files($this->keyPath) as $keyFile) {
+        chmod($keyFile->getPathname(), 0600);
+    }
+
     File::deleteDirectory($this->keyPath);
     Passport::$keyPath = null;
 });
@@ -33,4 +37,31 @@ test('no files are created when the keys are in the environment', function () {
     $this->artisan('mailbat:oauth-keys')->assertSuccessful();
 
     expect(File::exists($this->keyPath.'/oauth-private.key'))->toBeFalse();
+});
+
+test('it fails when only one of the keys exists, and does not replace it', function () {
+    File::put($this->keyPath.'/oauth-private.key', 'the old private key');
+
+    $this->artisan('mailbat:oauth-keys')
+        ->expectsOutputToContain('Only one of the OAuth keys exists')
+        ->assertFailed();
+
+    expect(File::get($this->keyPath.'/oauth-private.key'))->toBe('the old private key')
+        ->and(File::exists($this->keyPath.'/oauth-public.key'))->toBeFalse();
+});
+
+test('it fails when a key cannot be read, and tells whose it is', function () {
+    if (posix_geteuid() === 0) {
+        $this->markTestSkipped('root can read every file.');
+    }
+
+    $this->artisan('mailbat:oauth-keys')->assertSuccessful();
+    chmod($this->keyPath.'/oauth-private.key', 0000);
+
+    $this->artisan('mailbat:oauth-keys')
+        ->expectsOutputToContain('cannot read')
+        ->expectsOutputToContain('oauth-private.key')
+        ->expectsOutputToContain('which belongs to '.posix_getpwuid(posix_geteuid())['name'])
+        ->expectsOutputToContain('chmod 600')
+        ->assertFailed();
 });

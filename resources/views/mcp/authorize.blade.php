@@ -33,22 +33,24 @@
             <flux:text class="text-xs break-all">{{ __('mcp.authorize.redirect', ['uri' => $redirectUri]) }}</flux:text>
         @endif
 
-        <div class="flex gap-3">
-            <form method="POST" action="{{ route('passport.authorizations.deny') }}" class="flex-1">
+        {{-- Passport accepts the auth token once: a second submission (a double click) would fail with 403 and hide the
+             redirect of the first one, so only the first click of either button is sent. --}}
+        <div class="flex gap-3" x-data="{ submitting: false }">
+            <form method="POST" action="{{ route('passport.authorizations.deny') }}" class="flex-1" x-on:submit="submitting ? $event.preventDefault() : (submitting = true)">
                 @csrf
                 @method('DELETE')
                 <input type="hidden" name="state" value="">
                 <input type="hidden" name="client_id" value="{{ $client->id }}">
                 <input type="hidden" name="auth_token" value="{{ $authToken }}">
-                <flux:button type="submit" class="w-full" data-test="deny-button">{{ __('mcp.authorize.deny') }}</flux:button>
+                <flux:button type="submit" class="w-full" x-bind:disabled="submitting" data-test="deny-button">{{ __('mcp.authorize.deny') }}</flux:button>
             </form>
 
-            <form method="POST" action="{{ route('passport.authorizations.approve') }}" class="flex-1">
+            <form method="POST" action="{{ route('passport.authorizations.approve') }}" class="flex-1" x-on:submit="submitting ? $event.preventDefault() : (submitting = true)">
                 @csrf
                 <input type="hidden" name="state" value="">
                 <input type="hidden" name="client_id" value="{{ $client->id }}">
                 <input type="hidden" name="auth_token" value="{{ $authToken }}">
-                <flux:button type="submit" variant="primary" class="w-full" data-test="approve-button">{{ __('mcp.authorize.approve') }}</flux:button>
+                <flux:button type="submit" variant="primary" class="w-full" x-bind:disabled="submitting" data-test="approve-button">{{ __('mcp.authorize.approve') }}</flux:button>
             </form>
         </div>
     </div>

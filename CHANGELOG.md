@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **System settings → AI apps**: any MCP client may connect (the default), or only those whose return address starts with one of the listed addresses, by default those of Claude and ChatGPT.
 - **Integrations → AI apps**: the AI apps of every user, with the user and whether the app was identified by its metadata document, and **Revoke access** for any of them. New permissions: *view AI apps* and *revoke AI apps* (the super admin role gets them).
 - **Profile settings → AI apps**: the address of the MCP server with how to connect Claude and ChatGPT, and the apps the user connected, with **Revoke access**.
-- `php artisan mailbat:oauth-keys` creates the OAuth keys if there are none yet. The installers, the Docker image and `composer setup` run it, on every install, update and start.
+- `php artisan mailbat:oauth-keys` creates the OAuth keys if there are none yet. The installers, the Docker image and `composer setup` run it, on every install, update and start. It fails, with the owner of the file and the command that fixes it, when only one of the keys exists or they cannot be read.
 - The scheduler deletes the expired and revoked OAuth tokens every night at 03:15 UTC (`passport:purge`).
 - The access tokens of the AI apps last an hour and are renewed with refresh tokens (30 days). A new password or deleting the user revokes the access of all their AI apps, and revoking an app also cancels the codes it has not exchanged yet.
 - The OAuth metadata of the MCP server is limited to 60 calls a minute per address, the client registration to 10.
