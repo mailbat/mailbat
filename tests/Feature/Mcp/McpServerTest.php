@@ -64,6 +64,15 @@ test('the client registration is rate limited', function () {
         ->assertTooManyRequests();
 });
 
+test('the oauth metadata is not limited as tightly as the registration', function () {
+    foreach (range(1, 20) as $attempt) {
+        $this->getJson('/.well-known/oauth-authorization-server')->assertOk();
+        $this->getJson('/.well-known/oauth-protected-resource/mcp')->assertOk();
+    }
+
+    $this->postJson(route('mcp.oauth.register'), ['redirect_uris' => ['https://claude.ai/api/mcp/auth_callback']])->assertCreated();
+});
+
 test('browser-based mcp clients may call the server and its oauth endpoints from another origin', function (string $path) {
     $this->call('OPTIONS', $path, server: [
         'HTTP_ORIGIN' => 'http://localhost:6274',

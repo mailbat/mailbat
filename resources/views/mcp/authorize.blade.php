@@ -2,7 +2,8 @@
     The consent screen of the MCP server's OAuth flow: the signed-in user lets an AI app (Claude, ChatGPT) use Mailbat
     in their name, or refuses it. Passport renders it with $client, $user, $scopes, $request and $authToken.
 --}}
-<x-layouts::auth :title="__('mcp.authorize.title', ['name' => $client->name])">
+@php(\Laravel\Head\Facades\Head::title(__('mcp.authorize.title', ['name' => $client->name])))
+<x-layouts::auth>
     <div class="flex flex-col gap-6">
         <div class="flex flex-col items-center gap-2 text-center">
             <flux:heading size="xl">{{ __('mcp.authorize.heading', ['name' => $client->name]) }}</flux:heading>

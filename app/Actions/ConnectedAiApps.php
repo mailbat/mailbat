@@ -41,15 +41,39 @@ class ConnectedAiApps
     }
 
     /**
-     * Revoke the app's access and refresh tokens: its next call is refused, and it has to be approved again.
+     * Take the access of one app away: its access and refresh tokens, and the codes it has not exchanged yet, are
+     * revoked, so its next call is refused and it has to be connected again.
      */
     public function revoke(User $user, string $clientId): void
     {
-        $user->tokens()->with('refreshToken')->where('client_id', $clientId)->where('revoked', false)->get()
+        $this->revokeAccess($user, $clientId);
+    }
+
+    /**
+     * Take the access of every app of the user away, e.g. when their password changes: an app someone connected with
+     * a stolen password loses its access with the old password.
+     */
+    public function revokeAll(User $user): void
+    {
+        $this->revokeAccess($user, null);
+    }
+
+    private function revokeAccess(User $user, ?string $clientId): void
+    {
+        $user->tokens()->with('refreshToken')
+            ->when($clientId, fn (Builder $query, string $clientId) => $query->where('client_id', $clientId))
+            ->where('revoked', false)
+            ->get()
             ->each(function (Token $token): void {
                 $token->revoke();
                 $token->refreshToken?->revoke();
             });
+
+        Passport::authCode()->newQuery()
+            ->where('user_id', $user->getKey())
+            ->when($clientId, fn (Builder $query, string $clientId) => $query->where('client_id', $clientId))
+            ->where('revoked', false)
+            ->update(['revoked' => true]);
     }
 
     /**

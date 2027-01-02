@@ -106,7 +106,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configurePassport(): void
     {
         Passport::authorizationView('mcp.authorize');
-        Passport::tokensExpireIn(CarbonInterval::days(15));
+        Passport::tokensExpireIn(CarbonInterval::hour());
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
         Passport::resolveClientsUsing(fn (string $clientId, ?Client $stored): ?Client => app(ResolveClientMetadataDocument::class)($clientId, $stored));
     }
@@ -221,6 +221,11 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRateLimiting(): void
     {
         // A token has its own allowance; a request with a missing or wrong token is counted by address.
+        // The OAuth metadata and the client registration of the MCP server. Claude and ChatGPT call them from their own
+        // servers, so the users of an installation share a few addresses: the metadata is cheap, a registration is not.
+        RateLimiter::for('mcp-oauth', fn (Request $request): Limit => Limit::perMinute(60)->by($request->ip()));
+        RateLimiter::for('mcp-registration', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip()));
+
         RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(120)->by($request->bearerToken() ? 'token|'.hash('sha256', $request->bearerToken()) : 'ip|'.$request->ip()));
 
         RateLimiter::for('subscription-forms', fn (Request $request): array => [

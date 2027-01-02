@@ -25,6 +25,7 @@ test('the consent screen of an ai app is shown to the signed-in user', function 
     $response = $this->actingAs($user)->get(route('passport.authorizations.authorize', authorizationQuery($client)));
 
     $response->assertOk()
+        ->assertSee('<title>'.__('mcp.authorize.title', ['name' => 'Claude']).' - '.config('app.name').'</title>', false)
         ->assertSee(__('mcp.authorize.heading', ['name' => 'Claude']))
         ->assertSee($user->email)
         ->assertSee(route('passport.authorizations.approve'), false);
