@@ -47,6 +47,10 @@ return [
             'label' => 'Médiatár',
             'description' => 'Hová kerüljenek a feltöltött képek. A tárolón nem töltik a szerver lemezét és a mentéseket. Csak az új feltöltések kerülnek oda: a már feltöltött képek a helyükön maradnak, mert a már kiküldött levelek onnan töltik be őket.',
         ],
+        'mcp' => [
+            'label' => 'AI alkalmazások',
+            'description' => 'Mely AI alkalmazások csatlakozhatnak az MCP szerverhez (/mcp). Az alkalmazás magát regisztrálja azzal a címmel, ahová a jóváhagyás után visszaküldjük a felhasználót; korlátozva csak az az alkalmazás regisztrálhat, amelynek a címe az alábbiak egyikével kezdődik. A már összekapcsolt alkalmazásokat ez nem érinti: azokat a Profilbeállítások → AI alkalmazások alatt lehet visszavonni.',
+        ],
     ],
     'fields' => [
         'site' => [
@@ -116,6 +120,10 @@ return [
             's3_bucket' => ['label' => 'A képek bucketje', 'help' => 'Üresen: a Tárolás fül bucketje, annak email-images mappájában. A képeknek mindenki számára olvashatónak kell lenniük, a mentéseknek soha: használj külön publikus bucketet, vagy csak az email-images mappát tedd publikussá.'],
             'public_url' => ['label' => 'A képek publikus címe', 'help' => 'Ahonnan a képek betöltődnek, pl. CDN, saját domain vagy egy R2-bucket publikus r2.dev domainje. Üresen: magának a tárolónak a címe.'],
         ],
+        'mcp' => [
+            'clients' => ['label' => 'Csatlakozhat', 'help' => '„Bármely alkalmazás” esetén minden MCP kliens működik (Claude, ChatGPT, Cursor, MCP Inspector…), de így egy felhasználó olyan alkalmazást is jóváhagyhat, amely csak Claude-nak nevezi magát. Korlátozva csak a felsorolt címeket fogadjuk el.'],
+            'redirect_domains' => ['label' => 'Engedélyezett címek', 'help' => 'Soronként egy, csak „Csak a felsorolt címek” esetén: a Claude-hoz https://claude.ai és https://claude.com, a ChatGPT-hez https://chatgpt.com. Az MCP Inspectorhoz vagy egy helyi klienshez vedd fel a http://localhost címet is.'],
+        ],
     ],
     'media' => [
         'not_configured' => 'A Tárolás fül kapcsolata nincs kitöltve, ezért az új képek továbbra is ezen a szerveren tárolódnak.',
@@ -141,7 +149,12 @@ return [
         'check_succeeded' => 'A tároló működik.',
         'check_failed' => 'A tárolót nem sikerült használni: :error',
     ],
+    'mcp' => [
+        'invalid_domain' => 'A(z) :domain nem https://claude.ai formájú cím (séma és domain, útvonal nélkül).',
+    ],
     'options' => [
+        'mcp_any' => 'Bármely alkalmazás',
+        'mcp_restricted' => 'Csak a felsorolt címek',
         'media_local' => 'Ezen a szerveren',
         'media_s3' => 'Az S3-kompatibilis tárolón',
         'enabled' => 'Bekapcsolva',

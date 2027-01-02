@@ -117,6 +117,21 @@ class Setting extends Model
     }
 
     /**
+     * The origins the redirect address of a new AI app (OAuth client of the MCP server) must start with, in the form of
+     * the mcp.redirect_domains config; ['*'] lets any app register.
+     *
+     * @return list<string>
+     */
+    public static function mcpRedirectDomains(): array
+    {
+        if (self::getValue(SettingField::McpClients->value, SettingField::McpClients->default()) !== 'restricted') {
+            return ['*'];
+        }
+
+        return SettingField::lines((string) self::getValue(SettingField::McpRedirectDomains->value, SettingField::McpRedirectDomains->default()));
+    }
+
+    /**
      * Whether the database and the files are backed up every night (see mailbat:backup).
      */
     public static function backsUpDaily(): bool

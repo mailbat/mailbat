@@ -8,6 +8,11 @@ namespace App\Enums;
  */
 enum SettingField: string
 {
+    /**
+     * The addresses Claude and ChatGPT send the user back to after the consent screen.
+     */
+    public const array DEFAULT_MCP_REDIRECT_DOMAINS = ['https://claude.ai', 'https://claude.com', 'https://chatgpt.com'];
+
     case SiteName = 'site.name';
     case SiteUrl = 'site.url';
     case SiteContactEmail = 'site.contact_email';
@@ -65,6 +70,9 @@ enum SettingField: string
     case MediaS3Bucket = 'media.s3_bucket';
     case MediaPublicUrl = 'media.public_url';
 
+    case McpClients = 'mcp.clients';
+    case McpRedirectDomains = 'mcp.redirect_domains';
+
     /**
      * The group the setting belongs to, e.g. "site".
      */
@@ -111,8 +119,8 @@ enum SettingField: string
             self::BackupsKeep, self::BackupsOffsiteKeep, self::BouncesMailboxPort => 'number',
             self::MailPassword, self::BouncesMailboxPassword, self::StorageS3SecretKey => 'password',
             self::MailEncryption, self::SiteTimezone, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
-            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage => 'select',
-            self::FooterAddress, self::FooterDetails => 'textarea',
+            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage, self::McpClients => 'select',
+            self::FooterAddress, self::FooterDetails, self::McpRedirectDomains => 'textarea',
             default => 'text',
         };
     }
@@ -141,6 +149,10 @@ enum SettingField: string
             self::MediaStorage => [
                 'local' => __('system_settings.options.media_local'),
                 's3' => __('system_settings.options.media_s3'),
+            ],
+            self::McpClients => [
+                'any' => __('system_settings.options.mcp_any'),
+                'restricted' => __('system_settings.options.mcp_restricted'),
             ],
             self::BouncesMailboxProtocol => [
                 'disabled' => __('system_settings.options.disabled'),
@@ -178,6 +190,8 @@ enum SettingField: string
             self::RetentionWebhookDeliveries, self::RetentionFailedJobs, self::RetentionTransactionalMessages => 30,
             self::RetentionSubscriberImports => 90,
             self::RetentionBounceEvents => 365,
+            self::McpClients => 'any',
+            self::McpRedirectDomains => implode("\n", self::DEFAULT_MCP_REDIRECT_DOMAINS),
             default => null,
         };
     }
@@ -196,7 +210,16 @@ enum SettingField: string
             self::RetentionWebhookDeliveries, self::RetentionBounceEvents, self::RetentionSubscriberImports,
             self::RetentionFailedJobs, self::RetentionTransactionalMessages => ['nullable', 'integer', 'between:1,36500'],
             self::MailEncryption, self::TrackingOpens, self::TrackingMachineFilter, self::BackupsDaily, self::BouncesMailboxProtocol,
-            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::BouncesMailboxEncryption, self::BackupsOffsite, self::StorageS3PathStyle, self::MediaStorage, self::McpClients => ['required', 'in:'.implode(',', array_keys($this->options()))],
+            self::McpRedirectDomains => ['nullable', 'string', 'max:2000', function (string $attribute, mixed $value, \Closure $fail): void {
+                foreach (self::lines((string) $value) as $line) {
+                    if (! self::isRedirectOrigin($line)) {
+                        $fail(__('system_settings.mcp.invalid_domain', ['domain' => $line]));
+
+                        return;
+                    }
+                }
+            }],
             self::BackupsKeep, self::BackupsOffsiteKeep => ['required', 'integer', 'between:1,365'],
             self::StorageS3Endpoint => ['nullable', 'url:https,http', 'max:255'],
             self::StorageS3Region => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9-]+$/'],
@@ -218,7 +241,9 @@ enum SettingField: string
     public function normalize(mixed $input): mixed
     {
         if (is_string($input)) {
-            $input = trim($input);
+            $input = $this === self::McpRedirectDomains
+                ? implode("\n", array_unique(self::lines($input)))
+                : trim($input);
         }
 
         if ($input === '' || is_null($input)) {
@@ -242,5 +267,24 @@ enum SettingField: string
         }
 
         return $groupedFields;
+    }
+
+    /**
+     * The non-empty, trimmed lines of a text.
+     *
+     * @return list<string>
+     */
+    public static function lines(string $text): array
+    {
+        return array_values(array_filter(array_map(trim(...), preg_split('/\R/', $text) ?: []), fn (string $line): bool => $line !== ''));
+    }
+
+    /**
+     * Whether the text is an http(s) origin a redirect address may start with: a scheme and a host, an optional port,
+     * nothing else, e.g. https://claude.ai or http://localhost.
+     */
+    public static function isRedirectOrigin(string $text): bool
+    {
+        return preg_match('~^https?://(\[[0-9a-f:]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)(:\d{1,5})?/?$~i', $text) === 1;
     }
 }

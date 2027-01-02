@@ -47,6 +47,10 @@ return [
             'label' => 'Image library',
             'description' => 'Where the uploaded images are stored. In the storage they do not fill the disk of the server and the backups. Only new uploads go there: the images already uploaded stay where they are, as the emails already sent load them from there.',
         ],
+        'mcp' => [
+            'label' => 'AI apps',
+            'description' => 'Which AI apps may connect to the MCP server (/mcp). An app registers itself with the address the user is sent back to after the consent screen; restricted, only the apps whose address starts with one of the addresses below can register. The apps already connected are not affected: revoke them under Profile settings → AI apps.',
+        ],
     ],
     'fields' => [
         'site' => [
@@ -116,6 +120,10 @@ return [
             's3_bucket' => ['label' => 'Bucket of the images', 'help' => 'Empty: the bucket of the Storage tab, in its email-images folder. The images must be readable by everyone, the backups never: use a separate public bucket, or make only the email-images folder public.'],
             'public_url' => ['label' => 'Public address of the images', 'help' => 'The address the images are loaded from, e.g. a CDN, a custom domain or the public r2.dev domain of an R2 bucket. Empty: the address of the storage itself.'],
         ],
+        'mcp' => [
+            'clients' => ['label' => 'Apps that may connect', 'help' => 'Any MCP client works with "Any app" (Claude, ChatGPT, Cursor, the MCP Inspector…), but then a user may also allow an app that only calls itself e.g. Claude. Restricted, only the listed addresses are accepted.'],
+            'redirect_domains' => ['label' => 'Allowed addresses', 'help' => 'One per line, only with "Only the listed addresses": https://claude.ai and https://claude.com for Claude, https://chatgpt.com for ChatGPT. Add http://localhost for the MCP Inspector or a local client.'],
+        ],
     ],
     'media' => [
         'not_configured' => 'The connection of the Storage tab is not filled in, so the new images are still stored on this server.',
@@ -141,7 +149,12 @@ return [
         'check_succeeded' => 'The storage works.',
         'check_failed' => 'The storage could not be used: :error',
     ],
+    'mcp' => [
+        'invalid_domain' => ':domain is not an address such as https://claude.ai (a scheme and a domain, without a path).',
+    ],
     'options' => [
+        'mcp_any' => 'Any app',
+        'mcp_restricted' => 'Only the listed addresses',
         'media_local' => 'On this server',
         'media_s3' => 'In the S3-compatible storage',
         'enabled' => 'On',
