@@ -2,6 +2,9 @@
 
 namespace App\Mcp\Servers;
 
+use App\Mcp\Tools\AddSubscriberToListTool;
+use App\Mcp\Tools\AddSubscriberTool;
+use App\Mcp\Tools\CreateCampaignDraftTool;
 use App\Mcp\Tools\GetCampaignStatisticsTool;
 use App\Mcp\Tools\GetCampaignTool;
 use App\Mcp\Tools\GetSubscriberTool;
@@ -9,6 +12,8 @@ use App\Mcp\Tools\ListCampaignsTool;
 use App\Mcp\Tools\ListMailingListsTool;
 use App\Mcp\Tools\ListSegmentsTool;
 use App\Mcp\Tools\ListSubscribersTool;
+use App\Mcp\Tools\RemoveSubscriberFromListTool;
+use App\Mcp\Tools\UpdateSubscriberTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -34,6 +39,11 @@ class MailbatServer extends Server
         ListCampaignsTool::class,
         GetCampaignTool::class,
         GetCampaignStatisticsTool::class,
+        AddSubscriberTool::class,
+        UpdateSubscriberTool::class,
+        AddSubscriberToListTool::class,
+        RemoveSubscriberFromListTool::class,
+        CreateCampaignDraftTool::class,
     ];
 
     /**

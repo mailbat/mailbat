@@ -9,7 +9,6 @@ use App\Enums\DelayUnit;
 use App\Enums\SubscriberStatus;
 use App\Enums\TransactionalMessageStatus;
 use App\Enums\UnsubscribeReason;
-use App\Http\Controllers\Api\V1\CampaignController;
 use App\Http\Controllers\Api\V1\TransactionalMessageController;
 
 /**
@@ -128,12 +127,12 @@ class BuildOpenApiDocument
                         'sender' => ['type' => ['string', 'null'], 'format' => 'uuid'],
                         'rotates_senders' => ['type' => 'boolean', 'default' => false],
                         'tracks_opens' => ['type' => 'boolean', 'default' => true],
-                        'emails' => ['type' => 'array', 'maxItems' => CampaignController::MAX_EMAILS, 'items' => ['type' => 'object', 'properties' => [
+                        'emails' => ['type' => 'array', 'maxItems' => CreateCampaignDraft::MAX_EMAILS, 'items' => ['type' => 'object', 'properties' => [
                             'template' => ['type' => ['string', 'null'], 'format' => 'uuid'],
                             'subject' => ['type' => ['string', 'null'], 'maxLength' => 255, 'description' => 'Required unless the template has a subject.'],
                             'format' => ['type' => ['string', 'null'], 'enum' => ['markdown', 'html', 'text', null], 'default' => 'markdown'],
                             'body' => ['type' => ['string', 'null']],
-                            'delay_value' => ['type' => 'integer', 'minimum' => 0, 'maximum' => CampaignController::MAX_DELAY_VALUE, 'default' => 0],
+                            'delay_value' => ['type' => 'integer', 'minimum' => 0, 'maximum' => CreateCampaignDraft::MAX_DELAY_VALUE, 'default' => 0],
                             'delay_unit' => ['type' => 'string', 'enum' => $this->values(DelayUnit::class), 'default' => DelayUnit::Days->value],
                         ]]],
                     ]],
