@@ -207,3 +207,15 @@ test('the signing keys of the providers are stored as secrets', function () {
     expect(DB::table('settings')->where('key', 'mailgun_signing_key')->value('value'))->not->toContain('mailgun-key')
         ->and(Setting::getValue(SettingField::BouncesMailgunSigningKey->value))->toBe('mailgun-key');
 });
+
+test('every setting has a label in every language', function (string $locale) {
+    app()->setLocale($locale);
+
+    $missingLabels = collect(SettingField::cases())
+        ->map(fn (SettingField $field): string => "system_settings.fields.{$field->group()}.{$field->key()}.label")
+        ->filter(fn (string $translationKey): bool => __($translationKey) === $translationKey)
+        ->values()
+        ->all();
+
+    expect($missingLabels)->toBe([]);
+})->with(['en', 'hu']);
